@@ -529,7 +529,7 @@ public final class MainActivity extends Activity {
     }
     private int makeBeacon(float r,float g,float b){
         int e=EntityManager.get().create();
-        new LightManager.Builder(LightManager.Type.POINT).color(r,g,b).intensity(0).falloff(12)
+        new LightManager.Builder(LightManager.Type.POINT).color(r,g,b).intensity(0).falloff(14)
             .castShadows(false).build(engine,e);scene.addEntity(e);return e;
     }
     private int makeSpot(float radius,float inner,float outer){
@@ -613,8 +613,8 @@ public final class MainActivity extends Activity {
             float phase=idleTime%1.2f;
             boolean redOn=flash&&(phase<.10f||(phase>=.19f&&phase<.29f));
             boolean blueOn=flash&&((phase>=.60f&&phase<.70f)||(phase>=.79f&&phase<.89f));
-            lm.setIntensity(red,redOn?95000f:0);
-            lm.setIntensity(blue,blueOn?95000f:0);
+            lm.setIntensity(red,redOn?110000f:0);
+            lm.setIntensity(blue,blueOn?110000f:0);
             if(redMesh!=0){if(redOn)scene.addEntity(redMesh);else scene.removeEntity(redMesh);}
             if(blueMesh!=0){if(blueOn)scene.addEntity(blueMesh);else scene.removeEntity(blueMesh);}
         }
