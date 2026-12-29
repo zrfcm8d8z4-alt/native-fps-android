@@ -38,6 +38,7 @@ struct Game {
     Against against;
     PhysicsSystem physics;
     std::vector<BodyID> bodies;
+    std::vector<std::array<float,4>> policeObstacles;
     std::array<district::Pole,15> poles=district::streetPoles();
     std::array<BodyID,15> poleBodies;
     float x=0, z=28, yaw=0, pitch=-0.08f, heading=0, walk=0, speed=0;
@@ -137,6 +138,9 @@ struct Game {
             BodyCreationSettings bs(new BoxShape(half),RVec3(boxes[i],boxes[i+1],boxes[i+2]),Quat::sIdentity(),EMotionType::Static,0);
             BodyID id=bi.CreateAndAddBody(bs,EActivation::DontActivate);
             bodies.push_back(id);
+            bool vehicle=std::abs(boxes[i]+9.4f)<.01f && std::abs(boxes[i+2]-6.f)<.01f;
+            for(const auto &car:cars)if(std::abs(boxes[i]-car.x)<.01f && std::abs(boxes[i+2]-car.z)<.01f)vehicle=true;
+            if(!vehicle && boxes[i+1]+boxes[i+4]*.5f>.35f && boxes[i+1]-boxes[i+4]*.5f<1.6f && std::abs(boxes[i])<80)policeObstacles.push_back({boxes[i],boxes[i+2],boxes[i+3]*.5f,boxes[i+5]*.5f});
             if(boxes[i]==30 && boxes[i+2]==42 && boxes[i+4]>3){gateBody=id;hasGate=true;}
             for(int k=0;k<carCount;k++)if(std::abs(boxes[i]-cars[k].x)<.01f && std::abs(boxes[i+2]-cars[k].z)<.01f && boxes[i+3]>1.5f && boxes[i+5]>3.f){
                 cars[k].body=id;cars[k].exists=true;
@@ -270,6 +274,38 @@ struct Game {
         wanted=std::min(12,wanted+amount);
         violationCooldown=7;if(policeState!=2 && policeState!=4)policeState=1;stopTimer=0;
     }
+    bool policeClear(float px,float pz,float angle) const {
+        if(std::abs(px)>65 || std::abs(pz)>65)return false;
+        float sx=std::sin(angle),sz=-std::cos(angle),rx=std::cos(angle),rz=std::sin(angle);
+        auto overlaps=[&](float bx,float bz,float hw,float hl){
+            float dx=bx-px,dz=bz-pz;
+            return std::abs(dx)<hw+2.42f*std::abs(sx)+1.08f*std::abs(rx)
+                && std::abs(dz)<hl+2.42f*std::abs(sz)+1.08f*std::abs(rz)
+                && std::abs(dx*sx+dz*sz)<2.42f+hw*std::abs(sx)+hl*std::abs(sz)
+                && std::abs(dx*rx+dz*rz)<1.08f+hw*std::abs(rx)+hl*std::abs(rz);
+        };
+        for(const auto &b:policeObstacles)if(overlaps(b[0],b[1],b[2],b[3]))return false;
+        for(const auto &p:poles)if(!p.falling && overlaps(p.x,p.z,.18f,.18f))return false;
+        for(int i=0;i<carCount;i++)if(cars[i].exists && !(inCar && i==activeCar) && overlaps(cars[i].x,cars[i].z,1.15f,2.4f))return false;
+        if(inCar && overlaps(carX,carZ,1.3f,2.5f))return false;
+        return true;
+    }
+    void policeDriveTo(float tx,float tz,float pace,float dt){
+        float dist=std::hypot(tx-policeX,tz-policeZ);
+        if(dist<.15f || pace<=0)return;
+        float target=std::atan2(tx-policeX,-(tz-policeZ));
+        float step=std::min(dist,pace*dt);
+        // Try the desired heading, then nearby headings; never teleport or cross a solid footprint.
+        for(float offset:{0.f,.65f,-.65f,1.3f,-1.3f,2.f,-2.f,3.1415926f}){
+            float turn=std::remainder(target+offset-policeYaw,6.2831853f);
+            float a=policeYaw+std::clamp(turn,-2.f*dt,2.f*dt);
+            float nx=policeX+std::sin(a)*step,nz=policeZ-std::cos(a)*step;
+            if(policeClear(policeX,policeZ,a) && policeClear(nx,nz,a)){
+                policeYaw=a;policeX=nx;policeZ=nz;break;
+            }
+        }
+        if(hasPoliceBody)physics.GetBodyInterface().SetPositionAndRotation(policeBody,RVec3(policeX,.68f,policeZ),Quat::sRotation(Vec3::sAxisY(),-policeYaw),EActivation::DontActivate);
+    }
     void policeStep(float dt) {
         violationCooldown=std::max(0.f,violationCooldown-dt);
         cellTime=std::max(0.f,cellTime-dt);
@@ -324,10 +360,8 @@ struct Game {
             patrolClock+=dt;
             if(std::fmod(patrolClock,150.f)>=120.f){
                 float targetZ=std::fmod(patrolClock,60.f)<30.f?-55.f:55.f;
-                policeYaw=targetZ>policeZ?3.1415926f:0.f;
-                policeZ+=std::clamp(targetZ-policeZ,-3.f*dt,3.f*dt);
-                policeX=-3.2f;
-                if(hasPoliceBody)physics.GetBodyInterface().SetPositionAndRotation(policeBody,RVec3(policeX,.68f,policeZ),Quat::sRotation(Vec3::sAxisY(),-policeYaw),EActivation::DontActivate);
+                if(std::abs(policeX+3.2f)>.7f)policeDriveTo(-3.2f,policeZ,3.f,dt);
+                else policeDriveTo(-3.2f,targetZ,3.f,dt);
             }
             officerX=policeX+1.75f;officerZ=policeZ;
             if(std::fmod(patrolClock,150.f)>=120.f)officerX=-1000.f;
@@ -340,13 +374,8 @@ struct Game {
         if(!policeState)return;
         float tx=inCar?carX:x,tz=inCar?carZ:z;
         float dist=std::hypot(tx-policeX,tz-policeZ);
-        float target=std::atan2(tx-policeX,-(tz-policeZ));
-        float turn=std::remainder(target-policeYaw,6.2831853f);
-        policeYaw+=std::clamp(turn,-1.7f*dt,1.7f*dt);
         float pace=dist>6?std::min(13.f,4.f+dist*.45f):0.f;
-        policeX=std::clamp(policeX+std::sin(policeYaw)*pace*dt,-68.f,68.f);
-        policeZ=std::clamp(policeZ-std::cos(policeYaw)*pace*dt,-68.f,68.f);
-        if(hasPoliceBody)physics.GetBodyInterface().SetPositionAndRotation(policeBody,RVec3(policeX,.68f,policeZ),Quat::sRotation(Vec3::sAxisY(),-policeYaw),EActivation::DontActivate);
+        policeDriveTo(tx,tz,pace,dt);
         if(dist<8 && (!inCar || std::abs(carVelocity)<1.8f)) {
             stopTimer+=dt;
             if(stopTimer>.55f){policeState=2;officerX=policeX-1.5f*std::cos(policeYaw);officerZ=policeZ-1.5f*std::sin(policeYaw);stopTimer=0;}
