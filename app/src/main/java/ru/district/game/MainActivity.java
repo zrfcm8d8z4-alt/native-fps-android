@@ -153,7 +153,7 @@ public final class MainActivity extends Activity {
     private void stage(String name){getPreferences(0).edit().putString("startup_stage",name).commit();android.util.Log.i("District",name);}
     private boolean running=false, ready=false, destroyed=false;
     private long prevNanos=0, statsNanos=0;
-    private int frameCount=0, fps=0, quality=0;
+    private int frameCount=0, fps=0, quality=1;
     private Choreographer choreographer;
     private String credits="";
 
@@ -204,7 +204,7 @@ public final class MainActivity extends Activity {
             stage("sun");
             sunEntity=EntityManager.get().create();
             LightManager.ShadowOptions shadows=new LightManager.ShadowOptions();
-            shadows.mapSize=1024;shadows.shadowCascades=1;shadows.shadowFar=48;
+            shadows.mapSize=2048;shadows.shadowCascades=1;shadows.shadowFar=75;
             new LightManager.Builder(LightManager.Type.SUN)
                 .color(1.0f,.94f,.82f).intensity(100000f).direction(.46f,-1f,.33f)
                 .sunAngularRadius(.75f).castShadows(!safeMode).shadowOptions(shadows).build(engine,sunEntity);
@@ -493,11 +493,11 @@ public final class MainActivity extends Activity {
         quality=value;
         if(view==null)return;
         com.google.android.filament.View.DynamicResolutionOptions dr=new com.google.android.filament.View.DynamicResolutionOptions();
-        dr.enabled=!safeMode;dr.minScale=value==0?.55f:.70f;dr.maxScale=value==0?.85f:1f;dr.quality=com.google.android.filament.View.QualityLevel.LOW;
+        dr.enabled=!safeMode;dr.minScale=.65f;dr.maxScale=value==0?.78f:1f;dr.quality=com.google.android.filament.View.QualityLevel.MEDIUM;
         view.setDynamicResolutionOptions(dr);
         view.setAntiAliasing(com.google.android.filament.View.AntiAliasing.FXAA);
         com.google.android.filament.View.AmbientOcclusionOptions ao=new com.google.android.filament.View.AmbientOcclusionOptions();
-        ao.enabled=value>0&&!safeMode;ao.radius=.45f;ao.intensity=.85f;ao.quality=com.google.android.filament.View.QualityLevel.LOW;
+        ao.enabled=value>0&&!safeMode;ao.radius=.65f;ao.intensity=1.15f;ao.quality=com.google.android.filament.View.QualityLevel.MEDIUM;
         view.setAmbientOcclusionOptions(ao);
         view.setPostProcessingEnabled(!safeMode);
     }
@@ -908,7 +908,7 @@ public final class MainActivity extends Activity {
             weatherPaint.setColor(nightVisible?0xff697889:weather==1?0x779bb0bc:0xcce7eef1);
             weatherPaint.setAlpha((int)((weather==1?119:204)*weatherBlend));
             weatherPaint.setStrokeWidth(dp(1));
-            int count=quality==0?25:60;
+            int count=quality==0?40:75;
             for(int i=0;i<count;i++){
                 float speed=weather==1?(.72f+particles[i+75]*.55f):(.11f+particles[i+75]*.16f);
                 float y=((particles[i+75]+weatherT*speed)%1f)*h;
