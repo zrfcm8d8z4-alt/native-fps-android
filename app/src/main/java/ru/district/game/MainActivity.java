@@ -154,7 +154,8 @@ public final class MainActivity extends Activity {
             // The licensed, detailed models are optional when their publisher cannot be reached during CI.
             android.util.Log.i("District","INIT: optional player");
             stage("optional player");
-            detailedPlayer=loadExtra("player.glb");
+            // Quarantine the avatar that causes a native Filament abort on Pixel 6a.
+            detailedPlayer=null;
             if(detailedPlayer!=null){
                 playerCenter=detailedPlayer.getBoundingBox().getCenter().clone();
                 playerHalf=detailedPlayer.getBoundingBox().getHalfExtent().clone();
