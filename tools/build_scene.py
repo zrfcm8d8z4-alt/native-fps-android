@@ -643,6 +643,22 @@ for idx in range(1,7):
             box('ChiefKeys',steel,185.69+k*.035,.035,2.49,.024,.018,.10)
         box('ChiefKeys',black,185.59,.04,2.48,.065,.025,.095)
         box('ChiefKeys',police_blue,185.59,.055,2.48,.035,.008,.055)
+        # Staff locker room adjoining public waiting area.
+        box('LockerRoom',interiorwall,182.5,-.10,2.1,5,.20,5,solid=True)
+        for zz in (-.4,4.6):
+            box('LockerRoom',interiorwall,182.5,1.7,zz,5,3.4,.2,solid=True)
+        box('LockerRoom',interiorwall,180,1.7,2.1,.2,3.4,5,solid=True)
+        box('LockerRoom',interiorwall,182.5,3.4,2.1,5,.2,5)
+        box('LockerDoor',steel,185,1.1,2.1,.12,2.2,1.1)
+        box('LockerRoom',black,185.08,1.35,1.43,.08,.20,.12)
+        box('LockerRoom',light,185.13,1.4,1.43,.02,.04,.05)
+        for zz in (.2,1.2,2.2,3.2):
+            box('LockerRoom',steel,180.6,1.05,zz,.8,2.1,.85,solid=True)
+            box('LockerRoom',black,181.02,1.1,zz,.04,.12,.08)
+        box('LockerRoom',woodfloor,182.5,.48,3.6,2.4,.14,.6,solid=True)
+        box('InspectorUniform',police_blue,182.5,.60,3.6,.48,.12,.35)
+        box('InspectorUniform',black,182.5,.68,3.6,.40,.05,.28)
+        box('LockerRoom',ceilingLED,182.5,3.25,2.1,1.3,.08,.5)
         # Public waiting area and Russian police information boards.
         for dx in (-3.8,-2.9):
             box(group,sofa,xx+dx,.48,2.9,.78,.13,.55,solid=True)
