@@ -12,3 +12,11 @@ assert len(j['meshes'])>=20
 coll=[float(s) for s in (p/'colliders.txt').read_text().split()]
 assert len(coll)%6==0 and len(coll)>50 and (p/'credits.txt').exists()
 print('GLB headers, resource ranges, actor nodes and collision inputs valid.')
+
+
+assert {'FillingStation','WetPatches','SnowBanks','CarFallback0Glass','CarShards0','CarDust0','PoliceCar'}.issubset(names)
+assert all('Footprint'+str(i) in names for i in range(20))
+import wave
+with wave.open(str(p/'city_ambience.wav')) as audio:
+    assert audio.getnchannels()==1 and audio.getnframes()>0
+print('Weather, station, vehicle parts, footprints and ambience verified.')

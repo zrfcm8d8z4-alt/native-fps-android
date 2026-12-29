@@ -354,11 +354,12 @@ def car(group,x,z,color):
     for j in range(1,7):tri(group,m,[first[0],first[j],first[j+1]]);tri(group,m,[last[0],last[j+1],last[j]])
     # tapered greenhouse and roof
     a=(x-.79,.87,z-1.22);b=(x+.79,.87,z-1.22);c=(x+.62,1.43,z-.55);d=(x-.62,1.43,z-.55)
-    quad(group,window_mats[0],b,a,d,c)
+    glassGroup=group+'Glass' if group.startswith('CarFallback') else group
+    quad(glassGroup,window_mats[0],b,a,d,c)
     e=(x-.79,.87,z+1.18);f=(x+.79,.87,z+1.18);h=(x+.61,1.43,z+.49);i=(x-.61,1.43,z+.49)
-    quad(group,window_mats[0],e,f,h,i)
+    quad(glassGroup,window_mats[0],e,f,h,i)
     quad(group,m,d,i,h,c)
-    quad(group,window_mats[0],a,e,i,d);quad(group,window_mats[0],f,b,c,h)
+    quad(glassGroup,window_mats[0],a,e,i,d);quad(glassGroup,window_mats[0],f,b,c,h)
     for side in (-1,1):
         box(group,m,x+side*.684,1.10,z+.02,.07,.49,.06)
         box(group,m,x+side*.914,.89,z-.0,.025,.08,2.3)
@@ -383,6 +384,54 @@ def car(group,x,z,color):
     face_panel(group,plate,x,.40,z-2.315,.43,.12,-1)
     colliders.append((x,.68,z,2.05,1.36,4.55))
 for k,(x,z) in enumerate([(9.4,32),(-9.4,26),(9.4,18),(-9.4,12),(9.4,-1),(-9.4,39)]):car('CarFallback'+str(k),x,z,k)
+# Separate glass fragments and road dust for each playable vehicle.
+glassChip=mat('Broken safety glass',(.22,.32,.35),.36,.18)
+dust=mat('Road dust',(.20,.17,.12),.95)
+for k,(cx,cz) in enumerate([(9.4,32),(-9.4,26),(9.4,18),(-9.4,12),(9.4,-1),(-9.4,39)]):
+    for side in (-1,1):
+        for j in range(13):
+            zz=cz-1.10+j*.17;xx=cx+side*.785
+            tri('CarShards'+str(k),glassChip,[(xx,.875,zz),(xx,.875,zz+.12),(xx-side*.025,.90+random.random()*.09,zz+.06)])
+        for j in range(22):
+            zz=cz+random.uniform(-1.6,1.6);yy=random.uniform(.38,.57);xx=cx+side*.946
+            quad('CarDust'+str(k),dust,(xx,yy,zz),(xx,yy+.018,zz+.04),(xx,yy+.023,zz+.15),(xx,yy,zz+.12))
+# A compact filling station at the junction.
+concrete=mat('Station concrete',(.34,.35,.33),.83,texture=grains((145,143,134),'concrete'))
+stationGreen=mat('Station fascia',(.06,.27,.19),.45,.25)
+stationSign=sign('АЗС • 95 / 92',(24,72,48))
+box('FillingStation',concrete,18,.025,-5,12,.10,10,2)
+box('FillingStation',asphalt,12,.012,-9,13,.065,5,4)
+for xx in (14,22):
+    for zz in (-8,-2):
+        box('FillingStation',steel,xx,1.65,zz,.19,3.3,.19)
+box('FillingStation',white,18,3.45,-5,10,.28,8)
+box('FillingStation',stationGreen,18,3.65,-5,10.2,.30,8.2)
+face_panel('FillingStation',stationSign,18,3.59,-.875,3.2,.34,1)
+for xx in (16,20):
+    box('FillingStation',curb,xx,.13,-5,1.2,.22,2.1)
+    box('FillingStation',white,xx,.93,-5,.72,1.55,.62)
+    box('FillingStation',black,xx,1.28,-4.68,.51,.31,.035)
+    box('FillingStation',stationGreen,xx,.70,-4.68,.66,.29,.035)
+    box('FillingStation',rubber,xx+.43,.92,-5,.055,.9,.07)
+# Wet patches are only visible during rain.
+wet=mat('Wet asphalt patches',(.075,.085,.09),.13,.30)
+for xx,zz,ww,dd in [(-2,-24,2.1,3.5),(2,-5,1.8,2.5),(-2,12,2.2,4),(2,25,2.6,3),(-1,37,2,2),(14,-14,3,2),(-17,-14,3,2)]:
+    quad('WetPatches',wet,(xx-ww/2,.055,zz-dd/2),(xx-ww/2,.055,zz+dd/2),(xx+ww/2,.055,zz+dd/2),(xx+ww/2,.055,zz-dd/2),norm=(0,1,0))
+# Reusable footprints are initially below ground.
+for i in range(20):
+    name='Footprint'+str(i)
+    box(name,shoe,0,0,0,.105,.004,.26)
+# Thin irregular snow banks along the pavement, shown during snowfall.
+snow=mat('Packed snow',(.76,.80,.81),.94,texture=grains((215,223,225),'concrete'))
+for side in (-1,1):
+    for zz in range(-43,44,5):
+        if abs(zz+14)<7:continue
+        xx=side*7.15
+        pts=[]
+        for k in range(10):
+            ang=2*math.pi*k/10
+            pts.append((xx+math.cos(ang)*random.uniform(.32,.68),.16,zz+math.sin(ang)*random.uniform(1.7,2.4)))
+        for k in range(10):tri('SnowBanks',snow,[(xx,.20,zz),pts[(k+1)%10],pts[k]],normal=(0,1,0))
 # Parked traffic police vehicle, original generic livery.
 car('PoliceCar',-9.4,6,4)
 police_blue=mat('Police blue stripe',(.025,.12,.55),.32)
@@ -407,6 +456,22 @@ for s,n in [(-1,'Left'),(1,'Right')]:
     ellipsoid('Arm'+n,skin,0,-.47,-.015,.076,.10,.075,10,6)
     ellipsoid('Leg'+n,jeans,0,-.36,0,.093,.37,.103,18,12)
     ellipsoid('Leg'+n,shoe,0,-.76,-.07,.108,.095,.17,16,10)
+# Seams, facial features and clothing details on the player model.
+zipper=mat('Jacket zip',(.30,.33,.34),.47,.5)
+trim=mat('Jacket seams',(.10,.15,.20),.92)
+eyeWhite=mat('Eye whites',(.65,.62,.56),.55)
+for side in (-1,1):
+    ellipsoid('Torso',eyeWhite,side*.043,1.746,-.111,.025,.012,.012,12,8)
+    ellipsoid('Torso',hair,side*.043,1.746,-.121,.010,.010,.006,10,6)
+    box('Torso',hair,side*.043,1.771,-.111,.052,.009,.012)
+    box('Torso',trim,side*.135,1.21,-.135,.145,.16,.025)
+    box('Torso',zipper,side*.135,1.28,-.152,.12,.012,.015)
+    box('Torso',trim,side*.16,1.47,-.115,.12,.09,.04)
+    box('Torso',trim,side*.18,.99,-.108,.06,.12,.035)
+box('Torso',zipper,0,1.25,-.149,.018,.43,.018)
+box('Torso',trim,0,1.27,.14,.31,.32,.045)
+for side in (-1,1):
+    box('Torso',zipper,side*.13,1.41,.148,.06,.012,.018)
 # Traffic inspector standing next to patrol car.
 uniform=mat('Inspector navy uniform',(.055,.085,.14),.85)
 vest=mat('Inspector reflective vest',(.65,.83,.10),.8)
@@ -512,44 +577,8 @@ def append_polyhaven_model(asset_id,position):
 if args.download:
     try:append_polyhaven_model('street_lamp_01',[7.15,.12,6.5])
     except Exception as e:print('Optional lamp unavailable:',str(e)[:160])
-# MIT Rocketbox avatar converted to glTF by avatar-studio.
-if args.download:
-    try:
-        url='https://raw.githubusercontent.com/memoriesrohit/avatar-studio/2fd9ec82fbe1613d40ae38aadcca3f410725f740/models/ethan_casual.glb'
-        data=get_url(url)
-        magic,version,size=struct.unpack_from('<4sII',data)
-        if magic!=b'glTF' or version!=2 or size!=len(data):raise ValueError('Not a valid binary glTF')
-        n,t=struct.unpack_from('<I4s',data,12)
-        if t!=b'JSON':raise ValueError('Missing JSON chunk')
-        doc=json.loads(data[20:20+n])
-        if not doc.get('meshes') or not doc.get('skins') or not doc.get('animations'):raise ValueError('Expected rigged animated avatar')
-        if any('uri' in v and not v['uri'].startswith('data:') for v in doc.get('buffers',[])+doc.get('images',[])):raise ValueError('External references')
-        if len(data)<100000 or b'BULK DOWNLOAD' in data.upper():raise ValueError('Unexpected asset')
-        (out/'player.glb').write_bytes(data)
-        credits.append('Microsoft Rocketbox avatar (MIT), glTF conversion: Rohit Biradar / avatar-studio. https://github.com/microsoft/Microsoft-Rocketbox | https://github.com/memoriesrohit/avatar-studio')
-        credits.append("""MIT License
-
-Copyright (c) 2020 Microsoft
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.""")
-        print('Imported rigged Rocketbox avatar',len(data),'bytes:',[a.get('name') for a in doc['animations']])
-    except Exception as e:raise RuntimeError('Required rigged avatar unavailable') from e
+# The procedural player is always available. Avoid downloading an unused avatar
+# that cannot be loaded safely on the target device.
 # Real photograph-based sky for Filament cmgen (optional).
 if args.download:
     try:
@@ -571,3 +600,27 @@ data=struct.pack('<4sII',b'glTF',2,12+8+len(j)+8+len(blob))+struct.pack('<I4s',l
 (out/'colliders.txt').write_text('\n'.join(' '.join(str(round(v,4)) for v in row) for row in colliders))
 (out/'credits.txt').write_text('\n'.join(credits))
 print(f'Generated {len(data)/1048576:.1f} MiB scene, {len(g["meshes"])} meshes, {len(g["materials"])} materials, {len(colliders)} colliders')
+
+
+# Low-volume, seamless original outdoor ambience for the Android audio loop.
+import wave
+rate=22050
+duration=12
+rng=random.Random(921)
+samples=array.array('h')
+low=0.0
+for i in range(rate*duration):
+    t=i/rate
+    # Taper the ends so the loop joins cleanly.
+    edge=min(1.,t/.10,(duration-t)/.10)
+    noise=rng.uniform(-1,1)
+    low=.985*low+.015*noise
+    traffic=0.
+    for center in (2.5,7.8,10.3):
+        envelope=math.exp(-((t-center)/.72)**2)
+        traffic+=envelope*(.022*math.sin(2*math.pi*(72*t+1.6*math.sin(t)))+.05*low)
+    value=edge*(.10*low+.003*noise+traffic)
+    samples.append(int(max(-1,min(1,value))*32767))
+if __import__('sys').byteorder!='little':samples.byteswap()
+with wave.open(str(out/'city_ambience.wav'),'wb') as f:
+    f.setnchannels(1);f.setsampwidth(2);f.setframerate(rate);f.writeframes(samples.tobytes())
