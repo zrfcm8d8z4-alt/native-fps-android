@@ -47,6 +47,7 @@ struct Game {
     float carX=9.4f,carZ=32.f,carYaw=0,carVelocity=0,fuel=45.f,carLook=0;
     float carCenterY=.68f;
     float jumpY=0,jumpV=0,policeX=-9.4f,policeZ=6,policeYaw=0,policeWait=0,checkTimer=105,violationCooldown=0,stopTimer=0;
+    bool fineDue=false; float patrolClock=0;
     int wanted=0,policeState=0; double money=10000;
     double preciseFuel=45;
     bool lastJump=false; float worldTime=0;
@@ -68,7 +69,7 @@ struct Game {
         if(bribe)money-=500;
         else{
             interior=5;returnX=-46;returnZ=54.8f;x=190;z=-3;
-            cellTime=10;footVX=footVZ=jumpY=jumpV=0;yaw=3.14159f;
+            fineDue=true;cellTime=10;footVX=footVZ=jumpY=jumpV=0;yaw=3.14159f;
         }
         clearCase();
     }
@@ -98,6 +99,7 @@ struct Game {
             returnX=x;returnZ=z;interior=action==2?1:action==7?4:3;
         }else if(action==3)interior=2;
         else if(action==4){
+            if(interior==5 && fineDue){if(money<1000)return;money-=1000;fineDue=false;}
             if(interior==2)interior=1;
             else{interior=0;x=returnX;z=returnZ;jumpY=0;return;}
         }else return;
@@ -243,6 +245,17 @@ struct Game {
                 if(!inCar){policeState=3;footVX=footVZ=0;}
             }else stopTimer=0;
             return;
+        }
+        if(!policeState){
+            patrolClock+=dt;
+            if(std::fmod(patrolClock,90.f)<60.f){
+                float targetZ=std::fmod(patrolClock,60.f)<30.f?-55.f:55.f;
+                policeYaw=targetZ>policeZ?3.1415926f:0.f;
+                policeZ+=std::clamp(targetZ-policeZ,-3.f*dt,3.f*dt);
+                policeX=-3.2f;
+                if(hasPoliceBody)physics.GetBodyInterface().SetPositionAndRotation(policeBody,RVec3(policeX,.68f,policeZ),Quat::sRotation(Vec3::sAxisY(),-policeYaw),EActivation::DontActivate);
+            }
+            officerX=policeX+1.75f;officerZ=policeZ;
         }
         if(!inCar && !policeState)return;
         checkTimer-=dt;
