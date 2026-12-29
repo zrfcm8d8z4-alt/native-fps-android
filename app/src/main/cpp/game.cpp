@@ -82,7 +82,7 @@ struct Game {
     }
     void repairCar(){
         if(!atPainter())return;
-        float severity=std::max({damage[activeCar],noseDamage[activeCar],tailDamage[activeCar]});
+        float severity=.30f*damage[activeCar]+.35f*noseDamage[activeCar]+.35f*tailDamage[activeCar];
         if(severity<=0)return;
         int cost=std::max(300,int(std::ceil(std::min(1.f,severity)*100))*100);
         if(money<cost)return;
@@ -544,9 +544,9 @@ struct Game {
         float acceleration=(carVelocity-previousVelocity)/std::max(dt,.001f);
         bodyPitch+=(std::clamp(acceleration*.32f,-4.f,2.f)-bodyPitch)*damping;
         bodyRoll+=(std::clamp(yawRate*carVelocity*.43f,-4.5f,4.5f)-bodyRoll)*damping;
-        // 8–15 L/100 km depending on throttle, plus 0.8 L/h idle.
-        const float litersPerMeter=.00008f+.00007f*std::max(0.f,throttle);
-        preciseFuel=std::max(0.0,preciseFuel-(std::abs(distance*fraction)*litersPerMeter+(.8/3600)*dt));
+        // Accelerated game fuel consumption, 24–45 L/100 km plus idle.
+        const float litersPerMeter=.00024f+.00015f*std::max(0.f,throttle)+.00006f*velocityRatio;
+        preciseFuel=std::max(0.0,preciseFuel-(std::abs(distance*fraction)*litersPerMeter+(2.4/3600)*dt));
         fuel=static_cast<float>(preciseFuel);
         bool crossedNorth=oldZ>-9.5f && carZ<=-9.5f;
         bool crossedSouth=oldZ<-18.5f && carZ>=-18.5f;
