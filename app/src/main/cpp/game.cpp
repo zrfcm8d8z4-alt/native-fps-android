@@ -63,7 +63,8 @@ struct Game {
     float evasion=0,cellTime=0,gateLift=0,officerX=-7.65f,officerZ=6.1f,officerYaw=0;
     BodyID gateBody; bool hasGate=false;
     int paint[6]{};
-    float noseDamage[6]{},tailDamage[6]{};
+    float noseDamage[6]{},tailDamage[6]{},pushVX[6]{},pushVZ[6]{};
+    float impactCooldown=0;
     bool atPainter() const {
         return inCar && std::abs(carX-30)<2.7f && std::abs(carZ-38)<2.7f && std::abs(carVelocity)<.55f;
     }
@@ -456,6 +457,13 @@ struct Game {
             // Fallen pole is visual only; its physics body stays below the map.
         }
     }
+    void updatePushedCars(float dt){
+        for(int i=0;i<6;i++){if(inCar&&i==activeCar){pushVX[i]=pushVZ[i]=0;continue;}auto &c=cars[i];float vx=pushVX[i],vz=pushVZ[i],v=std::hypot(vx,vz);if(v<.03f)continue;
+            float dx=vx*dt,dz=vz*dt;bool clear=true;for(float side:{-.85f,0.f,.85f}){float sx=c.x+std::cos(c.yaw)*side,sz=c.z+std::sin(c.yaw)*side;if(ray(sx,.65f,sz,vx/v*(2.45f+v*dt),0,vz/v*(2.45f+v*dt))<.98f)clear=false;}
+            if(clear){c.x=std::clamp(c.x+dx,-67.f,67.f);c.z=std::clamp(c.z+dz,-67.f,67.f);if(c.exists)physics.GetBodyInterface().SetPositionAndRotation(c.body,RVec3(c.x,.68f,c.z),Quat::sRotation(Vec3::sAxisY(),-c.yaw),EActivation::DontActivate);}
+            float decay=clear?std::exp(-2.8f*dt):0;pushVX[i]*=decay;pushVZ[i]*=decay;
+        }
+    }
     void drive(float dt,float steer,float throttle,bool handbrake){
         const float previousVelocity=carVelocity;
         brakeLevel=(throttle<-.1f||handbrake)?1.f:0.f;
@@ -521,18 +529,20 @@ struct Game {
             else if(impact>1.f && std::hypot(policeX-carX,policeZ-carZ)<5.0f && ((policeX-carX)*forwardX+(policeZ-carZ)*forwardZ)*direction>0){
                 if(!pendingFine && !wanted && policeState!=3){pendingFine=500;stopReason=2;if(policeState==0)policeState=1;stopTimer=0;}
             }else if(impact>2.f)trafficFine(2,500);
-            damage[activeCar]=std::min(1.f,damage[activeCar]+std::max(0.f,impact-2.f)*.018f);
+            if(impactCooldown<=0)damage[activeCar]=std::min(1.f,damage[activeCar]+std::max(0.f,impact-2.f)*.018f);
             float &end=distance>=0?noseDamage[activeCar]:tailDamage[activeCar];
-            end=std::min(1.f,end+std::max(0.f,impact-1.8f)*.035f);
+            if(impactCooldown<=0)end=std::min(1.f,end+std::max(0.f,impact-1.8f)*.035f);
             for(int i=0;i<6;i++){
                 if(i==activeCar)continue;
                 float dx=cars[i].x-carX,dz=cars[i].z-carZ;
                 if(std::hypot(dx,dz)>5.1f || (dx*forwardX+dz*forwardZ)*direction<0)continue;
                 float local=dx*std::sin(cars[i].yaw)-dz*std::cos(cars[i].yaw);
                 float &otherEnd=local<0?noseDamage[i]:tailDamage[i];
-                otherEnd=std::min(1.f,otherEnd+std::max(0.f,impact-1.8f)*.032f);
-                damage[i]=std::min(1.f,damage[i]+std::max(0.f,impact-2.f)*.035f);
+                if(impactCooldown<=0)otherEnd=std::min(1.f,otherEnd+std::max(0.f,impact-1.8f)*.032f);
+                if(impactCooldown<=0)damage[i]=std::min(1.f,damage[i]+std::max(0.f,impact-2.f)*.035f);
                 float push=std::min(.65f,impact*.035f);
+                float transfer=std::max(0.f,impact)*(.45f+.04f*(activeCar-i));
+                pushVX[i]=forwardX*direction*transfer;pushVZ[i]=forwardZ*direction*transfer;
                 float px=forwardX*direction*push,pz=forwardZ*direction*push;
                 if(ray(cars[i].x,.65f,cars[i].z,px*4,0,pz*4)>.95f){
                     cars[i].x=std::clamp(cars[i].x+px,-67.f,67.f);cars[i].z=std::clamp(cars[i].z+pz,-67.f,67.f);
@@ -541,7 +551,8 @@ struct Game {
                 if(impact>2.f)trafficFine(2,500);
                 break;
             }
-            carVelocity*=-.18f;
+            if(impact>2.f && impactCooldown<=0)impactCooldown=.45f;
+            carVelocity*=.12f;
             carX-=forwardX*direction*.06f;carZ-=forwardZ*direction*.06f;
         }
         float damping=1.f-std::exp(-8.f*dt);
@@ -567,6 +578,7 @@ struct Game {
         dt=std::clamp(dt,0.f,.05f);
         worldTime+=dt;
         updatePoles(dt);
+        updatePushedCars(dt);impactCooldown=std::max(0.f,impactCooldown-dt);
         bool crouch=(flags&1)!=0, jump=(flags&2)!=0, handbrake=(flags&4)!=0;
         if(flags&64)custody(true);
         if(flags&128)custody(false);
