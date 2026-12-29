@@ -195,9 +195,9 @@ def face_panel(group,m,x,y,z,w,h,side):
     if side==1:quad(group,m,(x-w/2,y-h/2,z),(x+w/2,y-h/2,z),(x+w/2,y+h/2,z),(x-w/2,y+h/2,z))
     else:quad(group,m,(x+w/2,y-h/2,z),(x-w/2,y-h/2,z),(x-w/2,y+h/2,z),(x+w/2,y+h/2,z))
 # Road, courtyards, sidewalk and markings
-box('Ground',soil,0,-.17,0,100,.32,100,3)
-box('Road',asphalt,0,.005,0,10,.06,100,5)
-box('Road',asphalt,0,.009,-14,100,.06,8,5)
+box('Ground',soil,0,-.17,0,144,.32,144,3)
+box('Road',asphalt,0,.005,0,10,.06,140,5)
+box('Road',asphalt,0,.009,-14,140,.06,8,5)
 for s in (-1,1):
     box('Road',pavement,s*6.2,.053,0,2.4,.15,100,1.3)
     box('Road',curb,s*5.10,.08,0,.18,.18,100,1)
@@ -413,6 +413,69 @@ box('PoliceLivery',black,-9.4,1.49,6,.92,.07,.22)
 ellipsoid('BeaconRedMesh',signal_colors[0],-9.65,1.59,6,.23,.105,.15,20,10)
 ellipsoid('BeaconBlueMesh',police_blue,-9.15,1.59,6,.23,.105,.15,20,10)
 face_panel('PoliceLivery',police_mark,-9.4,.74,8.27,.55,.18,1)
+# Neighboring quarter, connected to the existing main road.
+box('NewQuarter',asphalt,0,.01,51,140,.06,8,4)
+for side in (-1,1):
+    box('NewQuarter',pavement,side*6.2,.055,59,2.4,.15,22,1.3)
+    box('NewQuarter',curb,side*5.1,.08,59,.18,.18,22)
+for k,(xx,zz,ww,dd,ff) in enumerate([(-27,62,22,10,4),(27,62,22,10,5),(-60,23,12,22,4),(60,23,12,22,4)]):
+    building('NewBlock'+str(k),xx,zz,ww,dd,ff,k%2)
+for xx in range(-65,66,7):
+    if abs(xx)>6:box('NewQuarter',white,xx,.049,51,3.5,.008,.10)
+for xx in (-44,-12,12,44):
+    cyl('NewQuarter',steel,xx,2.6,55,.07,5.2)
+    box('NewQuarter',light,xx,5.1,55,.5,.1,.3)
+corner_sign=sign('МАГАЗИН',(45,75,60))
+face_panel('NewQuarter',corner_sign,-25,2.8,56.94,4,.65,-1)
+# Separate playable interiors, accessed through entrance interactions.
+interiorwall=mat('Interior plaster',(.68,.66,.59),.95)
+woodfloor=mat('Apartment floor',(.36,.23,.13),.85,texture=grains((169,137,96),'concrete'))
+sofa=mat('Sofa fabric',(.16,.23,.24),.98)
+for idx in range(1,5):
+    xx=90+idx*20;group='Interior'+str(idx)
+    box(group,woodfloor if idx==2 else pavement,xx,-.10,0,10,.20,10,1)
+    for sx in (-1,1):box(group,interiorwall,xx+sx*5,1.7,0,.2,3.4,10,2,True)
+    for zz in (-5,5):box(group,interiorwall,xx,1.7,zz,10,3.4,.2,2,True)
+    box(group,white,xx,3.4,0,10,.15,10,2)
+    box(group,bark,xx,1.1,4.87,1.1,2.2,.08)
+    box(group,light,xx,3.27,0,1.4,.05,.6)
+    if idx==1:
+        for zz in (-3,-1,1):box(group,curb,xx-3,.12+(1-zz)*.11,zz,2,.24,1)
+        face_panel(group,sign('КВАРТИРА 8',(70,65,57)),xx,2,-4.88,2,.3,1)
+        for zz in range(-3,4,2):
+            box(group,steel,xx+4.8,1.3,zz,.08,.75,.85)
+    elif idx==2:
+        box(group,bark,xx-2,.3,-2,2.6,.6,3)
+        box(group,white,xx-2,.67,-2,2.5,.16,2.9)
+        box(group,sofa,xx+2,.5,1,2.5,1,1)
+        box(group,bark,xx+2,.42,-1,1.8,.1,.9)
+        box(group,black,xx+4.8,1.3,0,.12,1,1.6)
+        for i in range(4):box(group,white,xx-3+i*.8,.5,-4.4,.75,1,1)
+        face_panel(group,sign('СОХРАНЕНИЕ',(49,70,55)),xx,2,-4.87,2.7,.4,1)
+    else:
+        for dx in (-3,3):
+            box(group,steel,xx+dx,1,-1,1,2,5,1,True)
+            for yy in (.4,1,1.6):
+                box(group,white,xx+dx,yy,-1,1.15,.06,5)
+                for zz in range(-3,2):
+                    box(group,white,xx+dx,yy+.15,zz,.48,.28,.45)
+        box(group,bark,xx,1,-3,2.5,1.3,1,1,True)
+        face_panel(group,sign('ПОКУПКИ',(45,73,54)),xx,2,-4.88,2.4,.4,1)
+# Emissive light surfaces follow each driven car.
+front_on=mat('Lit headlamp',(.9,.95,1),.18,emissive=(5,5,4))
+brake_on=mat('Lit brake lamp',(.65,.005,.002),.2,emissive=(6,.03,.01))
+for k,(xx,zz) in enumerate(car_positions):
+    for side in (-1,1):
+        box('HeadlampGlow'+str(k),front_on,xx+side*.62,.70,zz-2.27,.42,.13,.025)
+        box('BrakeGlow'+str(k),brake_on,xx+side*.69,.92,zz+2.25,.32,.11,.025)
+gunmetal=mat('Weapon steel',(.045,.05,.055),.35,.8)
+for label,length in [('Pistol',.27),('Rifle',.72)]:
+    box(label,gunmetal,0,0,-length*.5,.045,.06,length)
+    box(label,black,0,-.08,-length*.35,.04,.14,.065)
+    box(label,steel,0,.038,-length*.45,.032,.016,.06)
+    if label=='Rifle':
+        box(label,bark,0,-.01,.10,.06,.12,.25)
+        box(label,black,0,-.075,-.30,.055,.16,.09)
 # The player and inspector use textured static human meshes from the bundled CC0 library.
 def node(name,mesh=None,translation=None,children=None,scene=False):
     v={'name':name}
@@ -445,7 +508,9 @@ models.instance('sedan','PoliceCar',(-9.4,0,6),rotation=(0,1,0,0),scale=(.975,1,
                 paint=(.72,.74,.72),extra=[livery,
                     node('BeaconRedMesh',mesh('BeaconRedMesh',groups['BeaconRedMesh'])),
                     node('BeaconBlueMesh',mesh('BeaconBlueMesh',groups['BeaconBlueMesh']))])
-models.instance('player','PlayerRoot')
+models.instance('player-cycle','PlayerRoot')
+for i in range(4):models.instance('player-cycle','NPC'+str(i))
+
 models.instance('inspector','Inspector',(-7.65,0,6.1))
 credits.extend([
     'Family Sedan v1, CC0 1.0: https://tevy.dev/models/family-sedan',

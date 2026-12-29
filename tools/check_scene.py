@@ -11,6 +11,9 @@ assert {'PlayerRoot','Inspector','PoliceCar'}.issubset(names)
 assert all('CarFallback'+str(i) in names and 'CarFallback'+str(i)+'Glass' in names for i in range(6))
 assert any(m.get('name')=='casual-walker_lod1' for m in j['materials'])
 assert any(m.get('name')=='Material_0' for m in j['materials'])
+assert {'Interior1','Interior2','Interior3','Interior4','NewQuarter','Pistol','Rifle'}.issubset(names)
+assert all('PlayerRoot_Walk'+str(i) in names for i in range(8))
+assert all('NPC'+str(i) in names for i in range(4))
 assert any(m.get('name')=='rim_machined' for m in j['materials'])
 assert len(j.get('images',[]))>=15
 assert len(j['meshes'])>=20

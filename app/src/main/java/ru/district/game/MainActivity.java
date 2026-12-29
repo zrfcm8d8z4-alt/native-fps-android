@@ -26,6 +26,9 @@ public final class MainActivity extends Activity {
     private static native long nativeCreate(float[] boxes);
     private static native void nativeStep(long handle,float dt,float x,float y,float lookX,float lookY,boolean sprint,boolean third,boolean enter,int flags,float[] output);
     private static native void nativeDestroy(long handle);
+    private static native void nativeShoot(long handle);
+    private static native float[] nativeSnapshot(long handle);
+    private static native boolean nativeRestore(long handle,float[] data);
 
     private Engine engine;
     private Renderer renderer;
@@ -68,12 +71,63 @@ public final class MainActivity extends Activity {
     private android.media.MediaPlayer ambience;
     private boolean resumed=false;
     private int walkClip=0, idleClip=-1;
-    private float idleTime;
+    private float idleTime,policeNoticeAge=0;
+    private boolean wasPoliceNotice=false;
+    private float nextWeatherTime=150,weatherBlend=1,wetness=0;
+    private final java.util.Random weatherRandom=new java.util.Random();
+    private EngineAudio engineAudio;
+    private boolean interactPulse=false,purchasePulse=false;
+    private final int[] headGlows=new int[6],brakeGlows=new int[6];
+    private final boolean[] headGlowVisible=new boolean[6],brakeGlowVisible=new boolean[6];
+    private final ArrayList<Integer> interiorLights=new ArrayList<>();
+    private boolean lastInterior=false;
+    private String saveMessage="";
+    private float saveMessageTime=0;
+    private float gameMinutes(){return (480f+idleTime*1440f/600f)%1440f;}
+    private String gameClock(){int m=(int)gameMinutes();return String.format(Locale.ROOT,"%02d:%02d",m/60,m%60);}
     private final int[][] signalEntities=new int[2][3];
     private int signalPhase=-1;
     private int actor, legLeft, legRight, armLeft, armRight;
+    private final int[][] animatedFrames=new int[5][9];
+    private final int[] npcRoots=new int[4];
+    private final float[] npcX={-6.2f,6.2f,-6.2f,6.2f},npcZ={22,-25,-30,37};
+    private final int[] npcDirection={1,-1,1,-1};
+    private float npcFear=0;
+    private int weapon=0,magazine=12,reserveAmmo=96;
+    private final int[] magazines={0,12,30};
+    private float fireCooldown=0,reloadRemaining=0,muzzleTime=0;
+    private boolean weaponWheel=false,fireHeld=false;
+    private int pistolEntity,rifleEntity;
+    private int fireId=-1;
+    private void setFrame(TransformManager tm,int actorIndex,int frame){
+        for(int i=0;i<9;i++){
+            int e=animatedFrames[actorIndex][i];if(e==0)continue;
+            Matrix.setIdentityM(tempMatrix,0);
+            Matrix.translateM(tempMatrix,0,0,i==frame?0:-100,0);
+            tm.setTransform(tm.getInstance(e),tempMatrix);
+        }
+    }
+    private void updatePedestrians(float dt){
+        if(npcFear>0)npcFear-=dt;
+        TransformManager tm=engine.getTransformManager();
+        for(int i=0;i<4;i++){
+            float pace=npcFear>0?3.5f:1.05f;
+            boolean blocked=Math.hypot(npcX[i]-gameState[0],npcZ[i]-gameState[1])<1.6;
+            float nextZ=npcZ[i]+npcDirection[i]*pace*dt;
+            // Keep pedestrians on pavements and wait for traffic at the crossing.
+            if(nextZ>-20&&nextZ<-8 && Math.abs(gameState[12])<6 && Math.abs(gameState[13]+14)<10 && gameState[16]>2)blocked=true;
+            if(!blocked)npcZ[i]=nextZ;
+            if(npcZ[i]>43||npcZ[i]<-40){npcDirection[i]*=-1;npcZ[i]=Math.max(-40,Math.min(43,npcZ[i]));}
+            setFrame(tm,i+1,blocked?8:(int)(idleTime*(npcFear>0?16:9)+i*2)%8);
+            int e=npcRoots[i];if(e==0)continue;
+            Matrix.setIdentityM(tempMatrix,0);
+            Matrix.translateM(tempMatrix,0,npcX[i],0,npcZ[i]);
+            Matrix.rotateM(tempMatrix,0,npcDirection[i]>0?180:0,0,1,0);
+            tm.setTransform(tm.getInstance(e),tempMatrix);
+        }
+    }
     private long nativeGame;
-    private final float[] gameState = new float[48], tempMatrix = new float[16];
+    private final float[] gameState = new float[64], tempMatrix = new float[16];
     private FrameLayout root;
     private SurfaceView surface;
     private Hud hud;
@@ -169,9 +223,19 @@ public final class MainActivity extends Activity {
             resourceLoader.loadResources(asset);
             scene.addEntities(asset.getEntities());
             actor=asset.getFirstEntityByName("PlayerRoot");
+            for(int i=0;i<5;i++){
+                String name=i==0?"PlayerRoot":"NPC"+(i-1);
+                for(int j=0;j<9;j++)animatedFrames[i][j]=asset.getFirstEntityByName(name+"_"+(j==8?"Idle":"Walk"+j));
+                if(i>0)npcRoots[i-1]=asset.getFirstEntityByName(name);
+            }
+            pistolEntity=asset.getFirstEntityByName("Pistol");rifleEntity=asset.getFirstEntityByName("Rifle");
             for(int i=0;i<6;i++){
                 carEntities[i]=asset.getFirstEntityByName("CarFallback"+i);
-                driverDoors[i]=asset.getFirstEntityByName("CarFallback"+i+"_door_FR");
+                driverDoors[i]=asset.getFirstEntityByName("CarFallback"+i+"_door_FL");
+                headGlows[i]=asset.getFirstEntityByName("HeadlampGlow"+i);
+                brakeGlows[i]=asset.getFirstEntityByName("BrakeGlow"+i);
+                if(headGlows[i]!=0)scene.removeEntity(headGlows[i]);
+                if(brakeGlows[i]!=0)scene.removeEntity(brakeGlows[i]);
                 glassEntities[i]=asset.getFirstEntityByName("CarFallback"+i+"Glass");
                 shardEntities[i]=asset.getFirstEntityByName("CarShards"+i);
                 dustEntities[i]=asset.getFirstEntityByName("CarDust"+i);
@@ -191,6 +255,12 @@ public final class MainActivity extends Activity {
             armLeft=asset.getFirstEntityByName("ArmLeft");armRight=asset.getFirstEntityByName("ArmRight");
             for(int i=0;i<2;i++)for(int j=0;j<3;j++)signalEntities[i][j]=asset.getFirstEntityByName("SignalLamp"+i+"_"+j);
             asset.releaseSourceData();
+            for(int i=1;i<=4;i++){
+                int lamp=EntityManager.get().create();
+                new LightManager.Builder(LightManager.Type.POINT).color(1f,.90f,.73f)
+                    .position(90+i*20,2.7f,0).intensity(90000f).falloff(9f).castShadows(false).build(engine,lamp);
+                scene.addEntity(lamp);interiorLights.add(lamp);
+            }
             flashlightEntity=makeSpot(18f, .20f, .52f);
             headlightEntity=makeSpot(65f, .12f, .42f);
             policeHeadlight=makeSpot(65f,.14f,.45f);
@@ -216,6 +286,8 @@ public final class MainActivity extends Activity {
             credits=new String(read("credits.txt"),StandardCharsets.UTF_8);
             stage("physics");
             nativeGame=nativeCreate(boxes());
+            engineAudio=new EngineAudio();
+            restoreGame();
             try(android.content.res.AssetFileDescriptor fd=getAssets().openFd("city_ambience.wav")){
                 ambience=new android.media.MediaPlayer();
                 ambience.setDataSource(fd.getFileDescriptor(),fd.getStartOffset(),fd.getLength());
@@ -266,16 +338,22 @@ public final class MainActivity extends Activity {
     }
     private void updateLights(float dt){
         lightClock+=dt;
+        weatherBlend=Math.min(1,weatherBlend+dt/8);
+        wetness=Math.max(0,Math.min(1,wetness+dt*(weather==1?.04f:-.008f)));
+        boolean wetNow=wetness>.15f;
+        if(wetNow!=wetVisible&&wetPatches!=0){if(wetNow)scene.addEntity(wetPatches);else scene.removeEntity(wetPatches);wetVisible=wetNow;}
         if(lightClock>.25f){
             lightClock=0;
-            float t=idleTime%240f;
-            float daylight=timeChoice==1?1f:timeChoice==2?0f:Math.max(0f,Math.min(1f,(float)Math.cos(t/240f*2*Math.PI)*2+.25f));
+            float t=gameMinutes()/1440f;
+            float daylight=timeChoice==1?1f:timeChoice==2?0f:Math.max(0f,Math.min(1f,(float)Math.sin((t-.25f)*2*Math.PI)*1.5f+.25f));
             float cloud=weather==1?.46f:weather==2?.60f:weather==3?.70f:1f;
             LightManager lm=engine.getLightManager();
             int sun=lm.getInstance(sunEntity);
             lm.setIntensity(sun,100000f*daylight*cloud);
             lm.setColor(sun,1f,.82f+.12f*daylight,.68f+.14f*daylight);
-            lm.setDirection(sun,.46f*(float)Math.cos(t/240f*2*Math.PI),-1f,.33f);
+            lm.setDirection(sun,.46f*(float)Math.cos(t*2*Math.PI),-1f,.33f);
+            float exposureBlend=Math.min(1,daylight*3);
+            camera.setExposure(2.8f+8.2f*exposureBlend,1f/(60f+65f*exposureBlend),100f);
             if(ibl!=null)ibl.setIntensity(35000f*(.14f+.86f*daylight)*cloud);
             boolean night=daylight<.16f;
             if(night!=nightVisible&&nightSky!=null){scene.setSkybox(night?nightSky:sky);nightVisible=night;}
@@ -313,15 +391,19 @@ public final class MainActivity extends Activity {
             if(redMesh!=0){if(!flash||alternate)scene.addEntity(redMesh);else scene.removeEntity(redMesh);}
             if(blueMesh!=0){if(!flash||!alternate)scene.addEntity(blueMesh);else scene.removeEntity(blueMesh);}
         }
-        int next=weatherChoice==0?(int)(idleTime/90f)%4:weatherChoice-1;
+        int next=weatherChoice==0?weather:weatherChoice-1;
+        if(weatherChoice==0 && idleTime>=nextWeatherTime){
+            next=(weather+1+weatherRandom.nextInt(3))%4;
+            nextWeatherTime=idleTime+120+weatherRandom.nextFloat()*60;
+        }
         if(next!=weather){
-            weather=next;wetVisible=weather==1;
+            weather=next;weatherBlend=0;
             if(snowBanks!=0){if(weather==2)scene.addEntity(snowBanks);else scene.removeEntity(snowBanks);}
             com.google.android.filament.View.FogOptions fog=new com.google.android.filament.View.FogOptions();
-            fog.enabled=weather!=0;fog.density=weather==3?.035f:weather==1?.009f:.014f;
+            fog.enabled=weather!=0&&gameState[48]==0;fog.density=weather==3?.035f:weather==1?.009f:.014f;
             fog.heightFalloff=.025f;fog.distance=3f;fog.color=new float[]{.64f,.70f,.74f};
             view.setFogOptions(fog);
-            if(wetPatches!=0){if(wetVisible)scene.addEntity(wetPatches);else scene.removeEntity(wetPatches);}
+            
         }
     }
     private void placeFootprints(float dt){
@@ -329,7 +411,7 @@ public final class MainActivity extends Activity {
             footprintAge[i]-=dt;
             if(footprintAge[i]<=0&&footprints[i]!=0)scene.removeEntity(footprints[i]);
         }
-        if(hud.carMode||gameState[4]<.25f||gameState[24]>.03f||weather==0)return;
+        if(gameState[48]>0||hud.carMode||gameState[4]<.25f||gameState[24]>.03f||weather==0)return;
         if(gameState[3]-lastFootWalk<2.8f)return;
         lastFootWalk=gameState[3];
         int i=footprintCursor++%footprints.length,e=footprints[i];if(e==0)return;
@@ -386,12 +468,14 @@ public final class MainActivity extends Activity {
             }
             if(shardEntities[i]!=0)tm.setTransform(tm.getInstance(shardEntities[i]),tempMatrix);
             if(dustEntities[i]!=0)tm.setTransform(tm.getInstance(dustEntities[i]),tempMatrix);
+            if(headGlows[i]!=0)tm.setTransform(tm.getInstance(headGlows[i]),tempMatrix);
+            if(brakeGlows[i]!=0)tm.setTransform(tm.getInstance(brakeGlows[i]),tempMatrix);
         }
         if(transitionCar>=0 && driverDoors[transitionCar]!=0){
             float elapsed=1.6f-vehicleTransition;
             float openness=vehicleTransition>0?Math.min(1,Math.min(elapsed/.4f,vehicleTransition/.4f)):0;
             Matrix.setIdentityM(tempMatrix,0);
-            Matrix.translateM(tempMatrix,0,-.860000f,.660000f,.895000f);
+            Matrix.translateM(tempMatrix,0,.860000f,.660000f,.895000f);
             Matrix.rotateM(tempMatrix,0,-65*openness,0,1,0);
             tm.setTransform(tm.getInstance(driverDoors[transitionCar]),tempMatrix);
         }
@@ -411,6 +495,14 @@ public final class MainActivity extends Activity {
             Matrix.translateM(tempMatrix,0,9.4f,0,-6f);
             tm.setTransform(tm.getInstance(policeCar),tempMatrix);
         }
+        for(int i=0;i<6;i++)if(gameState[53+i]>.35f&&!brokenCars[i]){
+            for(String suffix:new String[]{"glass_windshield","glass_rear","door_FL_glass_side_L","door_FR_glass_side_R","door_RL_glass_side_L","door_RR_glass_side_R"}){
+                int e=asset.getFirstEntityByName("CarFallback"+i+"_"+suffix);
+                if(e!=0)brokenWindowEntities.add(e);
+            }
+            brokenCars[i]=true;
+        }
+        setFrame(tm,0,gameState[4]>.1f?(int)(gameState[3]*1.3f)%8:8);
         if(actor!=0){
             Matrix.setIdentityM(tempMatrix,0);
             Matrix.translateM(tempMatrix,0,gameState[0],hud.third&&!hud.carMode&&detailedPlayer==null?gameState[24]+(gameState[4]>.1f?.025f*(float)Math.abs(Math.sin(gameState[3])):0f):-100f,gameState[1]);
@@ -436,6 +528,32 @@ public final class MainActivity extends Activity {
         float walk=gameState[4]>.1f?(float)Math.sin(gameState[3])*Math.min(29f,gameState[4]*10f):0f;
         limb(tm,legLeft,-.105f,.87f,walk);limb(tm,legRight,.105f,.87f,-walk);
         limb(tm,armLeft,-.30f,1.44f,-walk*.65f);limb(tm,armRight,.30f,1.44f,walk*.65f);
+    }
+    private void updateWeapon(float dt){
+        fireCooldown=Math.max(0,fireCooldown-dt);muzzleTime=Math.max(0,muzzleTime-dt);
+        if(reloadRemaining>0){
+            reloadRemaining-=dt;
+            if(reloadRemaining<=0){int amount=Math.min((weapon==2?30:12)-magazine,reserveAmmo);magazine+=amount;reserveAmmo-=amount;}
+        }
+        if(fireHeld&&weapon>0&&!hud.carMode&&reloadRemaining<=0&&fireCooldown<=0&&magazine>0){
+            magazine--;fireCooldown=weapon==2?.12f:.28f;muzzleTime=.06f;npcFear=12;
+            nativeShoot(nativeGame);hud.lookY-=weapon==2?2:4;
+        }
+        TransformManager tm=engine.getTransformManager();
+        for(int i=1;i<=2;i++){
+            int e=i==1?pistolEntity:rifleEntity;if(e==0)continue;
+            Matrix.setIdentityM(tempMatrix,0);
+            if(weapon!=i||hud.carMode)Matrix.translateM(tempMatrix,0,0,-100,0);
+            else{
+                float dx=gameState[8]-gameState[5],dz=gameState[10]-gameState[7];
+                float a=(float)Math.atan2(dx,-dz);
+                float wx=hud.third?gameState[0]:gameState[5],wz=hud.third?gameState[1]:gameState[7];
+                float wy=hud.third?1.15f+gameState[24]:gameState[6]-.22f;
+                Matrix.translateM(tempMatrix,0,wx+(float)Math.cos(a)*.23f+(float)Math.sin(a)*.43f,wy,wz+(float)Math.sin(a)*.23f-(float)Math.cos(a)*.43f);
+                Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(a),0,1,0);
+            }
+            tm.setTransform(tm.getInstance(e),tempMatrix);
+        }
     }
     private void limb(TransformManager tm,int entity,float x,float y,float angle){
         if(entity==0)return;
@@ -463,16 +581,30 @@ public final class MainActivity extends Activity {
                 vehicleTransition=Math.max(0,vehicleTransition-dt);
                 if(vehicleTransition<.8f&&!transitionApplied){switchNow=true;transitionApplied=true;}
             }
-            int flags=(hud.crouching?1:0)|(hud.jumpPulse?2:0)|(hud.handbrake?4:0)|(hud.refueling?8:0);
+            int flags=(hud.crouching?1:0)|(hud.jumpPulse?2:0)|(hud.handbrake?4:0)|(hud.refueling?8:0)|(interactPulse?16:0)|(purchasePulse?32:0);
             nativeStep(nativeGame,dt,vehicleTransition>0?0:hud.moveX,vehicleTransition>0?0:hud.moveY,hud.lookX,hud.lookY,hud.sprinting,hud.third,switchNow,flags,gameState);
+            interactPulse=purchasePulse=false;
             hud.jumpPulse=false;
+            boolean inside=gameState[48]>0;
+            if(inside!=lastInterior){hud.third=!inside;lastInterior=inside;}
+            if(gameState[23]>.5f){policeNoticeAge=wasPoliceNotice?policeNoticeAge+dt:0;wasPoliceNotice=true;}
+            else{wasPoliceNotice=false;policeNoticeAge=0;}
+            if(saveMessageTime>0)saveMessageTime-=dt;
             hud.toggleCar=false;
             boolean driving=gameState[15]>.5f;
             if(hud.carMode!=driving){hud.reset();hud.carMode=driving;}
-            hud.nearCar=gameState[17]>.5f;idleTime+=dt;
+            hud.nearCar=gameState[17]>.5f;idleTime=gameState[27];
+            if(engineAudio!=null)engineAudio.update(resumed&&driving&&gameState[18]>0,gameState[16],hud.moveY);
+            for(int i=0;i<6;i++){
+                boolean front=driving&&(int)gameState[28]==i&&headlight>0;
+                boolean rear=driving&&(int)gameState[28]==i&&gameState[50]>.5f;
+                if(front!=headGlowVisible[i]&&headGlows[i]!=0){if(front)scene.addEntity(headGlows[i]);else scene.removeEntity(headGlows[i]);headGlowVisible[i]=front;}
+                if(rear!=brakeGlowVisible[i]&&brakeGlows[i]!=0){if(rear)scene.addEntity(brakeGlows[i]);else scene.removeEntity(brakeGlows[i]);brakeGlowVisible[i]=rear;}
+            }
             hud.lookX=0;hud.lookY=0;
             updateActor();
-            updateLights(dt);placeFootprints(dt);
+            updatePedestrians(dt);updateWeapon(dt);
+            updateLights(dt);if(pendingAutoWeather){pendingAutoWeather=false;weatherChoice=0;}placeFootprints(dt);
             if(driving&&gameState[16]>1){
                 int car=Math.max(0,Math.min(5,(int)gameState[28]));
                 float old=carDirtDistance[car];carDirtDistance[car]+=gameState[16]/3.6f*dt;
@@ -490,11 +622,11 @@ public final class MainActivity extends Activity {
         }
     };
     @Override public void onResume(){super.onResume();resumed=true;if(ambience!=null)ambience.start();immersive();running=true;prevNanos=0;statsNanos=0;frameCount=0;if(ready)choreographer.postFrameCallback(frameCallback);}
-    @Override public void onPause(){resumed=false;if(ambience!=null&&ambience.isPlaying())ambience.pause();running=false;if(choreographer!=null)choreographer.removeFrameCallback(frameCallback);if(hud!=null)hud.reset();super.onPause();}
+    @Override public void onPause(){resumed=false;if(engineAudio!=null)engineAudio.update(false,0,0);if(ambience!=null&&ambience.isPlaying())ambience.pause();running=false;if(choreographer!=null)choreographer.removeFrameCallback(frameCallback);if(hud!=null)hud.reset();super.onPause();}
     @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);if(has)immersive();}
     private void immersive(){getWindow().getDecorView().setSystemUiVisibility(5894|android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE|android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);}
     @Override public void onDestroy(){
-        destroyed=true;running=false;if(ambience!=null){ambience.release();ambience=null;}if(choreographer!=null)choreographer.removeFrameCallback(frameCallback);
+        destroyed=true;running=false;if(engineAudio!=null){engineAudio.close();engineAudio=null;}if(ambience!=null){ambience.release();ambience=null;}if(choreographer!=null)choreographer.removeFrameCallback(frameCallback);
         if(nativeGame!=0){nativeDestroy(nativeGame);nativeGame=0;}
         if(engine!=null){
             try{
@@ -512,6 +644,7 @@ public final class MainActivity extends Activity {
                 if(renderer!=null)engine.destroyRenderer(renderer);
                 if(scene!=null)engine.destroyScene(scene);
                 if(cameraEntity!=0){engine.destroyCameraComponent(cameraEntity);EntityManager.get().destroy(cameraEntity);}
+                for(int e:interiorLights){engine.destroyEntity(e);EntityManager.get().destroy(e);}
                 for(int e:new int[]{flashlightEntity,headlightEntity,policeHeadlight,beaconRed,beaconBlue})if(e!=0){engine.destroyEntity(e);EntityManager.get().destroy(e);}
                 if(sunEntity!=0){engine.destroyEntity(sunEntity);EntityManager.get().destroy(sunEntity);}
                 engine.destroy();
@@ -519,28 +652,62 @@ public final class MainActivity extends Activity {
         }
         super.onDestroy();
     }
-    private int nearbyGlass(){
-        if(hud.carMode)return -1;
-        int best=-1;double distance=3.8;
-        for(int i=0;i<6;i++)if(!brokenCars[i]&&glassEntities[i]!=0){
-            int base=29+i*3;
-            double d=Math.hypot(gameState[0]-gameState[base],gameState[1]-gameState[base+1]);
-            if(d<distance && d>0.6 && Math.abs(gameState[0]-gameState[base])>.55 && Math.abs(gameState[1]-gameState[base+1])<1.6){distance=d;best=i;}
-        }
-        return best;
+    private void saveGame(){
+        if(gameState[48]!=2)return;
+        try{
+            org.json.JSONArray values=new org.json.JSONArray();
+            for(float v:nativeSnapshot(nativeGame))values.put((double)v);
+            org.json.JSONObject data=new org.json.JSONObject();
+            data.put("native",values);data.put("time",idleTime);data.put("weather",weather);
+            data.put("weatherRemaining",Math.max(0,nextWeatherTime-idleTime));
+            data.put("headlight",headlight);data.put("weapon",weapon);
+            magazines[weapon]=magazine;
+            data.put("pistolAmmo",magazines[1]);data.put("rifleAmmo",magazines[2]);data.put("reserve",reserveAmmo);
+            boolean ok=getPreferences(0).edit().putString("apartment_save_v1",data.toString()).commit();
+            saveMessage=ok?"Игра сохранена":"Не удалось сохранить игру";saveMessageTime=4;
+        }catch(Exception e){saveMessage="Ошибка сохранения";saveMessageTime=4;}
     }
-    private void breakGlass(){
-        int i=nearbyGlass();if(i<0)return;
-        // The glass is a hierarchy. Its root is moved below the scene on the next frame.
-
-        for(String suffix:new String[]{"door_FL_glass_side_L","door_FR_glass_side_R","door_RL_glass_side_L","door_RR_glass_side_R","windscreen","rear_glass","glass_front","glass_rear"}){
-            int e=asset.getFirstEntityByName("CarFallback"+i+"_"+suffix);
-            if(e!=0)brokenWindowEntities.add(e);
-        }
-        brokenCars[i]=true;
-        lastCarPose[i*3]=Float.NaN;
+    private void restoreGame(){
+        String text=getPreferences(0).getString("apartment_save_v1","");
+        if(text.isEmpty())return;
+        try{
+            org.json.JSONObject data=new org.json.JSONObject(text);
+            org.json.JSONArray values=data.getJSONArray("native");float[] v=new float[values.length()];
+            for(int i=0;i<v.length;i++)v[i]=(float)values.getDouble(i);
+            if(nativeRestore(nativeGame,v)){
+                idleTime=Math.max(0,(float)data.getDouble("time"));
+                nextWeatherTime=idleTime+(float)data.optDouble("weatherRemaining",150);
+                // Force the saved weather through the regular scene update.
+                int saved=Math.max(0,Math.min(3,data.optInt("weather",0)));
+                weather=saved==0?1:0;weatherChoice=saved+1;
+                pendingAutoWeather=true;
+                headlight=Math.max(0,Math.min(2,data.optInt("headlight",0)));
+                weapon=Math.max(0,Math.min(2,data.optInt("weapon",0)));
+                magazines[1]=Math.max(0,Math.min(12,data.optInt("pistolAmmo",12)));
+                magazines[2]=Math.max(0,Math.min(30,data.optInt("rifleAmmo",30)));
+                magazine=magazines[weapon];reserveAmmo=Math.max(0,Math.min(200,data.optInt("reserve",96)));
+            }
+        }catch(Exception e){android.util.Log.w("District","Invalid apartment save",e);}
     }
-    private boolean canBreakGlass(){return nearbyGlass()>=0;}
+    private boolean pendingAutoWeather=false;
+    private String interactionLabel(){
+        switch((int)gameState[49]){
+            case 1:return "В МАГАЗИН";case 2:return "В ПОДЪЕЗД";case 3:return "В КВАРТИРУ";
+            case 4:return "ВЫЙТИ";case 5:return "СОХРАНИТЬ";case 6:return "ПОКУПКИ";case 7:return "В МАГАЗИН";
+            default:return "";
+        }
+    }
+    private void interact(){
+        hud.reset();
+        int action=(int)gameState[49];
+        if(action==5){saveGame();return;}
+        if(action==6){
+            new AlertDialog.Builder(this).setTitle("Магазин • "+Math.round(gameState[47])+" ₽")
+                .setItems(new String[]{"Продукты • 150 ₽ (+25 здоровья)","Закрыть"},(d,w)->{
+                    if(w==0){purchasePulse=true;saveMessage=gameState[47]>=150?"Покупка продуктов":"Недостаточно денег";saveMessageTime=3;}
+                }).show();
+        }else interactPulse=true;
+    }
     private void menu(){
         hud.reset();
         String[] opts={"Производительность","Высокое качество","Погода","Время суток","Сведения и лицензии","Продолжить"};
@@ -570,6 +737,7 @@ public final class MainActivity extends Activity {
             if(weather!=1&&weather!=2)return;
             if(weather==1)c.drawColor(0x162a3d48);
             weatherPaint.setColor(weather==1?0x779bb0bc:0xcce7eef1);
+            weatherPaint.setAlpha((int)((weather==1?119:204)*weatherBlend));
             weatherPaint.setStrokeWidth(dp(1));
             int count=quality==0?40:75;
             for(int i=0;i<count;i++){
@@ -587,12 +755,12 @@ public final class MainActivity extends Activity {
         }
         float dp(float v){return v*density;}
         Hud(){super(MainActivity.this);setClickable(true);setFocusable(true);}
-        void reset(){moveId=lookId=sprintId=leftId=rightId=gasId=brakeId=crouchId=handId=fuelId=-1;moveX=moveY=lookX=lookY=0;sprinting=crouching=handbrake=refueling=jumpPulse=false;toggleCar=false;invalidate();}
+        void reset(){fireHeld=false;fireId=-1;moveId=lookId=sprintId=leftId=rightId=gasId=brakeId=crouchId=handId=fuelId=-1;moveX=moveY=lookX=lookY=0;sprinting=crouching=handbrake=refueling=jumpPulse=false;toggleCar=false;invalidate();}
         void round(Canvas c,float l,float t,float r,float b,float radius,int color){p.setColor(color);rect.set(l,t,r,b);c.drawRoundRect(rect,radius,radius,p);}
         void txt(Canvas c,String s,float x,float y,float size,int color,Paint.Align a){p.setColor(color);p.setTextSize(dp(size));p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));p.setTextAlign(a);c.drawText(s,x,y,p);}
         @Override protected void onDraw(Canvas c){
             super.onDraw(c);float w=getWidth(),h=getHeight(),rad=dp(49);
-            weatherLayer(c,w,h);
+            if(gameState[48]==0)weatherLayer(c,w,h);
             float baseX=dp(83),baseY=h-dp(82);
             if(!carMode){
             if(moveId!=-1){baseX=joyX;baseY=joyY;}
@@ -613,17 +781,24 @@ public final class MainActivity extends Activity {
             drawMap(c,dp(16),dp(92),dp(128),false);
             txt(c,String.format(Locale.ROOT,"%,.0f ₽",gameState[47]),w-dp(155),dp(81),16,0xffd5e8c1,Paint.Align.RIGHT);
             if(gameState[23]>.5f){
-                round(c,w/2-dp(155),dp(112),w/2+dp(155),dp(150),dp(8),0xd52b3540);
-                txt(c,"ДПС • ОСТАНОВИТЕСЬ У ОБОЧИНЫ",w/2,dp(137),12,Color.WHITE,Paint.Align.CENTER);
+                if(policeNoticeAge<3){
+                    round(c,w/2-dp(155),dp(112),w/2+dp(155),dp(150),dp(8),0xd52b3540);
+                    txt(c,"ДПС • ОСТАНОВИТЕСЬ У ОБОЧИНЫ",w/2,dp(137),12,Color.WHITE,Paint.Align.CENTER);
+                }else{
+                    round(c,dp(16),dp(222),dp(190),dp(248),dp(6),0xc52b3540);
+                    txt(c,"ДПС • остановитесь",dp(25),dp(239),10,Color.WHITE,Paint.Align.LEFT);
+                }
             }
             float x=w-dp(16); round(c,x-dp(55),dp(13),x,dp(54),dp(8),0xBB182024);
             txt(c,"≡",x-dp(27.5f),dp(41),23,Color.WHITE,Paint.Align.CENTER);
             round(c,x-dp(126),dp(13),x-dp(64),dp(54),dp(8),0xBB182024);
             txt(c,third?"3-е":"1-е",x-dp(95),dp(38),16,Color.WHITE,Paint.Align.CENTER);
-            if(canBreakGlass()){
-                round(c,dp(16),dp(214),dp(118),dp(254),dp(8),0xcc29363a);
-                txt(c,"СТЕКЛО",dp(67),dp(239),13,Color.WHITE,Paint.Align.CENTER);
+            if(gameState[49]>0){
+                round(c,w/2-dp(72),dp(63),w/2+dp(72),dp(103),dp(9),0xcc293c33);
+                txt(c,interactionLabel(),w/2,dp(89),12,Color.WHITE,Paint.Align.CENTER);
             }
+            txt(c,gameClock(),w-dp(185),dp(38),14,Color.WHITE,Paint.Align.RIGHT);
+            if(saveMessageTime>0)txt(c,saveMessage,w/2,h-dp(110),13,Color.WHITE,Paint.Align.CENTER);
             if(gameState[25]>.5f){
                 round(c,w/2-dp(58),dp(63),w/2+dp(58),dp(103),dp(9),refueling?0xdd63856c:0xcc233c34);
                 txt(c,"ЗАПРАВИТЬ",w/2,dp(89),12,Color.WHITE,Paint.Align.CENTER);
@@ -649,21 +824,38 @@ public final class MainActivity extends Activity {
             p.setColor(sprinting?0xD4779D79:0x9B182024);c.drawCircle(sx,sy,dp(33),p);
             txt(c,"БЕГ",sx,sy+dp(5),11,Color.WHITE,Paint.Align.CENTER);
             }
+            if(!carMode){
+                driveButton(c,w-dp(137),h-dp(150),"ОРУЖИЕ",weaponWheel);
+                if(weapon>0){
+                    driveButton(c,w-dp(215),h-dp(69),"ОГОНЬ",fireHeld);
+                    driveButton(c,w-dp(215),h-dp(150),"ЗАРЯД.",reloadRemaining>0);
+                    txt(c,magazine+" / "+reserveAmmo,w-dp(205),dp(103),12,Color.WHITE,Paint.Align.RIGHT);
+                }
+            }
+            if(weaponWheel){
+                p.setColor(0xcc182024);c.drawCircle(w/2,h/2,dp(105),p);
+                txt(c,"КУЛАКИ",w/2,h/2-dp(55),13,Color.WHITE,Paint.Align.CENTER);
+                txt(c,"ПИСТОЛЕТ",w/2-dp(57),h/2+dp(35),12,Color.WHITE,Paint.Align.CENTER);
+                txt(c,"ВИНТОВКА",w/2+dp(57),h/2+dp(35),12,Color.WHITE,Paint.Align.CENTER);
+            }
+            if(muzzleTime>0){p.setColor(0xfff4cd68);c.drawCircle(w/2+dp(15),h/2+dp(12),dp(6),p);}
             p.setColor(0xaaffffff);c.drawCircle(w/2,h/2,dp(1.7f),p);
         }
         void drawMap(Canvas c,float left,float top,float size,boolean large){
             c.save();RectF bounds=new RectF(left,top,left+size,top+size);
             Path clip=new Path();clip.addRoundRect(bounds,dp(10),dp(10),Path.Direction.CW);c.clipPath(clip);
             c.drawColor(0xff303a38);
-            float scale=size/100f,cx=left+size/2,cy=top+size/2;
+            float scale=size/144f,cx=left+size/2,cy=top+size/2;
             c.translate(cx,cy);c.scale(scale,scale);
             p.setStyle(Paint.Style.FILL);p.setColor(0xff49544f);
-            c.drawRect(-5,-50,5,50,p);c.drawRect(-50,-18,50,-10,p);
+            c.drawRect(-5,-70,5,70,p);c.drawRect(-70,-18,70,-10,p);c.drawRect(-70,47,70,55,p);
             p.setColor(0xff69716a);
             for(float[] b:new float[][]{{-38,17,-14,29},{14,16,40,28},{-39,-40,-15,-28},{15,-41,38,-27},{-40,-6,-24,4},{-9,-48,9,-42}}){
                 c.drawRect(b[0],b[1],b[2],b[3],p);
             }
             p.setColor(0xff88a396);c.drawCircle(18,-5,2.4f,p);
+            p.setColor(0xff7aafdb);c.drawCircle(27,29,2.5f,p);
+            p.setColor(0xffddddad);c.drawCircle(25,4.5f,2,p);c.drawCircle(-25,58,2,p);
             p.setColor(0xffe6be65);c.drawCircle(-9.4f,6,2,p);
             c.translate(gameState[0],gameState[1]);c.rotate((float)Math.toDegrees(gameState[2]));
             Path arrow=new Path();arrow.moveTo(0,-4);arrow.lineTo(3,3);arrow.lineTo(0,1.5f);arrow.lineTo(-3,3);arrow.close();
@@ -698,9 +890,17 @@ public final class MainActivity extends Activity {
             int action=e.getActionMasked(),i=e.getActionIndex(),id=e.getPointerId(i);
             float x=e.getX(i),y=e.getY(i),w=getWidth(),h=getHeight();
             if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN){
+                if(weaponWheel){
+                    magazines[weapon]=magazine;weapon=y<h/2?0:x<w/2?1:2;weaponWheel=false;reloadRemaining=0;magazine=magazines[weapon];return true;
+                }
+                if(!carMode&&Math.abs(x-(w-dp(137)))<dp(35)&&Math.abs(y-(h-dp(150)))<dp(35)){weaponWheel=true;return true;}
+                if(!carMode&&weapon>0&&Math.abs(x-(w-dp(215)))<dp(35)){
+                    if(Math.abs(y-(h-dp(69)))<dp(35)){fireHeld=true;fireId=id;return true;}
+                    if(Math.abs(y-(h-dp(150)))<dp(35)&&reserveAmmo>0&&reloadRemaining<=0){reloadRemaining=1.8f;return true;}
+                }
                 if(y<dp(70)&&x>w-dp(75)){menu();return true;}
                 if(x>=dp(16)&&x<=dp(144)&&y>=dp(92)&&y<=dp(220)){showMap();return true;}
-                if(canBreakGlass()&&x>=dp(16)&&x<=dp(118)&&y>=dp(214)&&y<=dp(254)){breakGlass();return true;}
+                if(gameState[49]>0&&Math.abs(x-w/2)<dp(76)&&y>=dp(63)&&y<=dp(106)){interact();return true;}
                 if(gameState[25]>.5f&&y>=dp(63)&&y<=dp(108)&&Math.abs(x-w/2)<dp(62)){fuelId=id;refueling=true;return true;}
                 if(x>w-dp(90)&&Math.abs(y-dp(118))<dp(35)){
                     if(carMode)headlight=(headlight+1)%3;else flashlight=!flashlight;
@@ -730,6 +930,7 @@ public final class MainActivity extends Activity {
                 int a=e.findPointerIndex(moveId);if(a>=0)updateMove(e.getX(a),e.getY(a));
                 a=e.findPointerIndex(lookId);if(a>=0){float nx=e.getX(a),ny=e.getY(a);lookX+=(nx-px)/density;lookY+=(ny-py)/density;px=nx;py=ny;}
             }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP){
+                if(id==fireId){fireId=-1;fireHeld=false;}
                 if(id==moveId){moveId=-1;moveX=moveY=0;}if(id==lookId)lookId=-1;
                 if(id==sprintId){sprintId=-1;sprinting=false;}
                 if(id==crouchId)crouchId=-1;

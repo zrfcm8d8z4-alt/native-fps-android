@@ -12,3 +12,5 @@ The sedan and walker were decompressed and their KTX2 textures converted to PNG.
 - Sedan LOD1: 888340c9d14c2076639f40a339c4fe10913bd6afa5897538cdb6f6d58c314681
 - Casual Walker LOD1: ed578eebe688843f684391719158a08bf454665fd63f16df6b4745a57cffda9f
 - Traffic Police Officer: c94e99e751fe70b6130a90111206765a6f6a110e424e75a2c9c19ea796811438
+
+- `player-cycle.glb.gz`: eight baked walk-cycle frames and an idle pose derived from Casual Walker v1. The source walk animation and model are CC0. Vertex poses were baked in Blender so the Android runtime does not need skinning for these actors.
