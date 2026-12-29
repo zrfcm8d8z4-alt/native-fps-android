@@ -340,13 +340,15 @@ for i,(x,z) in enumerate([(12,31),(-12,33),(12,23),(-12,22),(12,12),(-13,10),(15
             center=(cx+math.cos(theta)*rr*1.10,cy+u*rho*.87,cz+math.sin(theta)*rr*1.10)
             leaf(group,center,random.uniform(.085,.18),random.choice(foliage))
 # Metal street lighting, crossing signs, bollards.
+pole_index=0
 for s in [-1,1]:
     for z in [-39,-20,9,30,44]:
         x=s*5.75
-        cyl('Street furniture',steel,x,2.55,z,.075,5.1,12)
-        box('Street furniture',steel,x-s*.60,5.02,z,1.35,.11,.12)
-        box('Street furniture',black,x-s*1.25,4.99,z,.52,.16,.32)
-        box('Street furniture',light,x-s*1.25,4.89,z,.43,.045,.25)
+        pole_group='StreetPole'+str(pole_index);pole_index+=1
+        cyl(pole_group,steel,x,2.55,z,.075,5.1,12)
+        box(pole_group,steel,x-s*.60,5.02,z,1.35,.11,.12)
+        box(pole_group,black,x-s*1.25,4.99,z,.52,.16,.32)
+        box(pole_group,light,x-s*1.25,4.89,z,.43,.045,.25)
 for s,z in [(-1,2.8),(1,-9.6)]:
     x=s*5.6;cyl('Traffic signs',steel,x,1.4,z,.055,2.8,12)
     box('Traffic signs',black,x,2.40,z,.62,.62,.06)
@@ -428,8 +430,9 @@ for k,(xx,zz,ww,dd,ff) in enumerate([(-27,62,22,10,4),(27,62,22,10,5),(-60,23,12
 for xx in range(-65,66,7):
     if abs(xx)>6:box('NewQuarter',white,xx,.049,51,3.5,.008,.10)
 for xx in (-44,-12,12,44):
-    cyl('NewQuarter',steel,xx,2.6,55,.07,5.2)
-    box('NewQuarter',light,xx,5.1,55,.5,.1,.3)
+    pole_group='StreetPole'+str(pole_index);pole_index+=1
+    cyl(pole_group,steel,xx,2.6,55,.07,5.2)
+    box(pole_group,light,xx,5.1,55,.5,.1,.3)
 corner_sign=sign('МАГАЗИН',(45,75,60))
 face_panel('NewQuarter',corner_sign,-25,2.8,56.94,4,.65,-1)
 # Workshop fronts face the approach from the cross street at z=51.
@@ -460,7 +463,7 @@ for idx in range(1,6):
     for sx in (-1,1):box(group,interiorwall,xx+sx*5,1.7,0,.2,3.4,10,2,True)
     for zz in (-5,5):box(group,interiorwall,xx,1.7,zz,10,3.4,.2,2,True)
     box(group,white,xx,3.4,0,10,.15,10,2)
-    box(group,bark,xx,1.1,4.87,1.1,2.2,.08)
+    if idx!=5:box(group,bark,xx,1.1,4.87,1.1,2.2,.08)
     box(group,light,xx,3.27,0,1.4,.05,.6)
     if idx==1:
         for zz in (-3,-1,1):box(group,curb,xx-3,.12+(1-zz)*.11,zz,2,.24,1)
@@ -489,15 +492,21 @@ for idx in range(1,6):
         cyl(group,black,xx,2.85,-2,.018,.60)
         cyl(group,steel,xx,2.53,-2,.055,.10)
         cyl(group,bulb,xx,2.43,-2,.075,.13)
-        box(group,steel,xx,1.6,4.72,3.2,1.25,.12)
-        box(group,black,xx,1.85,4.63,2.85,.78,.08)
-        box(group,woodfloor,xx,1.30,4.48,3.25,.12,.55)
+        # Open service window: the uniformed officer is visible behind the counter.
+        box(group,interiorwall,xx,.55,3.75,3.3,1.1,.18,solid=True)
+        box(group,woodfloor,xx,1.12,3.65,3.5,.12,.55,solid=True)
+        for side in (-1,1):
+            box(group,interiorwall,xx+side*1.6,2.2,3.75,.18,2.2,.18,solid=True)
+            box(group,steel,xx+side*1.49,1.85,3.65,.06,1.4,.08)
+        box(group,interiorwall,xx,2.9,3.75,3.3,.8,.18,solid=True)
+        box(group,steel,xx,2.52,3.65,3,.06,.08)
+        colliders.append((xx,.9,4.35,.6,1.8,.55))
         box(group,steel,xx+3.5,1.1,4.65,1.1,2.2,.12)
         box(group,steel,xx+3.15,1.0,4.55,.14,.05,.10)
         box(group,steel,xx+3.7,.45,-3.8,.65,.9,.65)
         for yy in (.12,.24,.36):
             box(group,steel,xx-4.7,yy,-2,.08,.04,4.5)
-        face_panel(group,sign('ДЕЖУРНАЯ ЧАСТЬ',(35,60,95)),xx,2.5,4.85,3,.42,-1)
+        face_panel(group,sign('ДЕЖУРНАЯ ЧАСТЬ',(35,60,95)),xx,2.9,3.63,3,.42,-1)
     else:
         for dx in (-3,3):
             box(group,steel,xx+dx,1,-1,1,2,5,1,True)
@@ -650,6 +659,7 @@ dress('Mechanic',4)
 for n in g['nodes']:
     if n.get('name','').startswith('Mechanic_Walk'):n['scale']=[0,0,0]
 models.instance('inspector','Inspector')
+models.instance('inspector','DutyOfficer')
 models.instance('player-cycle','OfficerWalk')
 outfits.append(((.065,.11,.21),(.075,.10,.14)))
 dress('OfficerWalk',5)
@@ -736,12 +746,19 @@ def append_polyhaven_model(asset_id,position):
         if 'children' in n:n['children']=[k+off['nodes'] for k in n['children']]
         g['nodes'].append(n)
     roots=[i+off['nodes'] for i in src['scenes'][src.get('scene',0)]['nodes']]
-    node('PolyHaven street lamp',translation=position,children=roots,scene=True)
+    placed=node('PolyHaven street lamp',translation=position,children=roots)
+    node('StreetPole14',children=[placed],scene=True)
     if src.get('extensionsUsed'):g['extensionsUsed']=list(set(g.get('extensionsUsed',[])+src['extensionsUsed']))
     credits.append('CC0 model: https://polyhaven.com/a/'+asset_id+' — Josh Dean')
+lamp_imported=False
 if args.download:
-    try:append_polyhaven_model('street_lamp_01',[7.15,.12,6.5])
+    try:
+        append_polyhaven_model('street_lamp_01',[7.15,.12,6.5]);lamp_imported=True
     except Exception as e:print('Optional lamp unavailable:',str(e)[:160])
+if not lamp_imported:
+    cyl('StreetPole14',steel,7.15,2.55,6.5,.075,5.1,12)
+    box('StreetPole14',light,7.15,5.02,6.5,.5,.12,.3)
+    node('StreetPole14',mesh('StreetPole14',groups['StreetPole14']),scene=True)
 # The procedural player is always available. Avoid downloading an unused avatar
 # that cannot be loaded safely on the target device.
 # Real photograph-based sky for Filament cmgen (optional).

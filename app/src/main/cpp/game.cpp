@@ -14,6 +14,8 @@
 #include <Jolt/Physics/Collision/CastResult.h>
 #include <Recast.h>
 #include "controls.hpp"
+#include "street_poles.hpp"
+#include "station.hpp"
 
 using namespace JPH;
 struct Broad final: BroadPhaseLayerInterface {
@@ -36,6 +38,8 @@ struct Game {
     Against against;
     PhysicsSystem physics;
     std::vector<BodyID> bodies;
+    std::array<district::Pole,15> poles=district::streetPoles();
+    std::array<BodyID,15> poleBodies;
     float x=0, z=28, yaw=0, pitch=-0.08f, heading=0, walk=0, speed=0;
     int navPolys=0;
     BodyID parkedBody,policeBody; bool hasPoliceBody=false;
@@ -82,7 +86,7 @@ struct Game {
     int prompt() const{
         if(policeState==3)return 9;
         if(atPainter())return 8;
-        if(interior==5)return cellTime<=0 && z>2?4:0;
+        if(interior==5)return district::stationPrompt(x,z,cellTime);
         if(!interior && !inCar && std::hypot(x+46,z-54.8f)<2.5f)return 10;
         if(inCar)return 0;
         if(interior==1)return z<0?3:4;
@@ -100,9 +104,12 @@ struct Game {
             returnX=x;returnZ=z;interior=action==2?1:action==7?4:3;
         }else if(action==3)interior=2;
         else if(action==4){
-            if(interior==5 && fineDue){if(money<1000)return;money-=1000;fineDue=false;}
+            if(interior==5 && fineDue)return;
             if(interior==2)interior=1;
             else{interior=0;x=returnX;z=returnZ;jumpY=0;return;}
+        }else if(action==11){
+            district::payStationFine(action,money,fineDue);
+            return;
         }else return;
         x=90+interior*20;z=3;jumpY=0;yaw=0;
     }
@@ -138,6 +145,13 @@ struct Game {
             if(std::abs(boxes[i]+9.4f)<.01f&&std::abs(boxes[i+2]-6.f)<.01f&&boxes[i+3]>1.5f&&boxes[i+5]>3.f){
                 policeBody=id;hasPoliceBody=true;
             }
+        }
+        for(size_t i=0;i<poles.size();i++){
+            const auto &p=poles[i];
+            BodyCreationSettings bs(new BoxShape(Vec3(.09f,p.height*.5f,.09f)),
+                RVec3(p.x,p.height*.5f,p.z),Quat::sIdentity(),EMotionType::Static,0);
+            poleBodies[i]=bi.CreateAndAddBody(bs,EActivation::DontActivate);
+            bodies.push_back(poleBodies[i]);
         }
         physics.OptimizeBroadPhase();
         makeNavGrid(boxes);
@@ -182,6 +196,10 @@ struct Game {
         for(float offset : {-rad,0.f,rad}){
             float t=ray(x-uz*offset,.85f+jumpY,z+ux*offset,ux*(len+rad),0,uz*(len+rad));
             if(t<1) f=std::min(f,std::max(0.f,(t*(len+rad)-rad-.015f)/len));
+        }
+        if(!interior)for(const auto &p:poles){
+            if((p.angle>1.3f && jumpY<.25f) || (!p.falling && jumpY<p.height))
+                f=std::min(f,district::poleTravel(p,x,z,dx,dz,rad));
         }
         if(!interior && jumpY<1.65f){
             for(int i=0;i<5;i++){
@@ -314,6 +332,17 @@ struct Game {
     }
     float steering=0, motionYaw=0, bodyRoll=0, bodyPitch=0;
     float footVX=0,footVZ=0;
+    void updatePoles(float dt){
+        for(size_t i=0;i<poles.size();i++){
+            auto &p=poles[i];
+            if(!p.falling || p.angle>=1.5707963f)continue;
+            p.angle=std::min(1.5707963f,p.angle+dt*(.8f+p.angle*2.5f));
+            float s=std::sin(p.angle),c=std::cos(p.angle);
+            physics.GetBodyInterface().SetPositionAndRotation(poleBodies[i],
+                RVec3(p.x+p.dx*p.height*.5f*s,p.angle<1.5707963f?-10.f:p.height*.5f*c+.12f*s,p.z+p.dz*p.height*.5f*s),
+                Quat::sRotation(Vec3(p.dz,0,-p.dx),p.angle),EActivation::DontActivate);
+        }
+    }
     void drive(float dt,float steer,float throttle,bool handbrake){
         const float previousVelocity=carVelocity;
         brakeLevel=(throttle<-.1f||handbrake)?1.f:0.f;
@@ -334,6 +363,28 @@ struct Game {
         float forwardX=std::sin(motionYaw),forwardZ=-std::cos(motionYaw),distance=carVelocity*dt;
         float len=std::abs(distance),direction=distance>=0?1.f:-1.f;
         float fraction=1.f;
+        // Sweep the complete car footprint so narrow poles cannot slip between rays.
+        for(size_t i=0;i<poles.size();i++){
+            auto &p=poles[i];
+            if(p.falling && p.angle<1.5707963f)continue;
+            float contact=1;
+            for(float along : {-1.45f,-.72f,0.f,.72f,1.45f})
+                contact=std::min(contact,district::poleTravel(p,carX+std::sin(carYaw)*along,
+                    carZ-std::cos(carYaw)*along,forwardX*distance,forwardZ*distance,1.f));
+            if(contact>=1)continue;
+            if(!p.falling && std::abs(carVelocity)>=5.f){
+                p.falling=true;p.dx=forwardX*direction;p.dz=forwardZ*direction;
+                impact=std::abs(carVelocity);
+                damage[activeCar]=std::min(1.f,damage[activeCar]+impact*.025f);
+                float &end=direction>0?noseDamage[activeCar]:tailDamage[activeCar];
+                end=std::min(1.f,end+impact*.04f);
+                carVelocity*=.45f;
+                distance=carVelocity*dt;len=std::abs(distance);
+                // Begin falling before the ordinary obstacle rays are evaluated.
+                physics.GetBodyInterface().SetPosition(poleBodies[i],RVec3(p.x,-10,p.z),EActivation::DontActivate);
+                trafficFine(2,500);
+            }else fraction=std::min(fraction,contact);
+        }
         if(len>.00001f){
             for(float offset : {-.90f,-.60f,-.30f,0.f,.30f,.60f,.90f}){
                 float rx=carX+std::cos(carYaw)*offset,rz=carZ+std::sin(carYaw)*offset;
@@ -398,6 +449,7 @@ struct Game {
     void step(float dt,float side,float forward,float lookX,float lookY,bool sprint,bool third,bool enter,int flags,float* out){
         dt=std::clamp(dt,0.f,.05f);
         worldTime+=dt;
+        updatePoles(dt);
         bool crouch=(flags&1)!=0, jump=(flags&2)!=0, handbrake=(flags&4)!=0;
         if(flags&64)custody(true);
         if(flags&128)custody(false);
@@ -474,6 +526,10 @@ struct Game {
         out[23]=static_cast<float>(policeState);out[24]=jumpY;out[25]=atPump()?1.f:0.f;
         out[26]=crouch&&!inCar?1.f:0.f;out[27]=worldTime;
         out[86]=weaponConfiscated?1.f:0.f;out[87]=float(pendingFine);out[88]=float(stopReason);
+        out[89]=fineDue?1.f:0.f;
+        for(size_t i=0;i<poles.size();i++){
+            out[90+i*3]=poles[i].angle;out[91+i*3]=poles[i].dx;out[92+i*3]=poles[i].dz;
+        }
         out[85]=policeState==2?std::min(1.f,stopTimer/.48f):0.f;
         out[61]=evasion;out[62]=gateLift;out[63]=cellTime;
         out[64]=officerX;out[65]=officerZ;out[66]=officerYaw;
@@ -502,9 +558,9 @@ extern "C" JNIEXPORT jlong JNICALL Java_ru_district_game_MainActivity_nativeCrea
     return reinterpret_cast<jlong>(new Game(boxes));
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeStep(JNIEnv* env,jclass,jlong ptr,jfloat dt,jfloat side,jfloat forward,jfloat dx,jfloat dy,jboolean sprint,jboolean third,jboolean enter,jint flags,jfloatArray output){
-    if(!ptr)return;float result[89]{};
+    if(!ptr)return;float result[135]{};
     reinterpret_cast<Game*>(ptr)->step(dt,side,forward,dx,dy,sprint,third,enter,flags,result);
-    env->SetFloatArrayRegion(output,0,89,result);
+    env->SetFloatArrayRegion(output,0,135,result);
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong ptr){
     delete reinterpret_cast<Game*>(ptr);

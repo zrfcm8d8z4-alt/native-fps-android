@@ -1,0 +1,33 @@
+#include "../app/src/main/cpp/street_poles.hpp"
+#include "../app/src/main/cpp/station.hpp"
+#include <cassert>
+#include <iostream>
+int main(){
+    auto poles=district::streetPoles();
+    assert(poles.size()==15);
+    auto p=poles[0];
+    // Fast crossing cannot tunnel through a narrow standing pole.
+    assert(district::poleTravel(p,p.x-5,p.z,10,0,.32f)<.5f);
+    assert(district::poleTravel(p,p.x-5,p.z+2,10,0,.32f)==1);
+    // Touching actors can back away, but cannot move deeper into the collider.
+    assert(district::poleTravel(p,p.x-.3f,p.z,-1,0,.32f)==1);
+    assert(district::poleTravel(p,p.x-.3f,p.z,1,0,.32f)==0);
+    p.falling=true;p.angle=1.5707963f;p.dx=1;p.dz=0;
+    assert(district::poleTravel(p,p.x+3,p.z-2,0,4,.32f)<.5f);
+    assert(district::poleTravel(p,p.x+p.height,p.z-2,0,4,1.f)<.5f);
+    assert(district::poleTravel(p,p.x-2,p.z-2,0,4,.32f)==1);
+    assert(district::stationPrompt(190,-3,10)==0);
+    assert(district::stationPrompt(190,3,1)==0);
+    assert(district::stationPrompt(190,3,0)==11);
+    assert(district::stationPrompt(193.5f,4.1f,0)==4);
+    assert(district::stationPrompt(186,2,0)==0);
+    double money=1500;bool due=true;
+    assert(!district::payStationFine(4,money,due) && money==1500 && due);
+    money=999;
+    assert(!district::payStationFine(11,money,due) && money==999 && due);
+    money=1000;
+    assert(district::payStationFine(11,money,due) && money==0 && !due);
+    money=1500;
+    assert(!district::payStationFine(11,money,due) && money==1500);
+    std::cout<<"Pole sweeps and station payment checks passed.\n";
+}

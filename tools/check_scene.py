@@ -39,3 +39,11 @@ for name in ('rifle','pistol'):
         assert shot.getnchannels()==1 and shot.getnframes()>8000
         assert any(shot.readframes(2048))
 print('Workshop, cell, character costumes, paint mappings and shot audio verified.')
+
+assert 'DutyOfficer' in names
+assert all('StreetPole'+str(i) in names for i in range(15))
+assert sum(1 for n in j['nodes'] if n.get('name')=='DutyOfficer')==1
+boxes=[coll[i:i+6] for i in range(0,len(coll),6)]
+assert any(abs(b[0]-190)<.01 and abs(b[2]-4.35)<.01 and b[4]>1.7 for b in boxes)
+assert any(abs(b[0]-190)<.01 and abs(b[2]-3.75)<.01 and b[3]>3 for b in boxes)
+print('15 independent lamp nodes, duty officer and service-window collision verified.')
