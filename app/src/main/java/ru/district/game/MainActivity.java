@@ -24,6 +24,7 @@ import java.util.Locale;
 public final class MainActivity extends Activity {
     static { System.loadLibrary("district"); }
     private static native long nativeCreate(float[] boxes);
+    private static native void nativePedestrians(long handle,float[] xs,float[] zs);
     private static native void nativeStep(long handle,float dt,float x,float y,float lookX,float lookY,boolean sprint,boolean third,boolean enter,int flags,float[] output);
     private static native void nativeDestroy(long handle);
     private static native void nativeShoot(long handle);
@@ -772,6 +773,7 @@ public final class MainActivity extends Activity {
                 if(vehicleTransition<.8f&&!transitionApplied){switchNow=true;transitionApplied=true;}
             }
             int flags=actionFlags|(hud.crouching?1:0)|(hud.jumpPulse?2:0)|(hud.handbrake?4:0)|(hud.refueling?8:0)|(interactPulse?16:0)|(purchasePulse?32:0);
+            nativePedestrians(nativeGame,npcX,npcZ);
             nativeStep(nativeGame,dt,vehicleTransition>0?0:hud.moveX,vehicleTransition>0?0:hud.moveY,hud.lookX,hud.lookY,hud.sprinting,hud.third,switchNow,flags,gameState);
             actionFlags=0;interactPulse=purchasePulse=false;
             if(gameState[23]==3 && !custodyDialog)showCustody();
