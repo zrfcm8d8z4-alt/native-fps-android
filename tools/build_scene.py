@@ -806,7 +806,14 @@ dress('Mechanic',len(outfits)-1)
 for n in g['nodes']:
     if n.get('name','').startswith('Mechanic_Walk'):n['scale']=[0,0,0]
 for i,xx in enumerate((-34,-28)):
-    models.instance('sedan','YardPolice'+str(i),(xx,0,64),rotation=(0,1,0,0),scale=(.975,1,.93),paint=(.72,.74,.72))
+    yg='YardLivery'+str(i)
+    for side in (-1,1):
+        box(yg,police_blue,xx+side*1.025,.80,64,.026,.11,2.25)
+    box(yg,black,xx,1.49,64,1.12,.07,.29)
+    box(yg,police_blue,xx+.28,1.58,64,.53,.13,.28)
+    box(yg,stationGreen,xx-.28,1.58,64,.53,.13,.28)
+    face_panel(yg,police_mark,xx,.74,66.27,.55,.18,1)
+    models.instance('sedan','YardPolice'+str(i),(xx,0,64),rotation=(0,1,0,0),scale=(.975,1,.93),paint=(.72,.74,.72),extra=[node(yg,mesh(yg,groups[yg]))])
 models.instance('inspector','YardGuard',(-34.8,0,55.8))
 models.instance('inspector','Inspector')
 models.instance('inspector','DutyOfficer')
