@@ -28,3 +28,14 @@ import wave
 with wave.open(str(p/'city_ambience.wav')) as audio:
     assert audio.getnchannels()==1 and audio.getnframes()>0
 print('Weather, station, vehicle parts, footprints and ambience verified.')
+
+assert {'GarageRow','WorkshopGate','Mechanic','DistrictStation','Interior5','CellGate','OfficerWalk'}.issubset(names)
+assert all(f'NPC{i} jacket' in [m.get('name') for m in j['materials']] for i in range(4))
+rows=(p/'paint_parts.txt').read_text().splitlines()
+for k in range(6):
+    assert f'CarFallback{k}_body 0' in rows
+for name in ('rifle','pistol'):
+    with wave.open(str(p/(name+'.wav')),'rb') as shot:
+        assert shot.getnchannels()==1 and shot.getnframes()>8000
+        assert any(shot.readframes(2048))
+print('Workshop, cell, character costumes, paint mappings and shot audio verified.')

@@ -432,11 +432,29 @@ for xx in (-44,-12,12,44):
     box('NewQuarter',light,xx,5.1,55,.5,.1,.3)
 corner_sign=sign('МАГАЗИН',(45,75,60))
 face_panel('NewQuarter',corner_sign,-25,2.8,56.94,4,.65,-1)
+# Workshop fronts face the approach from the cross street at z=51.
+garagePaint=mat('Garage enamel',(.14,.28,.24),.55,.28)
+box('GarageYard',asphalt,30,.02,43,32,.08,12,3)
+for idx,xx in enumerate((16,23,30,37,44)):
+    group='GarageRow'
+    for side in (-1,1):
+        box(group,basewall,xx+side*3.35,1.65,38,.22,3.3,8,2,True)
+    box(group,basewall,xx,1.65,34,6.8,3.3,.25,2,True)
+    box(group,roof,xx,3.4,38,7,.2,8.4)
+    door='WorkshopGate' if xx==30 else group
+    box(door,garagePaint,xx,1.52,42,6.42,3.04,.16,2,True)
+    for yy in (.43,.95,1.47,1.99,2.51):
+        box(door,steel,xx,yy,42.09,6.36,.025,.02)
+face_panel('GarageRow',sign('АВТОМАЛЯР',(42,79,61)),30,3.18,42.13,3.2,.38,1)
+box('GarageRow',steel,32.4,.75,35.8,1.2,.12,2)
+box('GarageRow',light,30,3.25,38,1.7,.08,.28)
+building('DistrictStation',-46,61,13,9,2,0)
+face_panel('DistrictStation',sign('ПОЛИЦИЯ',(28,61,110)),-46,3.0,56.42,4.4,.58,-1)
 # Separate playable interiors, accessed through entrance interactions.
 interiorwall=mat('Interior plaster',(.68,.66,.59),.95)
 woodfloor=mat('Apartment floor',(.36,.23,.13),.85,texture=grains((169,137,96),'concrete'))
 sofa=mat('Sofa fabric',(.16,.23,.24),.98)
-for idx in range(1,5):
+for idx in range(1,6):
     xx=90+idx*20;group='Interior'+str(idx)
     box(group,woodfloor if idx==2 else pavement,xx,-.10,0,10,.20,10,1)
     for sx in (-1,1):box(group,interiorwall,xx+sx*5,1.7,0,.2,3.4,10,2,True)
@@ -457,6 +475,15 @@ for idx in range(1,5):
         box(group,black,xx+4.8,1.3,0,.12,1,1.6)
         for i in range(4):box(group,white,xx-3+i*.8,.5,-4.4,.75,1,1)
         face_panel(group,sign('СОХРАНЕНИЕ',(49,70,55)),xx,2,-4.87,2.7,.4,1)
+    elif idx==5:
+        for i in range(-19,20):
+            dx=i*.25
+            moving=abs(dx)<1.15
+            box('CellGate' if moving else group,steel,xx+dx,1.55,0,.045,3.1,.07)
+        for yy in (.28,1.6,2.9):
+            box('CellGate',steel,xx,yy,0,2.25,.06,.10)
+        box(group,woodfloor,xx-2,.46,-3,2.4,.24,.68)
+        face_panel(group,sign('ДЕЖУРНАЯ ЧАСТЬ',(35,60,95)),xx,2.5,4.85,3,.42,-1)
     else:
         for dx in (-3,3):
             box(group,steel,xx+dx,1,-1,1,2,5,1,True)
@@ -478,6 +505,10 @@ for label,length in [('Pistol',.27),('Rifle',.72)]:
     box(label,gunmetal,0,0,-length*.5,.045,.06,length)
     box(label,black,0,-.08,-length*.35,.04,.14,.065)
     box(label,steel,0,.038,-length*.45,.032,.016,.06)
+    for zz in (.10,.19,.27,.35,.43,.51,.59):
+        if zz<length:box(label,rubber,0,.002,-zz,.052,.054,.013)
+    box(label,black,0,.052,-length+.034,.014,.026,.015)
+    box(label,steel,0,-.055,-length*.5,.014,.013,.070)
     if label=='Rifle':
         box(label,bark,0,-.01,.10,.06,.12,.25)
         box(label,black,0,-.075,-.30,.055,.16,.09)
@@ -514,9 +545,58 @@ models.instance('sedan','PoliceCar',(-9.4,0,6),rotation=(0,1,0,0),scale=(.975,1,
                     node('BeaconRedMesh',mesh('BeaconRedMesh',groups['BeaconRedMesh'])),
                     node('BeaconBlueMesh',mesh('BeaconBlueMesh',groups['BeaconBlueMesh']))])
 models.instance('player-cycle','PlayerRoot')
-for i in range(4):models.instance('player-cycle','NPC'+str(i))
-
-models.instance('inspector','Inspector',(-7.65,0,6.1))
+# Keep the baked gait, tailor the clothes per character using vertex height.
+outfits=[((.57,.14,.08),(.12,.12,.15)),((.12,.34,.50),(.23,.18,.12)),
+        ((.40,.33,.15),(.10,.17,.22)),((.37,.14,.31),(.28,.26,.23)),
+        ((.08,.27,.21),(.13,.16,.17))]
+def array_values(index,fmt):
+    ac=g['accessors'][index];view=g['bufferViews'][ac['bufferView']]
+    offset=view.get('byteOffset',0)+ac.get('byteOffset',0)
+    stride=view.get('byteStride',struct.calcsize(fmt))
+    return [struct.unpack_from(fmt,blob,offset+i*stride) for i in range(ac['count'])]
+def dress(label,style):
+    shirt,pants=outfits[style]
+    fabrics=[mat(label+' jacket',shirt,.91),mat(label+' trousers',pants,.96)]
+    for n in g['nodes']:
+        if not n.get('name','').startswith(label+'_') or 'mesh' not in n:continue
+        model=g['meshes'][n['mesh']];parts=[]
+        for prim in model['primitives']:
+            coords=array_values(prim['attributes']['POSITION'],'<fff')
+            ac=g['accessors'][prim['indices']]
+            inds=array_values(prim['indices'],{5121:'<B',5123:'<H',5125:'<I'}[ac['componentType']])
+            bins=[[],[],[]]
+            for k in range(0,len(inds),3):
+                triIds=[v[0] for v in inds[k:k+3]]
+                y=sum(coords[t][1] for t in triIds)/3
+                bins[0 if .90<y<1.46 else 1 if .14<y<=.90 else 2].extend(triIds)
+            for slot,indices in enumerate(bins):
+                if indices:
+                    part=dict(prim)
+                    part['indices']=accessor(array.array('I',indices).tobytes(),'SCALAR',len(indices),5125,34963)
+                    if slot<2:part['material']=fabrics[slot]
+                    parts.append(part)
+        model['primitives']=parts
+for i in range(4):
+    name='NPC'+str(i)
+    models.instance('player-cycle',name,scale=[(1.13,.96,1.1),(.94,1.06,.96),(1.05,1,1),(.92,.93,.95)][i])
+    dress(name,i)
+models.instance('player-cycle','Mechanic',(32.1,0,37))
+dress('Mechanic',4)
+for n in g['nodes']:
+    if n.get('name','').startswith('Mechanic_Walk'):n['scale']=[0,0,0]
+models.instance('inspector','Inspector')
+models.instance('player-cycle','OfficerWalk')
+outfits.append(((.065,.11,.21),(.075,.10,.14)))
+dress('OfficerWalk',5)
+# Match paint primitives by name offline, including paint on the articulated doors.
+paintRows=[]
+for n in g['nodes']:
+    name=n.get('name','')
+    if not name.startswith('CarFallback') or 'mesh' not in n:continue
+    for i,pr in enumerate(g['meshes'][n['mesh']]['primitives']):
+        if g['materials'][pr['material']]['name'] in ('paint','paint_body'):
+            paintRows.append(f"{name} {i}")
+(out/'paint_parts.txt').write_text('\n'.join(paintRows))
 credits.extend([
     'Family Sedan v1, CC0 1.0: https://tevy.dev/models/family-sedan',
     'Casual Walker v1, CC0 1.0: https://tevy.dev/models/casual-walker',
@@ -633,3 +713,15 @@ for i in range(rate*duration):
 if __import__('sys').byteorder!='little':samples.byteswap()
 with wave.open(str(out/'city_ambience.wav'),'wb') as f:
     f.setnchannels(1);f.setsampwidth(2);f.setframerate(rate);f.writeframes(samples.tobytes())
+
+# Short original impulse effects for simultaneous mobile playback.
+for name,baseHz,decay in [('pistol',145,.058),('rifle',94,.083)]:
+    samples=array.array('h');low=0
+    for i in range(int(.52*rate)):
+        t=i/rate;noise=rng.uniform(-1,1);low=.58*low+.42*noise
+        tail=.10*math.exp(-abs(t-.097)/.035)*noise
+        value=(.64*low+.24*math.sin(2*math.pi*baseHz*t))*math.exp(-t/decay)+tail
+        samples.append(int(32767*max(-1,min(1,value))*min(1,i/8)))
+    if __import__('sys').byteorder!='little':samples.byteswap()
+    with wave.open(str(out/(name+'.wav')),'wb') as f:
+        f.setparams((1,2,rate,0,'NONE','not compressed'));f.writeframes(samples.tobytes())

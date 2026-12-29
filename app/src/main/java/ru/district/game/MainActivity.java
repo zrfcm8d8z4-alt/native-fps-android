@@ -51,7 +51,7 @@ public final class MainActivity extends Activity {
     private int cameraEntity, sunEntity;
     private int policeCar, wetPatches, snowBanks;
     private final int[] carEntities=new int[6],glassEntities=new int[6],shardEntities=new int[6],dustEntities=new int[6];
-    private final boolean[] brokenCars=new boolean[6];
+    private final boolean[] brokenCars=new boolean[6], brokenRear=new boolean[6];
     private final float[] initialCarX={9.4f,-9.4f,9.4f,-9.4f,9.4f,-9.4f},initialCarZ={32,26,18,12,-1,39};
     private final float[] carDirtDistance=new float[6];
     private final float[] lastCarPose=new float[18];
@@ -88,7 +88,7 @@ public final class MainActivity extends Activity {
     private final int[][] signalEntities=new int[2][3];
     private int signalPhase=-1;
     private int actor, legLeft, legRight, armLeft, armRight;
-    private final int[][] animatedFrames=new int[5][9];
+    private final int[][] animatedFrames=new int[6][9];
     private final int[] npcRoots=new int[4];
     private final float[] npcX={-6.2f,6.2f,-6.2f,6.2f},npcZ={22,-25,-30,37};
     private final int[] npcDirection={1,-1,1,-1};
@@ -99,7 +99,7 @@ public final class MainActivity extends Activity {
     private boolean weaponWheel=false,fireHeld=false;
     private int pistolEntity,rifleEntity;
     private int fireId=-1;
-    private final int[] visibleFrame={-1,-1,-1,-1,-1};
+    private final int[] visibleFrame={-1,-1,-1,-1,-1,-1};
     private void setFrame(TransformManager tm,int actorIndex,int frame){
         int previous=visibleFrame[actorIndex];
         if(previous==frame)return;
@@ -131,8 +131,20 @@ public final class MainActivity extends Activity {
             tm.setTransform(tm.getInstance(e),tempMatrix);
         }
     }
+    private int workshopGate,cellGate,officerWalker,actionFlags;
+    private final int[][] panelEntities=new int[6][5];
+    private final float[][][] panelRest=new float[6][5][16];
+    private final float[] lastFront=new float[6],lastRear=new float[6];
+    private final int[] shownPaint=new int[6];
+    private final ArrayList<ArrayList<MaterialInstance>> paints=new ArrayList<>();
+    private final String[] finishNames={"Вишнёвый","Морская волна","Синий","Песочный","Графит"};
+    private final float[][] finishes={{.50f,.036f,.045f},{.025f,.36f,.25f},{.04f,.16f,.60f},{.60f,.42f,.23f},{.075f,.080f,.09f}};
+    private android.media.SoundPool shotPool;
+    private final int[] shotSounds=new int[3];
+    private float recoil;
+    private boolean custodyDialog=false;
     private long nativeGame;
-    private final float[] gameState = new float[64], tempMatrix = new float[16];
+    private final float[] gameState = new float[86], tempMatrix = new float[16];
     private FrameLayout root;
     private SurfaceView surface;
     private Hud hud;
@@ -233,6 +245,27 @@ public final class MainActivity extends Activity {
                 for(int j=0;j<9;j++)animatedFrames[i][j]=asset.getFirstEntityByName(name+"_"+(j==8?"Idle":"Walk"+j));
                 if(i>0)npcRoots[i-1]=asset.getFirstEntityByName(name);
             }
+            workshopGate=asset.getFirstEntityByName("WorkshopGate");
+            cellGate=asset.getFirstEntityByName("CellGate");
+            officerWalker=asset.getFirstEntityByName("OfficerWalk");
+            for(int j=0;j<9;j++)animatedFrames[5][j]=asset.getFirstEntityByName("OfficerWalk_"+(j==8?"Idle":"Walk"+j));
+            RenderableManager renderables=engine.getRenderableManager();
+            for(int i=0;i<6;i++)paints.add(new ArrayList<>());
+            for(String row:new String(read("paint_parts.txt"),StandardCharsets.UTF_8).split("\n")){
+                String[] fields=row.trim().split(" ");
+                int e=asset.getFirstEntityByName(fields[0]);
+                if(e==0)continue;
+                int car=fields[0].charAt("CarFallback".length())-'0';
+                MaterialInstance material=renderables.getMaterialInstanceAt(renderables.getInstance(e),Integer.parseInt(fields[1]));
+                paints.get(car).add(material);
+            }
+            String[] parts={"bonnet","grille_bars","headlamp_lens_L","boot","taillamp_lens_R"};
+            TransformManager transforms=engine.getTransformManager();
+            for(int i=0;i<6;i++)for(int j=0;j<parts.length;j++){
+                int e=asset.getFirstEntityByName("CarFallback"+i+"_"+parts[j]);
+                panelEntities[i][j]=e;
+                if(e!=0)transforms.getTransform(transforms.getInstance(e),panelRest[i][j]);
+            }
             pistolEntity=asset.getFirstEntityByName("Pistol");rifleEntity=asset.getFirstEntityByName("Rifle");
             for(int i=0;i<6;i++){
                 carEntities[i]=asset.getFirstEntityByName("CarFallback"+i);
@@ -292,6 +325,12 @@ public final class MainActivity extends Activity {
             stage("physics");
             nativeGame=nativeCreate(boxes());
             engineAudio=new EngineAudio();
+            shotPool=new android.media.SoundPool.Builder().setMaxStreams(5).setAudioAttributes(
+                new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_GAME)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build();
+            for(int i=1;i<=2;i++)try(android.content.res.AssetFileDescriptor fd=getAssets().openFd(i==1?"pistol.wav":"rifle.wav")){
+                shotSounds[i]=shotPool.load(fd,1);
+            }
             restoreGame();
             try(android.content.res.AssetFileDescriptor fd=getAssets().openFd("city_ambience.wav")){
                 ambience=new android.media.MediaPlayer();
@@ -360,8 +399,8 @@ public final class MainActivity extends Activity {
             float solarAngle=(timeChoice==1?.5f:t)*2f*(float)Math.PI;
             lm.setDirection(sun,(float)Math.sin(solarAngle),-.18f-.82f*daylight,.38f);
             float exposureBlend=Math.min(1,daylight*3);
-            camera.setExposure(5.6f+5.4f*exposureBlend,1f/(60f+65f*exposureBlend),100f);
-            if(ibl!=null)ibl.setIntensity((110f+23500f*daylight)*cloud);
+            camera.setExposure(6.8f+4.2f*exposureBlend,1f/(60f+65f*exposureBlend),100f);
+            if(ibl!=null)ibl.setIntensity((gameState[48]>0?5200f:42f+23500f*daylight)*cloud);
             com.google.android.filament.View.FogOptions fog=streetFog;
             fog.enabled=gameState[48]==0;
             fog.density=weather==3?.035f:weather==1?.009f:weather==2?.014f:.003f;
@@ -489,23 +528,53 @@ public final class MainActivity extends Activity {
             if(headGlows[i]!=0)tm.setTransform(tm.getInstance(headGlows[i]),tempMatrix);
             if(brakeGlows[i]!=0)tm.setTransform(tm.getInstance(brakeGlows[i]),tempMatrix);
         }
-        if(transitionCar>=0 && driverDoors[transitionCar]!=0){
+        int doorCar=gameState[85]>0?(int)gameState[28]:transitionCar;
+        if(doorCar>=0 && driverDoors[doorCar]!=0){
+            if(gameState[85]>0)transitionCar=doorCar;
             float elapsed=1.6f-vehicleTransition;
             float openness=vehicleTransition>0?Math.min(1,Math.min(elapsed/.4f,vehicleTransition/.4f)):0;
             Matrix.setIdentityM(tempMatrix,0);
             Matrix.translateM(tempMatrix,0,.860000f,.660000f,.895000f);
+            openness=Math.max(openness,gameState[85]);
             openness=openness*openness*(3-2*openness);
             Matrix.rotateM(tempMatrix,0,-65*openness,0,1,0);
-            tm.setTransform(tm.getInstance(driverDoors[transitionCar]),tempMatrix);
+            tm.setTransform(tm.getInstance(driverDoors[doorCar]),tempMatrix);
         }
         for(int e:brokenWindowEntities){
             Matrix.setIdentityM(tempMatrix,0);Matrix.translateM(tempMatrix,0,0,-100,0);
             tm.setTransform(tm.getInstance(e),tempMatrix);
         }
-        if(inspectorEntity!=0){
+        translateNode(tm,workshopGate,0,gameState[62],0);
+        translateNode(tm,cellGate,gameState[63]>0?0:2.55f,0,0);
+        int policePhase=(int)gameState[23];
+        boolean walking=policePhase==2||policePhase==4;
+        translateNode(tm,inspectorEntity,gameState[64],walking||policePhase==1?-100:0,gameState[65]);
+        if(officerWalker!=0){
+            setFrame(tm,5,(int)(idleTime*12)%8);
             Matrix.setIdentityM(tempMatrix,0);
-            if(gameState[23]>.5f)Matrix.translateM(tempMatrix,0,0,-100,0);
-            tm.setTransform(tm.getInstance(inspectorEntity),tempMatrix);
+            Matrix.translateM(tempMatrix,0,gameState[64],walking?0:-100,gameState[65]);
+            Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(gameState[66]),0,1,0);
+            tm.setTransform(tm.getInstance(officerWalker),tempMatrix);
+        }
+        for(int i=0;i<6;i++){
+            int paint=(int)gameState[67+i];
+            if(paint!=shownPaint[i] && paint>0 && paint<=finishes.length){
+                float[] c=finishes[paint-1];
+                for(MaterialInstance material:paints.get(i))material.setParameter("baseColorFactor",c[0],c[1],c[2],1f);
+                shownPaint[i]=paint;
+            }
+            float front=gameState[73+i],rear=gameState[79+i];
+            if(front==lastFront[i] && rear==lastRear[i])continue;
+            lastFront[i]=front;lastRear[i]=rear;
+            for(int j=0;j<5;j++){
+                int e=panelEntities[i][j];if(e==0)continue;
+                System.arraycopy(panelRest[i][j],0,tempMatrix,0,16);
+                float severity=j<3?front:rear;
+                tempMatrix[14]+=(j<3?-.20f:.16f)*severity;
+                tempMatrix[13]+=(j==0||j==3?.075f:-.06f)*severity;
+                Matrix.rotateM(tempMatrix,0,(j==0?-12:j==3?11:6)*severity,1,0,0);
+                tm.setTransform(tm.getInstance(e),tempMatrix);
+            }
         }
         if(policeCar!=0){
             Matrix.setIdentityM(tempMatrix,0);
@@ -514,12 +583,14 @@ public final class MainActivity extends Activity {
             Matrix.translateM(tempMatrix,0,9.4f,0,-6f);
             tm.setTransform(tm.getInstance(policeCar),tempMatrix);
         }
-        for(int i=0;i<6;i++)if(gameState[53+i]>.35f&&!brokenCars[i]){
-            for(String suffix:new String[]{"glass_windshield","glass_rear","door_FL_glass_side_L","door_FR_glass_side_R","door_RL_glass_side_L","door_RR_glass_side_R"}){
-                int e=asset.getFirstEntityByName("CarFallback"+i+"_"+suffix);
-                if(e!=0)brokenWindowEntities.add(e);
+        for(int i=0;i<6;i++){
+            boolean legacy=gameState[73+i]==0 && gameState[79+i]==0 && gameState[53+i]>.35f;
+            if(!brokenCars[i] && (gameState[73+i]>.53f || legacy)){
+                hideGlass(i,"glass_windshield");brokenCars[i]=true;
             }
-            brokenCars[i]=true;
+            if(!brokenRear[i] && gameState[79+i]>.53f){
+                hideGlass(i,"glass_rear");brokenRear[i]=true;
+            }
         }
         float poseResponse=1f-(float)Math.exp(-11f*dt);
         crouchBlend+=(gameState[26]-crouchBlend)*poseResponse;
@@ -552,14 +623,26 @@ public final class MainActivity extends Activity {
         limb(tm,legLeft,-.105f,.87f,walk);limb(tm,legRight,.105f,.87f,-walk);
         limb(tm,armLeft,-.30f,1.44f,-walk*.65f);limb(tm,armRight,.30f,1.44f,walk*.65f);
     }
+    private void hideGlass(int car,String part){
+        int e=asset.getFirstEntityByName("CarFallback"+car+"_"+part);
+        if(e!=0)brokenWindowEntities.add(e);
+    }
+    private void translateNode(TransformManager tm,int entity,float x,float y,float z){
+        if(entity==0)return;
+        Matrix.setIdentityM(tempMatrix,0);Matrix.translateM(tempMatrix,0,x,y,z);
+        tm.setTransform(tm.getInstance(entity),tempMatrix);
+    }
     private void updateWeapon(float dt){
+        recoil*=Math.exp(-dt*19f);
         fireCooldown=Math.max(0,fireCooldown-dt);muzzleTime=Math.max(0,muzzleTime-dt);
         if(reloadRemaining>0){
             reloadRemaining-=dt;
             if(reloadRemaining<=0){int amount=Math.min((weapon==2?30:12)-magazine,reserveAmmo);magazine+=amount;reserveAmmo-=amount;}
         }
-        if(fireHeld&&weapon>0&&!hud.carMode&&reloadRemaining<=0&&fireCooldown<=0&&magazine>0){
+        if(fireHeld&&gameState[48]==0&&gameState[23]!=3&&weapon>0&&!hud.carMode&&reloadRemaining<=0&&fireCooldown<=0&&magazine>0){
             magazine--;fireCooldown=weapon==2?.12f:.28f;muzzleTime=.06f;npcFear=12;
+            recoil=1;
+            if(shotPool!=null)shotPool.play(shotSounds[weapon],.76f,.76f,1,0,1f);
             nativeShoot(nativeGame);hud.lookY-=weapon==2?2:4;
         }
         TransformManager tm=engine.getTransformManager();
@@ -570,10 +653,18 @@ public final class MainActivity extends Activity {
             else{
                 float dx=gameState[8]-gameState[5],dz=gameState[10]-gameState[7];
                 float a=(float)Math.atan2(dx,-dz);
+                if(hud.third)a=gameState[2];
                 float wx=hud.third?gameState[0]:gameState[5],wz=hud.third?gameState[1]:gameState[7];
-                float wy=hud.third?1.15f+gameState[24]:gameState[6]-.22f;
-                Matrix.translateM(tempMatrix,0,wx+(float)Math.cos(a)*.23f+(float)Math.sin(a)*.43f,wy,wz+(float)Math.sin(a)*.23f-(float)Math.cos(a)*.43f);
+                float wy=hud.third?1.12f+gameState[24]-crouchBlend*.35f:gameState[6];
+                float cameraPitch=(float)Math.toDegrees(Math.asin(Math.max(-1f,Math.min(1f,(gameState[9]-gameState[6])/10f))));
+                float tilt=(float)Math.sin(Math.PI*Math.min(1,reloadRemaining/1.8f));
+                float sway=(float)Math.sin(gameState[3])*strideLean;
+                Matrix.translateM(tempMatrix,0,wx,wy,wz);
                 Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(a),0,1,0);
+                if(!hud.third)Matrix.rotateM(tempMatrix,0,cameraPitch,1,0,0);
+                Matrix.translateM(tempMatrix,0,(hud.third?.24f:.17f)+.012f*sway,hud.third?0:-.16f,(hud.third?-.14f:-.26f)+recoil*.06f);
+                Matrix.rotateM(tempMatrix,0,6f*recoil-26f*tilt,1,0,0);
+                Matrix.rotateM(tempMatrix,0,25f*tilt+1.5f*sway,0,0,1);
             }
             tm.setTransform(tm.getInstance(e),tempMatrix);
         }
@@ -604,9 +695,10 @@ public final class MainActivity extends Activity {
                 vehicleTransition=Math.max(0,vehicleTransition-dt);
                 if(vehicleTransition<.8f&&!transitionApplied){switchNow=true;transitionApplied=true;}
             }
-            int flags=(hud.crouching?1:0)|(hud.jumpPulse?2:0)|(hud.handbrake?4:0)|(hud.refueling?8:0)|(interactPulse?16:0)|(purchasePulse?32:0);
+            int flags=actionFlags|(hud.crouching?1:0)|(hud.jumpPulse?2:0)|(hud.handbrake?4:0)|(hud.refueling?8:0)|(interactPulse?16:0)|(purchasePulse?32:0);
             nativeStep(nativeGame,dt,vehicleTransition>0?0:hud.moveX,vehicleTransition>0?0:hud.moveY,hud.lookX,hud.lookY,hud.sprinting,hud.third,switchNow,flags,gameState);
-            interactPulse=purchasePulse=false;
+            actionFlags=0;interactPulse=purchasePulse=false;
+            if(gameState[23]==3 && !custodyDialog)showCustody();
             hud.jumpPulse=false;
             boolean inside=gameState[48]>0;
             if(inside!=lastInterior){hud.third=!inside;lastInterior=inside;}
@@ -649,6 +741,7 @@ public final class MainActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);if(has)immersive();}
     private void immersive(){getWindow().getDecorView().setSystemUiVisibility(5894|android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE|android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);}
     @Override public void onDestroy(){
+        if(shotPool!=null){shotPool.release();shotPool=null;}
         destroyed=true;running=false;if(engineAudio!=null){engineAudio.close();engineAudio=null;}if(ambience!=null){ambience.release();ambience=null;}if(choreographer!=null)choreographer.removeFrameCallback(frameCallback);
         if(nativeGame!=0){nativeDestroy(nativeGame);nativeGame=0;}
         if(engine!=null){
@@ -717,12 +810,21 @@ public final class MainActivity extends Activity {
         switch((int)gameState[49]){
             case 1:return "В МАГАЗИН";case 2:return "В ПОДЪЕЗД";case 3:return "В КВАРТИРУ";
             case 4:return "ВЫЙТИ";case 5:return "СОХРАНИТЬ";case 6:return "ПОКУПКИ";case 7:return "В МАГАЗИН";
+            case 8:return "ПОКРАСКА • 100 ₽";case 9:return "ЗАДЕРЖАНИЕ";case 10:return "В УЧАСТОК";
             default:return "";
         }
     }
     private void interact(){
         hud.reset();
         int action=(int)gameState[49];
+        if(action==9){if(!custodyDialog)showCustody();return;}
+        if(action==8){
+            if(gameState[47]<100){saveMessage="Нужно 100 ₽";saveMessageTime=3;return;}
+            new AlertDialog.Builder(this).setTitle("Мастер • покраска за 100 ₽").setItems(finishNames,(dialog,n)->{
+                if((int)gameState[67+(int)gameState[28]]==n+1){saveMessage="Этот цвет уже выбран";saveMessageTime=3;}
+                else actionFlags=256|((n+1)<<9);
+            }).show();return;
+        }
         if(action==5){saveGame();return;}
         if(action==6){
             new AlertDialog.Builder(this).setTitle("Магазин • "+Math.round(gameState[47])+" ₽")
@@ -730,6 +832,15 @@ public final class MainActivity extends Activity {
                     if(w==0){purchasePulse=true;saveMessage=gameState[47]>=150?"Покупка продуктов":"Недостаточно денег";saveMessageTime=3;}
                 }).show();
         }else interactPulse=true;
+    }
+    private void showCustody(){
+        custodyDialog=true;hud.reset();fireHeld=false;
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Вас задержали")
+            .setMessage("Инспектор задержал вас. При аресте камера откроется через 10 секунд.")
+            .setPositiveButton("Взятка • 500 ₽",(d,w)->{actionFlags=64;custodyDialog=false;})
+            .setNegativeButton("Арест",(d,w)->{actionFlags=128;custodyDialog=false;})
+            .setCancelable(false).create();
+        dialog.show();dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(gameState[47]>=500);
     }
     private void menu(){
         hud.reset();
@@ -756,10 +867,11 @@ public final class MainActivity extends Activity {
         {java.util.Random r=new java.util.Random(43);for(int i=0;i<particles.length;i++)particles[i]=r.nextFloat();}
         void weatherLayer(Canvas c,float w,float h){
             weatherT+=1f/60f;
-            if(weather==3){c.drawColor(0x446e7b80);return;}
+            if(gameState[48]>0)return;
+            if(weather==3){c.drawColor(nightVisible?0x17070d19:0x326e7b80);return;}
             if(weather!=1&&weather!=2)return;
             if(weather==1)c.drawColor(0x162a3d48);
-            weatherPaint.setColor(weather==1?0x779bb0bc:0xcce7eef1);
+            weatherPaint.setColor(nightVisible?0xff697889:weather==1?0x779bb0bc:0xcce7eef1);
             weatherPaint.setAlpha((int)((weather==1?119:204)*weatherBlend));
             weatherPaint.setStrokeWidth(dp(1));
             int count=quality==0?40:75;
@@ -798,7 +910,7 @@ public final class MainActivity extends Activity {
                 float sx=dp(27+i*22),sy=dp(78);
                 txt(c,"★",sx,sy,19,0xff53605d,Paint.Align.CENTER);
                 int units=Math.max(0,Math.min(2,(int)gameState[19]-i*2));
-                if(units>0){c.save();if(units==1)c.clipRect(sx-dp(12),sy-dp(22),sx,sy+dp(3));
+                if(units>0 && (gameState[61]<=0 || ((int)(gameState[61]*3)&1)==0)){c.save();if(units==1)c.clipRect(sx-dp(12),sy-dp(22),sx,sy+dp(3));
                     txt(c,"★",sx,sy,19,0xffffd66b,Paint.Align.CENTER);c.restore();}
             }
             drawMap(c,dp(16),dp(92),dp(128),false);
@@ -821,6 +933,7 @@ public final class MainActivity extends Activity {
                 txt(c,interactionLabel(),w/2,dp(89),12,Color.WHITE,Paint.Align.CENTER);
             }
             txt(c,gameClock(),w-dp(185),dp(38),14,Color.WHITE,Paint.Align.RIGHT);
+            if(gameState[48]==5 && gameState[63]>0)txt(c,"Камера откроется через "+(int)Math.ceil(gameState[63])+" с",w/2,dp(120),14,Color.WHITE,Paint.Align.CENTER);
             if(saveMessageTime>0)txt(c,saveMessage,w/2,h-dp(110),13,Color.WHITE,Paint.Align.CENTER);
             if(gameState[25]>.5f){
                 round(c,w/2-dp(58),dp(63),w/2+dp(58),dp(103),dp(9),refueling?0xdd63856c:0xcc233c34);
@@ -876,6 +989,12 @@ public final class MainActivity extends Activity {
             for(float[] b:new float[][]{{-38,17,-14,29},{14,16,40,28},{-39,-40,-15,-28},{15,-41,38,-27},{-40,-6,-24,4},{-9,-48,9,-42}}){
                 c.drawRect(b[0],b[1],b[2],b[3],p);
             }
+            p.setColor(0xffeba657);c.drawRect(27,35,33,41,p);
+            p.setColor(0xff75b6eb);c.drawRect(-49,58,-43,64,p);
+            if(large){
+                p.setTextAlign(Paint.Align.CENTER);p.setTextSize(4);
+                c.drawText("ПОЛИЦИЯ",-46,56,p);p.setColor(0xffeba657);c.drawText("ГАРАЖ",30,34,p);
+            }
             p.setColor(0xff88a396);c.drawCircle(18,-5,2.4f,p);
             p.setColor(0xff7aafdb);c.drawCircle(27,29,2.5f,p);
             p.setColor(0xffddddad);c.drawCircle(25,4.5f,2,p);c.drawCircle(-25,58,2,p);
@@ -896,7 +1015,7 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("Закрыть",null).show();
         }
         void fuelGauge(Canvas c,float x,float y){
-            float fraction=Math.max(0,Math.min(1,gameState[18]/40f));
+            float fraction=Math.max(0,Math.min(1,gameState[18]/45f));
             txt(c,"E",x-dp(55),y+dp(4),10,Color.WHITE,Paint.Align.CENTER);
             txt(c,"F",x+dp(55),y+dp(4),10,Color.WHITE,Paint.Align.CENTER);
             p.setStyle(Paint.Style.FILL);
