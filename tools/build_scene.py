@@ -726,6 +726,8 @@ for n in g['nodes']:
     if n.get('name','').startswith('Mechanic_Walk'):n['scale']=[0,0,0]
 models.instance('inspector','Inspector')
 models.instance('inspector','DutyOfficer')
+for i in range(2):
+    models.instance('inspector','StationStaff'+str(i),(186+i*8,0,4.35))
 # Deform only the duty officer mesh into a seated pose; patrol inspector is unchanged.
 for n in g['nodes']:
     if not n.get('name','').startswith('DutyOfficer') or 'mesh' not in n:continue
