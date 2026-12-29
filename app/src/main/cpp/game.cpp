@@ -198,7 +198,7 @@ struct Game {
             if(t<1) f=std::min(f,std::max(0.f,(t*(len+rad)-rad-.015f)/len));
         }
         if(!interior)for(const auto &p:poles){
-            if((p.angle>1.3f && jumpY<.25f) || (!p.falling && jumpY<p.height))
+            if(!p.falling && jumpY<p.height)
                 f=std::min(f,district::poleTravel(p,x,z,dx,dz,rad));
         }
         if(!interior && jumpY<1.65f){
@@ -337,10 +337,7 @@ struct Game {
             auto &p=poles[i];
             if(!p.falling || p.angle>=1.5707963f)continue;
             p.angle=std::min(1.5707963f,p.angle+dt*(.8f+p.angle*2.5f));
-            float s=std::sin(p.angle),c=std::cos(p.angle);
-            physics.GetBodyInterface().SetPositionAndRotation(poleBodies[i],
-                RVec3(p.x+p.dx*p.height*.5f*s,p.angle<1.5707963f?-10.f:p.height*.5f*c+.12f*s,p.z+p.dz*p.height*.5f*s),
-                Quat::sRotation(Vec3(p.dz,0,-p.dx),p.angle),EActivation::DontActivate);
+            // Fallen pole is visual only; its physics body stays below the map.
         }
     }
     void drive(float dt,float steer,float throttle,bool handbrake){
@@ -366,7 +363,7 @@ struct Game {
         // Sweep the complete car footprint so narrow poles cannot slip between rays.
         for(size_t i=0;i<poles.size();i++){
             auto &p=poles[i];
-            if(p.falling && p.angle<1.5707963f)continue;
+            if(p.falling)continue;
             float contact=1;
             for(float along : {-1.45f,-.72f,0.f,.72f,1.45f})
                 contact=std::min(contact,district::poleTravel(p,carX+std::sin(carYaw)*along,
