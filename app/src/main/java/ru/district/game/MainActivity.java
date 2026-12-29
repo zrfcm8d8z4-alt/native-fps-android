@@ -460,8 +460,8 @@ public final class MainActivity extends Activity {
             for(int side:new int[]{-1,1})for(float z:new float[]{-39,-20,9,30,44})outdoorLights[li++]=makeOutdoorLight(side*4.5f,4.85f,z,18f,1f,.88f,.69f);
             for(float x:new float[]{-44,-12,12,44})outdoorLights[li++]=makeOutdoorLight(x,5.02f,55,18f,1f,.88f,.69f);
             outdoorLights[li++]=makeOutdoorLight(7.15f,4.95f,6.5f,16f,1f,.88f,.69f);
-            for(float x:new float[]{19,25})outdoorLights[li++]=makeOutdoorLight(x,3.24f,-11,11f,1f,.97f,.88f);
-            outdoorLights[li++]=makeOutdoorLight(22,3.05f,-15.4f,9f,1f,.97f,.88f);
+            for(float x:new float[]{43.5f,50.5f})outdoorLights[li++]=makeOutdoorLight(x,3.24f,-11,11f,1f,.97f,.88f);
+            outdoorLights[li++]=makeOutdoorLight(47,3.05f,-18.4f,9f,1f,.97f,.88f);
             outdoorLights[li++]=makeOutdoorLight(25,2.85f,4.1f,10f,1f,.91f,.76f);
             outdoorLights[li++]=makeOutdoorLight(-25,2.75f,56.5f,9f,1f,.91f,.76f);
             outdoorLights[li++]=makeOutdoorLight(-64.8f,2.3f,54.5f,10f,1f,.96f,.86f);
@@ -1450,7 +1450,7 @@ public final class MainActivity extends Activity {
                 p.setTextAlign(Paint.Align.CENTER);p.setTextSize(4);
                 c.drawText("ПОЛИЦИЯ",-46,56,p);p.setColor(0xffeba657);c.drawText("ГАРАЖ",30,34,p);
             }
-            p.setColor(0xff88a396);c.drawCircle(22,-11,2.4f,p);
+            p.setColor(0xff88a396);c.drawCircle(47,-11,2.4f,p);
             p.setColor(0xff7aafdb);c.drawCircle(27,29,2.5f,p);
             p.setColor(0xffddddad);c.drawCircle(25,4.5f,2,p);c.drawCircle(-25,58,2,p);
             p.setColor(0xffe6be65);c.drawCircle(gameState[20],gameState[21],2,p);
