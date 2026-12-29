@@ -64,7 +64,7 @@ struct Game {
     int interior=0;float returnX=0,returnZ=0,health=100,brakeLevel=0;
     float damage[9]{},impact=0;
     float evasion=0,cellTime=0,gateLift=0,officerX=-7.65f,officerZ=6.1f,officerYaw=0;
-    BodyID gateBody,yardGateBody; bool hasGate=false,hasYardGate=false; float yardGateLift=0;
+    BodyID gateBody,yardGateBody; bool hasGate=false,hasYardGate=false; float yardGateLift=0; bool uniformAccess=false;
     int paint[9]{};
     float noseDamage[9]{},tailDamage[9]{},pushVX[6]{},pushVZ[6]{};
     float impactCooldown=0;
@@ -388,7 +388,7 @@ struct Game {
     }
     void policeStep(float dt) {
         float px=inCar?carX:x,pz=inCar?carZ:z;
-        if(!interior&&px>-68.4f&&px<-53.6f&&pz>54.15f&&pz<67.9f){
+        if(!uniformAccess&&!interior&&px>-68.4f&&px<-53.6f&&pz>54.15f&&pz<67.9f){
             float dx=px+64.8f,dz=pz-55.8f;
             bool guardSees=std::hypot(dx,dz)<15.f&&ray(-64.8f,1.65f,55.8f,dx,0,dz)>.92f;
             if(guardSees||policeWitness(px,pz)){wanted=std::max(wanted,2);if(policeState==0)policeState=1;}
@@ -617,6 +617,7 @@ struct Game {
         x=carX;z=carZ;heading=carYaw;speed=std::abs(carVelocity);
     }
     void step(float dt,float side,float forward,float lookX,float lookY,bool sprint,bool third,bool enter,int flags,float* out){
+        uniformAccess=(flags&16777216)!=0;
         dt=std::clamp(dt,0.f,.05f);
         worldTime+=dt;
         updatePoles(dt);
@@ -642,6 +643,7 @@ struct Game {
         gateLift=nextGate;
         bool authorized=!(inCar&&activeCar==6)&&policeState==1&&std::hypot(policeX+61,policeZ-54)<4.0f;
         authorized=authorized||(officerVisible()&&std::hypot(officerX+61,officerZ-54)<1.6f);
+        authorized=authorized||(uniformAccess&&!interior&&std::hypot((inCar?carX:x)+61,(inCar?carZ:z)-54)<3.5f);
         yardGateLift+=std::clamp((authorized?2.8f:0.f)-yardGateLift,-dt*2.f,dt*2.f);
         if(hasYardGate)physics.GetBodyInterface().SetPositionAndRotation(yardGateBody,RVec3(-61,1.05f+yardGateLift,54),Quat::sIdentity(),EActivation::DontActivate);
         if(enter && interior==0)toggleVehicle();
