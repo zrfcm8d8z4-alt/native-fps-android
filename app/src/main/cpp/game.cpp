@@ -324,10 +324,16 @@ struct Game {
                 float &otherEnd=local<0?noseDamage[i]:tailDamage[i];
                 otherEnd=std::min(1.f,otherEnd+std::max(0.f,impact-1.8f)*.065f);
                 damage[i]=std::min(1.f,damage[i]+std::max(0.f,impact-2.f)*.035f);
+                float push=std::min(.65f,impact*.035f);
+                float px=forwardX*direction*push,pz=forwardZ*direction*push;
+                if(ray(cars[i].x,.65f,cars[i].z,px*4,0,pz*4)>.95f){
+                    cars[i].x=std::clamp(cars[i].x+px,-67.f,67.f);cars[i].z=std::clamp(cars[i].z+pz,-67.f,67.f);
+                    if(cars[i].exists)physics.GetBodyInterface().SetPositionAndRotation(cars[i].body,RVec3(cars[i].x,.68f,cars[i].z),Quat::sRotation(Vec3::sAxisY(),-cars[i].yaw),EActivation::DontActivate);
+                }
                 if(impact>2.f && std::hypot(carX-officerX,carZ-officerZ)<22.f)reportViolation(2);
                 break;
             }
-            carVelocity*=-.12f;
+            carVelocity*=-.18f;
             carX-=forwardX*direction*.06f;carZ-=forwardZ*direction*.06f;
         }
         float damping=1.f-std::exp(-8.f*dt);
@@ -355,6 +361,8 @@ struct Game {
         bool crouch=(flags&1)!=0, jump=(flags&2)!=0, handbrake=(flags&4)!=0;
         if(flags&64)custody(true);
         if(flags&128)custody(false);
+        if((flags&4096) && policeState==3){wanted=std::max(wanted,4);policeState=1;stopTimer=0;violationCooldown=7;}
+        if((flags&8192) && policeState==3 && wanted==0)clearCase();
         if(flags&256)repaint((flags>>9)&7);
         if(policeState==3){side=forward=0;jump=enter=false;}
         float targetGate=(!interior && ((inCar && std::hypot(x-30,z-42)<11) ||
