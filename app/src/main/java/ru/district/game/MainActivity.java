@@ -640,7 +640,7 @@ public final class MainActivity extends Activity {
                 {
                     lm.setSpotLightCone(l,mode==2?.16f:.24f,mode==2?.34f:.52f);
                     int car=(int)gameState[28];
-                    boolean damaged=vehicleDamage(car,1)>(side<0?.85f:.95f);
+                    boolean damaged=vehicleDamage(car,1)>(side<0?.48f:.72f);
                     lm.setIntensity(l,mode==0||damaged?0f:mode==2?2200000f:1200000f);
                 }
             }
