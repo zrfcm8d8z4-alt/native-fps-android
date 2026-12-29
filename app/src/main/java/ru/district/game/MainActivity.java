@@ -349,7 +349,11 @@ public final class MainActivity extends Activity {
             Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(gameState[base+2]),0,1,0);
             Matrix.translateM(tempMatrix,0,-initialCarX[i],0,-initialCarZ[i]);
             if(carEntities[i]!=0)tm.setTransform(tm.getInstance(carEntities[i]),tempMatrix);
-            if(glassEntities[i]!=0)tm.setTransform(tm.getInstance(glassEntities[i]),tempMatrix);
+            if(glassEntities[i]!=0){
+                if(brokenCars[i]){Matrix.translateM(tempMatrix,0,0,-100,0);}
+                tm.setTransform(tm.getInstance(glassEntities[i]),tempMatrix);
+                if(brokenCars[i])Matrix.translateM(tempMatrix,0,0,100,0);
+            }
             if(shardEntities[i]!=0)tm.setTransform(tm.getInstance(shardEntities[i]),tempMatrix);
             if(dustEntities[i]!=0)tm.setTransform(tm.getInstance(dustEntities[i]),tempMatrix);
         }
@@ -362,7 +366,7 @@ public final class MainActivity extends Activity {
         }
         if(actor!=0){
             Matrix.setIdentityM(tempMatrix,0);
-            Matrix.translateM(tempMatrix,0,gameState[0],hud.third&&!hud.carMode&&detailedPlayer==null?gameState[24]:-100f,gameState[1]);
+            Matrix.translateM(tempMatrix,0,gameState[0],hud.third&&!hud.carMode&&detailedPlayer==null?gameState[24]+(gameState[4]>.1f?.025f*(float)Math.abs(Math.sin(gameState[3])):0f):-100f,gameState[1]);
             if(gameState[26]>.5f)Matrix.scaleM(tempMatrix,0,1f,.66f,1f);
             Matrix.rotateM(tempMatrix,0,(float)-Math.toDegrees(gameState[2]),0,1,0);
             tm.setTransform(tm.getInstance(actor),tempMatrix);
@@ -464,9 +468,10 @@ public final class MainActivity extends Activity {
     }
     private void breakGlass(){
         int i=nearbyGlass();if(i<0)return;
-        scene.removeEntity(glassEntities[i]);
+        // The glass is a hierarchy. Its root is moved below the scene on the next frame.
         if(shardEntities[i]!=0)scene.addEntity(shardEntities[i]);
         brokenCars[i]=true;
+        lastCarPose[i*3]=Float.NaN;
     }
     private boolean canBreakGlass(){return nearbyGlass()>=0;}
     private void menu(){

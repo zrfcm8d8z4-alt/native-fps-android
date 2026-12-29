@@ -94,12 +94,20 @@ def surface(name,asset,color,kind):
     if t is None:t=grains(color,kind)
     else:credits.append('CC0 Poly Haven: https://polyhaven.com/a/'+asset)
     return mat(name,(.85,.85,.85),1,0,t,n,a)
-asphalt=surface('Weathered asphalt','asphalt_02',(101,100,98),'asphalt')
-wall=surface('Painted precast concrete','concrete_wall_001',(190,187,172),'concrete')
+# Bundled CC0 photographic PBR maps. Builds fail if the bundle is incomplete.
+import zipfile
+surface_maps=zipfile.ZipFile(base/'tools/assets/surfaces.zip')
+def bundled_surface(name,asset,rough=1):
+    def image(key):return tex(surface_maps.read(asset+'/'+key+'.jpg'))
+    return mat(name,(.85,.85,.85),rough,0,image('diff'),image('nor_gl'),image('arm'))
+    # Maps are embedded directly in the output GLB.
+asphalt=bundled_surface('Weathered asphalt','asphalt_02')
+wall=bundled_surface('Weathered concrete','concrete_wall_001')
 basewall=mat('Weathered foundation',(.39,.38,.35),.95,texture=grains((168,162,150),'concrete'))
-brick=surface('Warm brick','brick_wall_001',(169,103,75),'brick')
-pavement=mat('Sidewalk pavers',(.90,.90,.88),.95,texture=grains((173,169,159),'paving'))
-soil=surface('Grass and soil','grass_path_2',(107,129,73),'grass')
+brick=bundled_surface('Warm brick','brick_wall_001')
+pavement=bundled_surface('Sidewalk concrete','concrete_wall_001',.9)
+soil=bundled_surface('Grass and soil','grass_path_2')
+credits.extend('CC0 Poly Haven: https://polyhaven.com/a/'+a for a in ('asphalt_02','concrete_wall_001','brick_wall_001','grass_path_2'))
 white=mat('Road paint / frames',(.81,.8,.71),.84)
 yellow=mat('Crosswalk ochre',(.87,.64,.10),.85)
 curb=mat('Concrete edging',(.50,.49,.45),.9)
@@ -202,6 +210,12 @@ for x in range(-46,46,6):
 for z in (-8,2):
     for i in range(15):
         box('Road',white if i%2==0 else yellow,-4.55+i*.65,.044,z,.37,.008,2.7)
+joint=mat('Paving joints',(.22,.215,.20),.97)
+for side in (-1,1):
+    for zz in range(-48,49):
+        box('Paving joints',joint,side*6.2,.131,zz,2.18,.006,.018)
+    for xx in (5.65,6.22,6.78):
+        box('Paving joints',joint,side*xx,.131,0,.014,.006,98)
 for z in (-32,-5,19,40):
     for s in (-1,1):
         box('Path',pavement,s*14,.03,z,14,.075,1.7,1.3)
@@ -338,52 +352,9 @@ for x,z in [(16,33),(-15,33),(17,-22),(-17,-22)]:
         box('Benches',steel,x+s*.8,.30,z,.09,.52,.48)
     for j in range(4):box('Benches',bark,x,.60,z-.26+j*.17,1.9,.095,.14)
     for j in range(3):box('Benches',bark,x,.75+j*.15,z+.39,1.9,.11,.09)
-# Detailed original sedan geometry, not an imitation of a particular protected game model.
-paint=[mat('Automotive paint '+str(i),c,.26,.38) for i,c in enumerate([(.42,.43,.44),(.10,.145,.20),(.10,.11,.12),(.39,.075,.055),(.63,.64,.60),(.22,.32,.28)])]
-def car(group,x,z,color):
-    m=paint[color];y=.0
-    # Rounded cross-sections along longitudinal axis.
-    profiles=[(-2.25,.78,.40,.74),(-2.03,.89,.28,.82),(-1.30,.94,.26,.89),(1.40,.94,.26,.89),(2.07,.87,.29,.82),(2.20,.78,.40,.76)]
-    def sec(v):
-        zz,w,low,top=v
-        return [(x-w*.83,low,z+zz),(x-w,low+.10,z+zz),(x-w,top-.14,z+zz),(x-w*.82,top,z+zz),(x+w*.82,top,z+zz),(x+w,top-.14,z+zz),(x+w,low+.10,z+zz),(x+w*.83,low,z+zz)]
-    for i in range(len(profiles)-1):
-        a,b=sec(profiles[i]),sec(profiles[i+1])
-        for j in range(8):quad(group,m,a[(j+1)%8],a[j],b[j],b[(j+1)%8])
-    first,last=sec(profiles[0]),sec(profiles[-1])
-    for j in range(1,7):tri(group,m,[first[0],first[j],first[j+1]]);tri(group,m,[last[0],last[j+1],last[j]])
-    # tapered greenhouse and roof
-    a=(x-.79,.87,z-1.22);b=(x+.79,.87,z-1.22);c=(x+.62,1.43,z-.55);d=(x-.62,1.43,z-.55)
-    glassGroup=group+'Glass' if group.startswith('CarFallback') else group
-    quad(glassGroup,window_mats[0],b,a,d,c)
-    e=(x-.79,.87,z+1.18);f=(x+.79,.87,z+1.18);h=(x+.61,1.43,z+.49);i=(x-.61,1.43,z+.49)
-    quad(glassGroup,window_mats[0],e,f,h,i)
-    quad(group,m,d,i,h,c)
-    quad(glassGroup,window_mats[0],a,e,i,d);quad(glassGroup,window_mats[0],f,b,c,h)
-    for side in (-1,1):
-        box(group,m,x+side*.684,1.10,z+.02,.07,.49,.06)
-        box(group,m,x+side*.914,.89,z-.0,.025,.08,2.3)
-        box(group,black,x+side*.943,.49,z,.037,.08,3.3)
-        for q in [-1,1]:
-            box(group,chrome,x+side*.946,.77,z+q*.50,.05,.045,.22)
-        box(group,m,x+side*1.00,1.02,z-.68,.32,.16,.21)
-        for wz in (-1.36,1.36):
-            cyl(group,rubber,x+side*.89,.35,z+wz,.35,.24,24,'x')
-            cyl(group,chrome,x+side*1.025,.35,z+wz,.244,.035,20,'x')
-            cyl(group,black,x+side*1.048,.35,z+wz,.107,.035,16,'x')
-            for j in range(5):
-                t=j*2*math.pi/5
-                ellipsoid(group,steel,x+side*1.055,.35+math.sin(t)*.145,z+wz+math.cos(t)*.145,.021,.065,.065,6,4)
-    for a0 in [-.61,.61]:
-        box(group,headlamp,x+a0,.68,z-2.22,.47,.18,.10)
-        box(group,red,x+a0,.69,z+2.16,.47,.19,.10)
-    box(group,black,x,.57,z-2.26,.72,.21,.08)
-    for yy in [.52,.60,.68]:box(group,chrome,x,yy,z-2.31,.69,.024,.035)
-    box(group,black,x,.38,z+2.17,1.53,.10,.085)
-    face_panel(group,plate,x,.53,z+2.26,.43,.12,1)
-    face_panel(group,plate,x,.40,z-2.315,.43,.12,-1)
-    colliders.append((x,.68,z,2.05,1.36,4.55))
-for k,(x,z) in enumerate([(9.4,32),(-9.4,26),(9.4,18),(-9.4,12),(9.4,-1),(-9.4,39)]):car('CarFallback'+str(k),x,z,k)
+# Collision shapes are independent of the detailed visual models.
+car_positions=[(9.4,32),(-9.4,26),(9.4,18),(-9.4,12),(9.4,-1),(-9.4,39)]
+for x,z in car_positions:colliders.append((x,.68,z,2.05,1.36,4.55))
 # Separate glass fragments and road dust for each playable vehicle.
 glassChip=mat('Broken safety glass',(.22,.32,.35),.36,.18)
 dust=mat('Road dust',(.20,.17,.12),.95)
@@ -433,62 +404,16 @@ for side in (-1,1):
             pts.append((xx+math.cos(ang)*random.uniform(.32,.68),.16,zz+math.sin(ang)*random.uniform(1.7,2.4)))
         for k in range(10):tri('SnowBanks',snow,[(xx,.20,zz),pts[(k+1)%10],pts[k]],normal=(0,1,0))
 # Parked traffic police vehicle, original generic livery.
-car('PoliceCar',-9.4,6,4)
+colliders.append((-9.4,.68,6,2.05,1.36,4.55))
 police_blue=mat('Police blue stripe',(.025,.12,.55),.32)
 police_mark=sign('ДПС',(235,235,230),(15,45,130))
 for side in (-1,1):
-    box('PoliceCar',police_blue,-9.4+side*.946,.66,6,.026,.17,2.5)
-box('PoliceCar',black,-9.4,1.49,6,.92,.07,.22)
-box('PoliceCar',signal_colors[0],-9.65,1.57,6,.40,.12,.22)
-box('PoliceCar',police_blue,-9.15,1.57,6,.40,.12,.22)
-face_panel('PoliceCar',police_mark,-9.4,.74,8.27,.55,.18,1)
-# Humanoid placeholder with separate limb pivots for native walk cycle.
-ellipsoid('Torso',cloth,0,1.25,0,.245,.31,.145,24,16)
-ellipsoid('Torso',cloth,0,1.44,0,.27,.15,.15,12,6)
-ellipsoid('Torso',jeans,0,.98,0,.205,.165,.135,18,10)
-cyl('Torso',skin,0,1.58,0,.075,.17,10)
-ellipsoid('Torso',skin,0,1.72,-.015,.113,.155,.112,14,9)
-ellipsoid('Torso',hair,0,1.82,.017,.117,.075,.115,14,6)
-ellipsoid('Torso',skin,0,1.704,-.122,.027,.035,.038,8,5)
-for s,n in [(-1,'Left'),(1,'Right')]:
-    ellipsoid('Torso',skin,s*.112,1.71,0,.022,.035,.025,8,5)
-    ellipsoid('Arm'+n,cloth,0,-.20,0,.086,.23,.09,18,10)
-    ellipsoid('Arm'+n,skin,0,-.47,-.015,.076,.10,.075,10,6)
-    ellipsoid('Leg'+n,jeans,0,-.36,0,.093,.37,.103,18,12)
-    ellipsoid('Leg'+n,shoe,0,-.76,-.07,.108,.095,.17,16,10)
-# Seams, facial features and clothing details on the player model.
-zipper=mat('Jacket zip',(.30,.33,.34),.47,.5)
-trim=mat('Jacket seams',(.10,.15,.20),.92)
-eyeWhite=mat('Eye whites',(.65,.62,.56),.55)
-for side in (-1,1):
-    ellipsoid('Torso',eyeWhite,side*.043,1.746,-.111,.025,.012,.012,12,8)
-    ellipsoid('Torso',hair,side*.043,1.746,-.121,.010,.010,.006,10,6)
-    box('Torso',hair,side*.043,1.771,-.111,.052,.009,.012)
-    box('Torso',trim,side*.135,1.21,-.135,.145,.16,.025)
-    box('Torso',zipper,side*.135,1.28,-.152,.12,.012,.015)
-    box('Torso',trim,side*.16,1.47,-.115,.12,.09,.04)
-    box('Torso',trim,side*.18,.99,-.108,.06,.12,.035)
-box('Torso',zipper,0,1.25,-.149,.018,.43,.018)
-box('Torso',trim,0,1.27,.14,.31,.32,.045)
-for side in (-1,1):
-    box('Torso',zipper,side*.13,1.41,.148,.06,.012,.018)
-# Traffic inspector standing next to patrol car.
-uniform=mat('Inspector navy uniform',(.055,.085,.14),.85)
-vest=mat('Inspector reflective vest',(.65,.83,.10),.8)
-ix,iz=-7.65,6.1
-ellipsoid('Inspector',uniform,ix,1.30,iz,.22,.30,.13,24,16)
-ellipsoid('Inspector',vest,ix,1.32,iz,.225,.22,.14,24,12)
-ellipsoid('Inspector',skin,ix,1.70,iz,.105,.14,.105,24,16)
-cyl('Inspector',uniform,ix,1.82,iz,.125,.065,24)
-box('Inspector',black,ix,1.79,iz-.09,.21,.025,.13)
-for side in (-1,1):
-    ellipsoid('Inspector',uniform,ix+side*.25,1.22,iz,.075,.27,.08,16,12)
-    ellipsoid('Inspector',skin,ix+side*.25,.94,iz,.055,.085,.055,12,8)
-    ellipsoid('Inspector',uniform,ix+side*.11,.48,iz,.09,.43,.09,18,12)
-    ellipsoid('Inspector',shoe,ix+side*.11,.09,iz-.06,.10,.08,.15,18,10)
-box('Inspector',white,ix,1.28,iz+.14,.36,.045,.02)
-box('Inspector',white,ix,1.28,iz-.14,.36,.045,.02)
-
+    box('PoliceLivery',police_blue,-9.4+side*1.025,.80,6,.026,.11,2.25)
+box('PoliceLivery',black,-9.4,1.49,6,.92,.07,.22)
+ellipsoid('PoliceLivery',signal_colors[0],-9.65,1.59,6,.23,.105,.15,20,10)
+ellipsoid('PoliceLivery',police_blue,-9.15,1.59,6,.23,.105,.15,20,10)
+face_panel('PoliceLivery',police_mark,-9.4,.74,8.27,.55,.18,1)
+# The player and inspector use textured static human meshes from the bundled CC0 library.
 def node(name,mesh=None,translation=None,children=None,scene=False):
     v={'name':name}
     if mesh is not None:v['mesh']=mesh
@@ -508,12 +433,24 @@ def mesh(name,gm):
         prim.append({'attributes':{'POSITION':ac,'NORMAL':no,'TEXCOORD_0':uv},'indices':ix,'material':material,'mode':4})
     g['meshes'].append({'name':name,'primitives':prim});return len(g['meshes'])-1
 for name,gm in groups.items():
-    if name not in ['Torso','ArmLeft','ArmRight','LegLeft','LegRight']:node(name,mesh(name,gm),scene=True)
-parts=[node('Torso',mesh('Torso',groups['Torso']))]
-for n,s in [('Left',-1),('Right',1)]:
-    parts.append(node('Arm'+n,mesh('Arm'+n,groups['Arm'+n]),[s*.30,1.44,0]))
-    parts.append(node('Leg'+n,mesh('Leg'+n,groups['Leg'+n]),[s*.105,.87,0]))
-node('PlayerRoot',translation=[0,0,28],children=parts,scene=True)
+    if name!='PoliceLivery':node(name,mesh(name,gm),scene=True)
+from import_models import ModelLibrary
+models=ModelLibrary(g,blob,base/'tools/assets')
+colors=[(.30,.34,.38),(.055,.085,.14),(.09,.10,.11),(.34,.055,.035),(.63,.64,.60),(.14,.24,.18)]
+for k,(x,z) in enumerate(car_positions):
+    models.instance('sedan','CarFallback'+str(k),(x,0,z),rotation=(0,1,0,0),scale=(.975,1,.93),
+                    paint=colors[k],glass_label='CarFallback'+str(k)+'Glass')
+livery=node('PoliceLivery',mesh('PoliceLivery',groups['PoliceLivery']))
+models.instance('sedan','PoliceCar',(-9.4,0,6),rotation=(0,1,0,0),scale=(.975,1,.93),
+                paint=(.72,.74,.72),extra=[livery])
+models.instance('player','PlayerRoot')
+models.instance('inspector','Inspector',(-7.65,0,6.1))
+credits.extend([
+    'Family Sedan v1, CC0 1.0: https://tevy.dev/models/family-sedan',
+    'Casual Walker v1, CC0 1.0: https://tevy.dev/models/casual-walker',
+    'Traffic Police Officer, CC0 1.0: https://mint.gg/free-3d-models/traffic-police-officer',
+    'Models converted to uncompressed static glTF for mobile rendering.'
+])
 # Optional actual CC0 street lamp from Poly Haven, embedded with all dependencies.
 def append_polyhaven_model(asset_id,position):
     info=poly_info(asset_id);level=info['gltf']['1k'];entry=level.get('gltf') or level.get('glTF')
