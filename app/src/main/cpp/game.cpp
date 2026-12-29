@@ -291,8 +291,22 @@ struct Game {
         };
         for(const auto &b:policeObstacles)if(overlaps(b[0],b[1],b[2],b[3]))return false;
         for(const auto &p:poles)if(!p.falling && overlaps(p.x,p.z,.18f,.18f))return false;
-        for(int i=0;i<carCount;i++)if(cars[i].exists && !(inCar && i==activeCar) && overlaps(cars[i].x,cars[i].z,1.15f,2.4f))return false;
-        if(inCar && overlaps(carX,carZ,1.3f,2.5f))return false;
+        // Use the rendered vehicle poses even if their static body was not registered.
+        auto carOverlap=[&](float bx,float bz,float yaw){
+            float dx=bx-px,dz=bz-pz;
+            float brx=std::cos(yaw),brz=std::sin(yaw),bsx=std::sin(yaw),bsz=-std::cos(yaw);
+            auto axis=[&](float ax,float az){
+                float a=1.18f*std::abs(ax*rx+az*rz)+2.52f*std::abs(ax*sx+az*sz);
+                float b=1.18f*std::abs(ax*brx+az*brz)+2.52f*std::abs(ax*bsx+az*bsz);
+                return std::abs(dx*ax+dz*az)<a+b;
+            };
+            return axis(rx,rz)&&axis(sx,sz)&&axis(brx,brz)&&axis(bsx,bsz);
+        };
+        for(int i=0;i<carCount;i++){
+            if(inCar && i==activeCar)continue;
+            if(carOverlap(cars[i].x,cars[i].z,cars[i].yaw))return false;
+        }
+        if(inCar && carOverlap(carX,carZ,carYaw))return false;
         return true;
     }
     void policeDriveTo(float tx,float tz,float pace,float dt){
@@ -305,9 +319,12 @@ struct Game {
             float turn=std::remainder(target+offset-policeYaw,6.2831853f);
             float a=policeYaw+std::clamp(turn,-2.f*dt,2.f*dt);
             float nx=policeX+std::sin(a)*step,nz=policeZ-std::cos(a)*step;
-            if(policeClear(policeX,policeZ,a) && policeClear(nx,nz,a)){
+            bool clear=true;
+            for(int k=1;k<=8;k++){float t=k/8.f;if(!policeClear(policeX+(nx-policeX)*t,policeZ+(nz-policeZ)*t,policeYaw+(a-policeYaw)*t)){clear=false;break;}}
+            if(clear){
                 policeYaw=a;policeX=nx;policeZ=nz;break;
             }
+            if(policeClear(policeX,policeZ,a) && std::abs(turn)>.1f){policeYaw=a;break;}
         }
         if(hasPoliceBody)physics.GetBodyInterface().SetPositionAndRotation(policeBody,RVec3(policeX,.68f,policeZ),Quat::sRotation(Vec3::sAxisY(),-policeYaw),EActivation::DontActivate);
     }
