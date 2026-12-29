@@ -311,19 +311,52 @@ struct Game {
         }
         if(hasPoliceBody)physics.GetBodyInterface().SetPositionAndRotation(policeBody,RVec3(policeX,.68f,policeZ),Quat::sRotation(Vec3::sAxisY(),-policeYaw),EActivation::DontActivate);
     }
+    void officerAvoidPatrol(float oldX,float oldZ){
+        const float c=std::cos(policeYaw),sn=std::sin(policeYaw),w=1.48f,l=2.75f;
+        float u=(oldX-policeX)*c+(oldZ-policeZ)*sn;
+        float v=(oldX-policeX)*sn-(oldZ-policeZ)*c;
+        float gu=(officerX-policeX)*c+(officerZ-policeZ)*sn;
+        float gv=(officerX-policeX)*sn-(officerZ-policeZ)*c;
+        float stride=std::hypot(gu-u,gv-v);
+        if(std::abs(u)<w && std::abs(v)<l){
+            if(w-std::abs(u)<l-std::abs(v))u=std::copysign(w+.04f,u);
+            else v=std::copysign(l+.04f,v);
+        }
+        // Segment against the expanded vehicle footprint, including the officer radius.
+        float lo=0,hi=1;
+        auto slab=[&](float p,float d,float h){
+            if(std::abs(d)<.00001f)return std::abs(p)<h;
+            float a=(-h-p)/d,b=(h-p)/d;if(a>b)std::swap(a,b);
+            lo=std::max(lo,a);hi=std::min(hi,b);return lo<=hi;
+        };
+        bool blocked=slab(u,gu-u,w)&&slab(v,gv-v,l);
+        if(blocked){
+            float tu=u,tv=v;
+            if(std::abs(u)>=w){tu=std::copysign(w+.08f,u);tv=std::copysign(l+.12f,std::abs(gv)>.01f?gv:v);}
+            else{tv=std::copysign(l+.08f,v);tu=std::copysign(w+.12f,std::abs(gu)>.01f?gu:u);}
+            float d=std::hypot(tu-u,tv-v);
+            if(d>.0001f){float k=std::min(1.f,stride/d);gu=u+(tu-u)*k;gv=v+(tv-v)*k;}
+            else{gu=u;gv=v;}
+        }
+        officerX=policeX+c*gu+sn*gv;officerZ=policeZ+sn*gu-c*gv;
+        float dx=officerX-oldX,dz=officerZ-oldZ;
+        if(std::hypot(dx,dz)>.001f)officerYaw=std::atan2(dx,-dz);
+    }
     void policeStep(float dt) {
         violationCooldown=std::max(0.f,violationCooldown-dt);
         cellTime=std::max(0.f,cellTime-dt);
         if(evasion>0){evasion=std::max(0.f,evasion-dt);if(evasion==0)clearCase();return;}
         if(policeState==3 || interior)return;
         if(policeState==4){
-            float dx=policeX-1.5f*std::cos(policeYaw)-officerX;
-            float dz=policeZ-1.5f*std::sin(policeYaw)-officerZ;
+            float oldX=officerX,oldZ=officerZ;
+            float dx=policeX-1.65f*std::cos(policeYaw)-officerX;
+            float dz=policeZ-1.65f*std::sin(policeYaw)-officerZ;
             float d=std::hypot(dx,dz),stride=std::min(d,3.8f*dt);
             if(d<.20f){policeState=1;return;}
-            officerX+=stride*dx/d;officerZ+=stride*dz/d;officerYaw=std::atan2(dx,-dz);return;
+            officerX+=stride*dx/d;officerZ+=stride*dz/d;officerYaw=std::atan2(dx,-dz);officerAvoidPatrol(oldX,oldZ);return;
         }
         if(policeState==2){
+            float oldX=officerX,oldZ=officerZ;
             float tx=inCar?carX-1.6f*std::cos(carYaw):x;
             float tz=inCar?carZ-1.6f*std::sin(carYaw):z;
             float d=std::hypot(tx-officerX,tz-officerZ);
@@ -351,6 +384,8 @@ struct Game {
                 float stride=std::min(d,2.4f*dt);
                 if(d>.05f){officerX+=dx/d*stride;officerZ+=dz/d*stride;officerYaw=std::atan2(dx,-dz);}
             }
+            officerAvoidPatrol(oldX,oldZ);
+            d=std::hypot(tx-officerX,tz-officerZ);
             if(inCar && (d>12 || std::abs(carVelocity)>2.5f)){wanted=std::max(wanted,1);policeState=4;stopTimer=0;return;}
             if(d<1 && (!inCar || std::abs(carVelocity)<1.2f)){
                 stopTimer+=dt;
@@ -383,7 +418,7 @@ struct Game {
         policeDriveTo(tx,tz,pace,dt);
         if(dist<8 && (!inCar || std::abs(carVelocity)<1.8f)) {
             stopTimer+=dt;
-            if(stopTimer>.55f){policeState=2;officerX=policeX-1.5f*std::cos(policeYaw);officerZ=policeZ-1.5f*std::sin(policeYaw);stopTimer=0;}
+            if(stopTimer>.55f){policeState=2;officerX=policeX-1.65f*std::cos(policeYaw);officerZ=policeZ-1.65f*std::sin(policeYaw);stopTimer=0;}
         }else stopTimer=0;
     }
     float steering=0, motionYaw=0, bodyRoll=0, bodyPitch=0;
