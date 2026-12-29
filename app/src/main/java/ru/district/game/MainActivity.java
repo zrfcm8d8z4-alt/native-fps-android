@@ -859,6 +859,12 @@ public final class MainActivity extends Activity {
             .setCancelable(false).create();
         dialog.show();dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(gameState[47]>=500);
     }
+    private void showVersionHistory(){
+        new AlertDialog.Builder(this).setTitle("ДВОР 01 — версия 0.5.1")
+            .setMessage("0.5.1 — История версий\n• Добавлен журнал обновлений в настройках. Лицензии сохранены внутри журнала.\n\n0.5.0 — ДПС, автомобили и интерфейс\n• Проверка документов, отказ — две звезды, взятка 500 ₽.\n• Патрулирование 80/20, реакция на ДТП, скрытие инспектора при движении.\n• Конфискация оружия на уровне стрельбы, штраф 1000 ₽ при выходе из участка.\n• Габариты и стоп-сигналы, коррекция пересвета.\n• Меню с вкладками, большая карта, масштабирование, метки и упрощённый маршрут, пауза симуляции.\n• Детали камеры, лампа, лавка, окно дежурного.\n• Разделение обычной проверки и ареста, повреждения второй машины, отскок и смещение при ДТП.\n• Коррекция ночной видимости и устранение ошибочного уменьшения/проваливания персонажа.\n• Различия пропорций NPC, локальные деформации кузова, детализированное оружие, отдача, перезарядка и звук.\n• Гаражи, покраска за 100 ₽, минутный отсчёт розыска, задержание на 10 секунд.\n• Полноценные анимации, физика ДТП и визуальная конфискация ещё требуют доработки.\n\n0.4.1 — Управление и освещение\n• Плавный руль, крен и клевок кузова, сцепление ручника, сглаживание движений героя и дверей, настройка ночного света.\n\n0.4.0 — Расширение района\n• Квартиры, сохранения, магазины, пешеходы, обратная связь при вождении.\n• Исправления интерфейса автомобиля, освещения, оплаты топлива и дверей.\n• Текстурированные модели автомобилей и людей, PBR-материалы.\n\n0.2.0 — Городские механики\n• Погода, вождение, патрули, взаимодействия в городе.\n• Калибровка расхода топлива, безопасный запуск персонажа, дневное освещение, инспектор, работающие светофоры и детали фасадов.\n\n0.1–0.1.1 — Первые сборки\n• Российский двор, камеры и управление, нативный движок Filament.\n• Тестовый автомобиль, кнопки HUD, небо HDR, растительность, отражения и модели.\n• Исправления HUD, сборочной среды, фонового освещения и диагностики запуска; совместимый OpenGL ES и безопасное восстановление.")
+            .setNeutralButton("Лицензии",(d,w)->new AlertDialog.Builder(this).setMessage(credits).setPositiveButton("Назад",(a,b)->showVersionHistory()).show())
+            .setPositiveButton("Закрыть",null).show();
+    }
     private boolean overlayOpen=false;
     private void menu(){
         hud.reset();fireHeld=false;
@@ -872,7 +878,7 @@ public final class MainActivity extends Activity {
         String[] sections={"КАРТА","ГРАФИКА","МИР","ИГРА"};
         Runnable[] actions={()->{dialog.dismiss();hud.showMap();},()->{
             body.removeAllViews();menuItem(body,"Производительность",()->setQuality(0));menuItem(body,"Высокое качество",()->setQuality(1));
-        },()->{body.removeAllViews();menuItem(body,"Погода",()->new AlertDialog.Builder(this).setItems(new String[]{"Авто","Ясно","Дождь","Снег","Туман"},(d,w)->weatherChoice=w).show());menuItem(body,"Время суток",()->new AlertDialog.Builder(this).setItems(new String[]{"Авто","День","Ночь"},(d,w)->timeChoice=w).show());},()->{body.removeAllViews();menuItem(body,"Сведения и лицензии",()->new AlertDialog.Builder(this).setMessage(credits).setPositiveButton("Назад",null).show());}};
+        },()->{body.removeAllViews();menuItem(body,"Погода",()->new AlertDialog.Builder(this).setItems(new String[]{"Авто","Ясно","Дождь","Снег","Туман"},(d,w)->weatherChoice=w).show());menuItem(body,"Время суток",()->new AlertDialog.Builder(this).setItems(new String[]{"Авто","День","Ночь"},(d,w)->timeChoice=w).show());},()->{body.removeAllViews();menuItem(body,"История версий • 0.5.1",()->showVersionHistory());}};
         for(int i=0;i<sections.length;i++){final int k=i;android.widget.Button v=new android.widget.Button(this);v.setText(sections[i]);v.setTextColor(Color.WHITE);v.setBackgroundColor(0xff354957);tabs.addView(v,new android.widget.LinearLayout.LayoutParams(0,-2,1));v.setOnClickListener(w->actions[k].run());}
         menuItem(root,"ПРОДОЛЖИТЬ",dialog::dismiss);actions[1].run();
         dialog.setContentView(root);dialog.setOnDismissListener(d->{overlayOpen=false;immersive();});overlayOpen=true;dialog.show();
