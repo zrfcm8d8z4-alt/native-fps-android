@@ -756,7 +756,7 @@ struct Game {
         }
         for(int i=6;i<9;i++){out[155+(i-6)*3]=damage[i];out[156+(i-6)*3]=noseDamage[i];out[157+(i-6)*3]=tailDamage[i];}
         out[85]=policeState==2?std::min(1.f,stopTimer/.48f):0.f;
-        out[61]=evasion>0?evasion:(hiddenFromPolice>2.f?hiddenFromPolice:0.f);out[62]=gateLift;out[63]=cellTime;
+        out[61]=evasion>0?evasion:(hiddenFromPolice>=10.f?hiddenFromPolice:0.f);out[62]=gateLift;out[63]=cellTime;
         out[64]=officerX;out[65]=officerZ;out[66]=officerYaw;
         for(int i=0;i<6;i++){out[67+i]=paint[i];out[73+i]=noseDamage[i];out[79+i]=tailDamage[i];}
         out[59]=inCar?bodyRoll:0;out[60]=inCar?bodyPitch:0;
