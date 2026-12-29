@@ -1039,6 +1039,7 @@ public final class MainActivity extends Activity {
     private void inventoryChange(String key,int delta){
         int next=Math.max(0,inventoryCount(key)+delta);
         getPreferences(0).edit().putInt("inventory_"+key,next).commit();
+        if(delta>0){saveMessage="Новый предмет в инвентаре";saveMessageTime=4;}
     }
     private boolean nearLocker(){return gameState[48]==5&&Math.hypot(gameState[0]-185,gameState[2]-2.1)<1.3;}
     private boolean nearUniform(){return gameState[48]==5&&lockerOpen&&!uniformWorn()&&inventoryCount("inspector_uniform")==0&&Math.hypot(gameState[0]-182.5,gameState[2]-3.6)<1.5;}
@@ -1058,6 +1059,7 @@ public final class MainActivity extends Activity {
         },3000);
     }
     private void showInventory(){
+        hud.reset();fireHeld=false;
         int food=inventoryCount("food");
         new AlertDialog.Builder(this).setTitle("Инвентарь")
             .setItems(new String[]{"Продукты × "+food,"Документы",inventoryCount("chief_key")>0?"Связка ключей начальника • магнитный пропуск":"Нет ключей",(uniformWorn()||inventoryCount("inspector_uniform")>0)?(uniformWorn()?"Обычная одежда • переодеться":"Форма инспектора ДПС • надеть"):"Нет формы","Закрыть"},(d,n)->{
@@ -1215,7 +1217,7 @@ public final class MainActivity extends Activity {
         String[] sections={"КАРТА","ГРАФИКА","МИР","НАСТРОЙКИ"};
         Runnable[] actions={()->{dialog.dismiss();hud.showMap();},()->{
             body.removeAllViews();menuItem(body,"Производительность",()->setQuality(0));menuItem(body,"Высокое качество",()->setQuality(1));
-        },()->{body.removeAllViews();menuItem(body,"Погода",()->new AlertDialog.Builder(this).setItems(new String[]{"Авто","Ясно","Дождь","Снег","Туман"},(d,w)->weatherChoice=w).show());menuItem(body,"Время суток",()->new AlertDialog.Builder(this).setItems(new String[]{"Авто","День","Ночь"},(d,w)->timeChoice=w).show());},()->{body.removeAllViews();menuItem(body,"Инвентарь",()->showInventory());menuItem(body,"История версий • 0.6.4",()->showVersionHistory());}};
+        },()->{body.removeAllViews();menuItem(body,"Погода",()->new AlertDialog.Builder(this).setItems(new String[]{"Авто","Ясно","Дождь","Снег","Туман"},(d,w)->weatherChoice=w).show());menuItem(body,"Время суток",()->new AlertDialog.Builder(this).setItems(new String[]{"Авто","День","Ночь"},(d,w)->timeChoice=w).show());},()->{body.removeAllViews();menuItem(body,"История версий • 0.6.4",()->showVersionHistory());}};
         final android.widget.Button[] tabButtons=new android.widget.Button[sections.length];
         for(int i=0;i<sections.length;i++){final int k=i;android.widget.Button v=new android.widget.Button(this);v.setText(sections[i]);v.setTextColor(Color.WHITE);tabButtons[i]=v;v.setBackgroundColor(i==1?0xffeeeeee:0xff28292b);v.setTextColor(i==1?Color.BLACK:Color.WHITE);tabs.addView(v,new android.widget.LinearLayout.LayoutParams(0,-2,1));v.setOnClickListener(w->{for(int j=0;j<tabButtons.length;j++){tabButtons[j].setBackgroundColor(j==k?0xffeeeeee:0xff28292b);tabButtons[j].setTextColor(j==k?Color.BLACK:Color.WHITE);}actions[k].run();});}
         menuItem(root,"ПРОДОЛЖИТЬ",dialog::dismiss);actions[1].run();
@@ -1298,6 +1300,11 @@ public final class MainActivity extends Activity {
                     txt(c,"ДПС • остановитесь",dp(25),dp(239),10,Color.WHITE,Paint.Align.LEFT);
                 }
             }
+            float bx=w-dp(231),by=dp(33);
+            round(c,bx-dp(22),by-dp(20),bx+dp(22),by+dp(20),dp(8),0xBB182024);
+            round(c,bx-dp(10),by-dp(9),bx+dp(10),by+dp(13),dp(4),Color.WHITE);
+            round(c,bx-dp(5),by-dp(14),bx+dp(5),by-dp(7),dp(3),Color.WHITE);
+            round(c,bx-dp(7),by+dp(3),bx+dp(7),by+dp(10),dp(2),0xff354047);
             float x=w-dp(16); round(c,x-dp(55),dp(13),x,dp(54),dp(8),0xBB182024);
             txt(c,"≡",x-dp(27.5f),dp(41),23,Color.WHITE,Paint.Align.CENTER);
             round(c,x-dp(126),dp(13),x-dp(64),dp(54),dp(8),0xBB182024);
@@ -1308,7 +1315,7 @@ public final class MainActivity extends Activity {
                 round(c,w/2-dp(72),dp(91),w/2+dp(72),dp(131),dp(9),0xcc293c33);
                 txt(c,interactionLabel(),w/2,dp(117),12,Color.WHITE,Paint.Align.CENTER);
             }
-            txt(c,gameClock(),w-dp(185),dp(38),14,Color.WHITE,Paint.Align.RIGHT);
+            txt(c,gameClock(),w-dp(265),dp(38),14,Color.WHITE,Paint.Align.RIGHT);
             if(arrestPending)txt(c,"ЗАДЕРЖАНИЕ • НАРУЧНИКИ",w/2,dp(100),14,Color.WHITE,Paint.Align.CENTER);
             if(gameState[48]==5 && gameState[63]>0)txt(c,"Камера откроется через "+(int)Math.ceil(gameState[63])+" с",w/2,dp(120),14,Color.WHITE,Paint.Align.CENTER);
             if(gameState[48]==5 && gameState[63]<=0 && gameState[89]>.5f)txt(c,gameState[135]>.5f?"МУСОР: "+Integer.bitCount((int)gameState[136])+"/10": "Штраф или общественные работы",w/2,dp(151),13,Color.WHITE,Paint.Align.CENTER);
@@ -1469,6 +1476,7 @@ public final class MainActivity extends Activity {
             int action=e.getActionMasked(),i=e.getActionIndex(),id=e.getPointerId(i);
             float x=e.getX(i),y=e.getY(i),w=getWidth(),h=getHeight();
             if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN){
+                if(Math.abs(x-(w-dp(231)))<dp(23)&&Math.abs(y-dp(33))<dp(21)){showInventory();return true;}
                 if(weaponWheel){
                     magazines[weapon]=magazine;weapon=y<h/2?0:x<w/2?1:2;weaponWheel=false;reloadRemaining=0;magazine=magazines[weapon];return true;
                 }
