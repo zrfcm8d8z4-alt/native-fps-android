@@ -235,8 +235,8 @@ public final class MainActivity extends Activity {
     private int workshopGate,cellGate,officerWalker,dutyOfficer,actionFlags;
     private final int[] stationStaff=new int[2], trashEntities=new int[10];
     private float officerLastX,officerLastZ,officerGait; private boolean officerTracked;
-    private final int[][] panelEntities=new int[9][5];
-    private final float[][][] panelRest=new float[9][5][16];
+    private final int[][] panelEntities=new int[9][7];
+    private final float[][][] panelRest=new float[9][7][16];
     private final float[] lastFront=new float[9],lastRear=new float[9];
     private final int[] shownPaint=new int[6];
     private final ArrayList<ArrayList<MaterialInstance>> paints=new ArrayList<>();
@@ -395,7 +395,7 @@ public final class MainActivity extends Activity {
                 MaterialInstance material=renderables.getMaterialInstanceAt(renderables.getInstance(e),Integer.parseInt(fields[1]));
                 paints.get(car).add(material);
             }
-            String[] parts={"bonnet","grille_bars","headlamp_lens_L","boot","taillamp_lens_R"};
+            String[] parts={"bonnet","grille_bars","headlamp_lens_L","boot","taillamp_lens_R","headlamp_lens_R","taillamp_lens_L"};
             TransformManager transforms=engine.getTransformManager();
             for(int i=0;i<9;i++)for(int j=0;j<parts.length;j++){
                 String prefix=i<6?"CarFallback"+i:i==6?"PoliceCar":"YardPolice"+(i-7);
@@ -807,16 +807,18 @@ public final class MainActivity extends Activity {
             float front=vehicleDamage(i,1),rear=vehicleDamage(i,2);
             if(front==lastFront[i] && rear==lastRear[i])continue;
             lastFront[i]=front;lastRear[i]=rear;
-            for(int j=0;j<5;j++){
+            for(int j=0;j<7;j++){
                 int e=panelEntities[i][j];if(e==0)continue;
                 System.arraycopy(panelRest[i][j],0,tempMatrix,0,16);
-                float severity=j<3?front:rear;
+                boolean frontPart=j<3||j==5;
+                float severity=frontPart?front:rear;
                 severity=severity*severity*.35f+severity*.65f;
-                tempMatrix[14]+=(j<3?-.34f:.29f)*severity;
+                tempMatrix[14]+=(frontPart?-.34f:.29f)*severity;
                 tempMatrix[13]+=(j==0||j==3?.14f:-.11f)*severity;
                 Matrix.rotateM(tempMatrix,0,(j==0?-23:j==3?19:12)*severity,1,0,0);
                 Matrix.rotateM(tempMatrix,0,(j%2==0?7f:-8f)*severity,0,0,1);
                 Matrix.scaleM(tempMatrix,0,1f-.035f*severity,1f-.10f*severity,1f-.15f*severity);
+                if((j==2&&front>.48f)||(j==5&&front>.72f)||(j==4&&rear>.55f)||(j==6&&rear>.75f))Matrix.scaleM(tempMatrix,0,0f,0f,0f);
                 tm.setTransform(tm.getInstance(e),tempMatrix);
             }
         }
