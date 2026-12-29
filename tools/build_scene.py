@@ -397,6 +397,13 @@ box('FillingStation',stationGreen,12,3.75,-.8,.9,.5,.36)
 face_panel('FillingStation',stationSign,12,3.75,-.60,.8,.34,1)
 for i,label in enumerate(('АИ-92','АИ-95','ДТ')):
     face_panel('FillingStation',sign(label,(30,33,36)),12,3.1-i*.48,-.62,.76,.35,1)
+# Walk-in shop entrance; interior is streamed as a separate room.
+box('FuelShopExterior',white,18,1.65,-11.8,9,3.3,4,2,True)
+box('FuelShopExterior',stationGreen,18,3.4,-11.8,9.2,.35,4.2)
+face_panel('FuelShopExterior',stationSign,18,2.95,-9.76,3,.4,1)
+box('FuelShopExterior',black,18,1.1,-9.74,1.6,2.2,.06)
+for xx in (15.4,20.6):
+    box('FuelShopExterior',black,xx,1.55,-9.74,2.8,1.7,.05)
 # Wet patches are only visible during rain.
 wet=mat('Wet asphalt patches',(.075,.085,.09),.13,.30)
 for xx,zz,ww,dd in [(-2,-24,2.1,3.5),(2,-5,1.8,2.5),(-2,12,2.2,4),(2,25,2.6,3),(-1,37,2,2),(14,-14,3,2),(-17,-14,3,2)]:
@@ -492,7 +499,7 @@ face_panel('DistrictStation',sign('ПОЛИЦИЯ',(28,61,110)),-46,3.0,56.42,4.
 interiorwall=mat('Interior plaster',(.68,.66,.59),.95)
 woodfloor=mat('Apartment floor',(.36,.23,.13),.85,texture=grains((169,137,96),'concrete'))
 sofa=mat('Sofa fabric',(.16,.23,.24),.98)
-for idx in range(1,6):
+for idx in range(1,7):
     xx=90+idx*20;group='Interior'+str(idx)
     box(group,woodfloor if idx==2 else pavement,xx,-.10,0,10,.20,10,1)
     for sx in (-1,1):box(group,interiorwall,xx+sx*5,1.7,0,.2,3.4,10,2,True)
@@ -513,6 +520,17 @@ for idx in range(1,6):
         box(group,black,xx+4.8,1.3,0,.12,1,1.6)
         for i in range(4):box(group,white,xx-3+i*.8,.5,-4.4,.75,1,1)
         face_panel(group,sign('СОХРАНЕНИЕ',(49,70,55)),xx,2,-4.87,2.7,.4,1)
+    elif idx==6:
+        face_panel(group,stationSign,xx,2.6,-4.87,3,.5,1)
+        box(group,stationGreen,xx,.55,-2.8,5,1.1,.85,solid=True)
+        for dx in (-1.5,1.5):
+            box(group,black,xx+dx,1.25,-2.8,.4,.3,.3)
+        for dx in (-3.5,3.5):
+            for yy in (.35,.85,1.35,1.85):
+                box(group,white,xx+dx,yy,0,.65,.08,4)
+                for j in range(7):
+                    box(group,stationGreen if j%2 else concrete,xx+dx,yy+.15,-1.7+j*.55,.23,.22,.28)
+        face_panel(group,sign('КАССА',(177,18,35)),xx,2.1,-2.34,2,.3,1)
     elif idx==5:
         for i in range(-19,20):
             dx=i*.25
@@ -739,6 +757,9 @@ for n in g['nodes']:
     if n.get('name','').startswith('Mechanic_Walk'):n['scale']=[0,0,0]
 models.instance('inspector','Inspector')
 models.instance('inspector','DutyOfficer')
+for i in range(2):
+    models.instance('player-cycle','FuelCashier'+str(i),(208.5+i*3,0,-3.65))
+    dress('FuelCashier'+str(i),0)
 for i in range(2):
     models.instance('inspector','StationStaff'+str(i),(186+i*8,0,4.35))
 # Deform only the duty officer mesh into a seated pose; patrol inspector is unchanged.
