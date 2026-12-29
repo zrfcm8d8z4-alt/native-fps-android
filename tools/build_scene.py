@@ -537,7 +537,7 @@ box('PoliceYard',concrete,-34.8,1.15,57,2.1,2.3,.16,solid=True)
 box('PoliceYard',steel,-35.8,1.15,55.8,.15,2.3,2.5,solid=True)
 box('PoliceYard',steel,-34.8,2.4,55.8,2.4,.18,2.8)
 box('PoliceYard',concrete,-33.5,.55,54,.35,1.1,.35,solid=True)
-box('PoliceYardBarrier',white,-31,1.05,54,4.7,.13,.16)
+box('PoliceYardBarrier',white,-31,1.05,54,4.7,.13,.16,solid=True)
 for xx in (-32.8,-31.6,-30.4,-29.2):
     box('PoliceYardBarrier',stationGreen,xx,1.05,54,.48,.14,.17)
 for xx in (-34,-28):
