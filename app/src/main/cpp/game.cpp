@@ -48,6 +48,7 @@ struct Game {
     float carCenterY=.68f;
     float jumpY=0,jumpV=0,policeX=-9.4f,policeZ=6,policeYaw=0,policeWait=0,checkTimer=105,violationCooldown=0,stopTimer=0;
     bool weaponConfiscated=false; bool fineDue=false; float patrolClock=0;
+    int pendingFine=0,stopReason=0;
     int wanted=0,policeState=0; double money=10000;
     double preciseFuel=45;
     bool lastJump=false; float worldTime=0; float crouchPose=0;
@@ -61,7 +62,7 @@ struct Game {
         return inCar && std::abs(carX-30)<2.7f && std::abs(carZ-38)<2.7f && std::abs(carVelocity)<.55f;
     }
     void clearCase(){
-        wanted=policeState=0;stopTimer=evasion=violationCooldown=0;checkTimer=150;
+        pendingFine=stopReason=0;wanted=policeState=0;stopTimer=evasion=violationCooldown=0;checkTimer=150;
         officerX=policeX+1.75f;officerZ=policeZ;
     }
     void custody(bool bribe){
@@ -226,10 +227,28 @@ struct Game {
         }
     }
     bool atPump() const { return inCar && std::hypot(carX-18.f,carZ+5.f)<5.5f; }
+    bool policeWitness(float tx,float tz)const{
+        bool foot=officerVisible();
+        float px=foot?officerX:policeX,pz=foot?officerZ:policeZ,a=foot?officerYaw:policeYaw;
+        float dx=tx-px,dz=tz-pz,d=std::hypot(dx,dz);
+        if(d>35.f)return false;
+        if(d<.1f)return true;
+        if((dx*std::sin(a)-dz*std::cos(a))/d<.35f)return false;
+        float skip=foot?.4f:2.5f;
+        if(d<=skip+1.f)return true;
+        return ray(px+dx/d*skip,1.65f,pz+dz/d*skip,dx/d*(d-skip-1.f),0,dz/d*(d-skip-1.f))>.98f;
+    }
+    void trafficFine(int reason,int amount){
+        if(interior || wanted>0 || policeState==3 || pendingFine || !policeWitness(carX,carZ))return;
+        pendingFine=amount;stopReason=reason;
+        if(policeState==0)policeState=1;
+        stopTimer=0;
+    }
     void reportViolation(int amount) {
         if(policeState==3 || interior==5)return;
         if(evasion>0){evasion=0;violationCooldown=0;}
         if(violationCooldown>0)return;
+        pendingFine=stopReason=0;
         wanted=std::min(12,wanted+amount);
         violationCooldown=7;if(policeState!=2 && policeState!=4)policeState=1;stopTimer=0;
     }
@@ -333,7 +352,7 @@ struct Game {
         carZ=std::clamp(carZ+forwardZ*distance*fraction,-68.5f,68.5f);
         if(fraction<.6f){
             impact=std::abs(carVelocity);
-            if(impact>2.f && std::hypot(carX-policeX,carZ-policeZ)<5.f)reportViolation(2);
+            if(impact>2.f)trafficFine(2,500);
             damage[activeCar]=std::min(1.f,damage[activeCar]+std::max(0.f,impact-2.f)*.035f);
             float &end=distance>=0?noseDamage[activeCar]:tailDamage[activeCar];
             end=std::min(1.f,end+std::max(0.f,impact-1.8f)*.075f);
@@ -351,7 +370,7 @@ struct Game {
                     cars[i].x=std::clamp(cars[i].x+px,-67.f,67.f);cars[i].z=std::clamp(cars[i].z+pz,-67.f,67.f);
                     if(cars[i].exists)physics.GetBodyInterface().SetPositionAndRotation(cars[i].body,RVec3(cars[i].x,.68f,cars[i].z),Quat::sRotation(Vec3::sAxisY(),-cars[i].yaw),EActivation::DontActivate);
                 }
-                if(impact>2.f && std::hypot(carX-officerX,carZ-officerZ)<22.f)reportViolation(2);
+                if(impact>2.f)trafficFine(2,500);
                 break;
             }
             carVelocity*=-.18f;
@@ -368,7 +387,7 @@ struct Game {
         bool crossedNorth=oldZ>-9.5f && carZ<=-9.5f;
         bool crossedSouth=oldZ<-18.5f && carZ>=-18.5f;
         bool red=(std::fmod(worldTime,24.f)>=12.f);
-        if(std::abs(carX)<5 && red && (crossedNorth||crossedSouth))reportViolation(1);
+        if(std::abs(carX)<5 && red && (crossedNorth||crossedSouth))trafficFine(1,1000);
         // Routine speeding does not by itself trigger custody.
         if(std::abs(carX)<5 && std::abs(carVelocity)>2 && std::abs(carZ+14)>6){
             bool wrong=(carX>0 && forwardZ*direction>0)||(carX<0 && forwardZ*direction<0);
@@ -382,8 +401,9 @@ struct Game {
         bool crouch=(flags&1)!=0, jump=(flags&2)!=0, handbrake=(flags&4)!=0;
         if(flags&64)custody(true);
         if(flags&128)custody(false);
-        if((flags&4096) && policeState==3){wanted=std::max(wanted,4);policeState=1;stopTimer=0;violationCooldown=7;}
-        if((flags&8192) && policeState==3 && wanted==0)clearCase();
+        if((flags&4096) && policeState==3){pendingFine=stopReason=0;wanted=std::max(wanted,4);policeState=1;stopTimer=0;violationCooldown=7;}
+        if((flags&8192) && policeState==3 && wanted==0 && !pendingFine)clearCase();
+        if((flags&16384) && policeState==3 && wanted==0 && pendingFine>0 && money>=pendingFine){money-=pendingFine;clearCase();}
         if(flags&256)repaint((flags>>9)&7);
         if(policeState==3){side=forward=0;jump=enter=false;}
         float targetGate=(!interior && ((inCar && std::hypot(x-30,z-42)<11) ||
@@ -453,7 +473,7 @@ struct Game {
         out[19]=static_cast<float>(wanted);out[20]=policeX;out[21]=policeZ;out[22]=policeYaw;
         out[23]=static_cast<float>(policeState);out[24]=jumpY;out[25]=atPump()?1.f:0.f;
         out[26]=crouch&&!inCar?1.f:0.f;out[27]=worldTime;
-        out[86]=weaponConfiscated?1.f:0.f;
+        out[86]=weaponConfiscated?1.f:0.f;out[87]=float(pendingFine);out[88]=float(stopReason);
         out[85]=policeState==2?std::min(1.f,stopTimer/.48f):0.f;
         out[61]=evasion;out[62]=gateLift;out[63]=cellTime;
         out[64]=officerX;out[65]=officerZ;out[66]=officerYaw;
@@ -482,9 +502,9 @@ extern "C" JNIEXPORT jlong JNICALL Java_ru_district_game_MainActivity_nativeCrea
     return reinterpret_cast<jlong>(new Game(boxes));
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeStep(JNIEnv* env,jclass,jlong ptr,jfloat dt,jfloat side,jfloat forward,jfloat dx,jfloat dy,jboolean sprint,jboolean third,jboolean enter,jint flags,jfloatArray output){
-    if(!ptr)return;float result[87]{};
+    if(!ptr)return;float result[89]{};
     reinterpret_cast<Game*>(ptr)->step(dt,side,forward,dx,dy,sprint,third,enter,flags,result);
-    env->SetFloatArrayRegion(output,0,87,result);
+    env->SetFloatArrayRegion(output,0,89,result);
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong ptr){
     delete reinterpret_cast<Game*>(ptr);
