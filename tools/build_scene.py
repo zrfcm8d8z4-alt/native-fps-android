@@ -635,6 +635,14 @@ for idx in range(1,7):
         box(group,black,xx-.83,.91,3.93,.48,.035,.17)
         box(group,white,xx+.70,.91,4.02,.38,.045,.27)
         box(group,black,xx+1.05,.94,4.03,.22,.10,.20)
+        # Dropped chief's key ring beside waiting chairs.
+        for k in range(12):
+            a=k*math.pi/6
+            box('ChiefKeys',steel,185.65+.045*math.cos(a),.045,2.55+.045*math.sin(a),.025,.018,.025)
+        for k in range(3):
+            box('ChiefKeys',steel,185.69+k*.035,.035,2.49,.024,.018,.10)
+        box('ChiefKeys',black,185.59,.04,2.48,.065,.025,.095)
+        box('ChiefKeys',police_blue,185.59,.055,2.48,.035,.008,.055)
         # Public waiting area and Russian police information boards.
         for dx in (-3.8,-2.9):
             box(group,sofa,xx+dx,.48,2.9,.78,.13,.55,solid=True)
