@@ -1003,6 +1003,7 @@ public final class MainActivity extends Activity {
             if(hud.carMode!=driving){hud.reset();hud.carMode=driving;}
             hud.nearCar=gameState[17]>.5f;idleTime=gameState[27];
             updateStarterSound(resumed&&driving&&gameState[140]>0);
+            if(engineAudio!=null)engineAudio.setVolume(masterVolume());
             if(engineAudio!=null)engineAudio.update(resumed&&driving&&gameState[139]>.5f,gameState[16],hud.moveY,Math.min(5,(int)gameState[28]));
             for(int i=0;i<6;i++){
                 boolean front=driving&&(int)gameState[28]==i&&headlight>0&&gameState[73+i]<=.48f;
