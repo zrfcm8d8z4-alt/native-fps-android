@@ -589,6 +589,16 @@ struct Game {
             if(impactCooldown<=0)damage[activeCar]=std::min(1.f,damage[activeCar]+std::max(0.f,impact-2.f)*.018f);
             float &end=distance>=0?noseDamage[activeCar]:tailDamage[activeCar];
             if(impactCooldown<=0)end=std::min(1.f,end+std::max(0.f,impact-1.8f)*.035f);
+            for(int i=6;i<9;i++){
+                if(i==activeCar||impactCooldown>0)continue;
+                float ox=i==6?policeX:yardCars[i-7].x,oz=i==6?policeZ:yardCars[i-7].z,oa=i==6?policeYaw:yardCars[i-7].yaw;
+                float dx=ox-carX,dz=oz-carZ;
+                if(std::hypot(dx,dz)>5.4f||(dx*forwardX+dz*forwardZ)*direction<0||std::abs(dx*forwardZ-dz*forwardX)>2.1f)continue;
+                float &otherEnd=(dx*std::sin(oa)-dz*std::cos(oa)<0)?noseDamage[i]:tailDamage[i];
+                otherEnd=std::min(1.f,otherEnd+std::max(0.f,impact-1.8f)*.032f);
+                damage[i]=std::min(1.f,damage[i]+std::max(0.f,impact-2.f)*.035f);
+                break;
+            }
             for(int i=0;i<6;i++){
                 if(i==activeCar)continue;
                 float dx=cars[i].x-carX,dz=cars[i].z-carZ;
