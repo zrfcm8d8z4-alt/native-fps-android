@@ -54,6 +54,8 @@ public final class MainActivity extends Activity {
     private SurfaceView surface;
     private Hud hud;
     private TextView loading;
+    private boolean safeMode=false;
+    private void stage(String name){getPreferences(0).edit().putString("startup_stage",name).commit();android.util.Log.i("District",name);}
     private boolean running=false, ready=false, destroyed=false;
     private long prevNanos=0, statsNanos=0;
     private int frameCount=0, fps=0, quality=1;
@@ -76,6 +78,9 @@ public final class MainActivity extends Activity {
         loading.setBackgroundColor(Color.rgb(19,27,31));
         root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
         setContentView(root);
+        String previous=getPreferences(0).getString("startup_stage","");
+        safeMode=!previous.isEmpty();
+        if(safeMode)loading.setText("ДВОР 01\nБезопасный запуск: "+previous);
         new Handler(Looper.getMainLooper()).postDelayed(this::initialize,120);
     }
     private byte[] read(String name) throws IOException {
@@ -90,7 +95,7 @@ public final class MainActivity extends Activity {
     private void initialize(){
         if(destroyed)return;
         try{
-            android.util.Log.i("District","INIT: engine");
+            stage("engine");
             Gltfio.init();
             engine=Engine.create(Engine.Backend.OPENGL);
             renderer=engine.createRenderer();
@@ -101,18 +106,22 @@ public final class MainActivity extends Activity {
             camera.setExposure(16f,1f/125f,100f);
             view.setScene(scene);view.setCamera(camera);
             // Real-time directional sunlight, cascade shadows, ambient sky radiance.
+            stage("sun");
             sunEntity=EntityManager.get().create();
             LightManager.ShadowOptions shadows=new LightManager.ShadowOptions();
             shadows.mapSize=2048;shadows.shadowCascades=1;shadows.shadowFar=75;
             new LightManager.Builder(LightManager.Type.SUN)
                 .color(1.0f,.94f,.82f).intensity(100000f).direction(.46f,-1f,.33f)
-                .sunAngularRadius(.75f).castShadows(true).shadowOptions(shadows).build(engine,sunEntity);
+                .sunAngularRadius(.75f).castShadows(!safeMode).shadowOptions(shadows).build(engine,sunEntity);
             scene.addEntity(sunEntity);
-            ibl=new IndirectLight.Builder().irradiance(1,new float[]{.58f,.66f,.78f}).intensity(23000f).build(engine);
+            stage("ambient light");
+            float[] sh=new float[27];sh[0]=.58f;sh[1]=.66f;sh[2]=.78f;
+            ibl=new IndirectLight.Builder().irradiance(3,sh).intensity(23000f).build(engine);
             scene.setIndirectLight(ibl);
             sky=new Skybox.Builder().color(.33f,.54f,.79f,1f).build(engine);
             scene.setSkybox(sky);
-            try {
+            if(!safeMode)try {
+                stage("KTX sky");
                 byte[] lightData=read("assets_ibl.ktx"), skyData=read("assets_skybox.ktx");
                 Utils.INSTANCE.init();
                 IndirectLight photo=KTX1Loader.INSTANCE.createIndirectLight(engine,(ByteBuffer)ByteBuffer.allocateDirect(lightData.length).put(lightData).flip(),new KTX1Loader.Options());
@@ -123,12 +132,13 @@ public final class MainActivity extends Activity {
                 ibl=photo;sky=photographicSky;
             } catch(Exception e) {android.util.Log.i("District","Photographic sky not bundled; using analytic lighting");}
             android.util.Log.i("District","INIT: lighting ready");
-            setQuality(quality);
+            setQuality(safeMode?0:quality);
+            stage("materials");
             materialProvider=new UbershaderProvider(engine);
             assetLoader=new AssetLoader(engine,materialProvider,EntityManager.get());
             resourceLoader=new ResourceLoader(engine);
             byte[] bytes=read("street.glb");ByteBuffer glb=ByteBuffer.allocateDirect(bytes.length).order(ByteOrder.nativeOrder());glb.put(bytes).flip();
-            android.util.Log.i("District","INIT: street GLB");
+            stage("street GLB");
             asset=assetLoader.createAsset(glb);
             if(asset==null)throw new IOException("GLB parsing failed");
             resourceLoader.loadResources(asset);
@@ -140,7 +150,8 @@ public final class MainActivity extends Activity {
             asset.releaseSourceData();
             // The licensed, detailed models are optional when their publisher cannot be reached during CI.
             android.util.Log.i("District","INIT: optional player");
-            detailedPlayer=loadExtra("player.glb");
+            stage("optional player");
+            detailedPlayer=safeMode?null:loadExtra("player.glb");
             if(detailedPlayer!=null){
                 playerCenter=detailedPlayer.getBoundingBox().getCenter().clone();
                 playerHalf=detailedPlayer.getBoundingBox().getHalfExtent().clone();
@@ -153,7 +164,7 @@ public final class MainActivity extends Activity {
                 }
             }
             credits=new String(read("credits.txt"),StandardCharsets.UTF_8);
-            android.util.Log.i("District","INIT: physics");
+            stage("physics");
             nativeGame=nativeCreate(boxes());
             uiHelper=new UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK);
             uiHelper.setRenderCallback(new UiHelper.RendererCallback(){
@@ -171,6 +182,7 @@ public final class MainActivity extends Activity {
                     }
                 }
             });
+            stage("surface");
             uiHelper.attachTo(surface);
             ready=true;loading.setVisibility(android.view.View.GONE);hud.setVisibility(android.view.View.VISIBLE);
             if(running)choreographer.postFrameCallback(frameCallback);
@@ -198,13 +210,13 @@ public final class MainActivity extends Activity {
         quality=value;
         if(view==null)return;
         com.google.android.filament.View.DynamicResolutionOptions dr=new com.google.android.filament.View.DynamicResolutionOptions();
-        dr.enabled=value==0;dr.minScale=.65f;dr.maxScale=.84f;dr.quality=com.google.android.filament.View.QualityLevel.MEDIUM;
+        dr.enabled=false;dr.minScale=.65f;dr.maxScale=.84f;dr.quality=com.google.android.filament.View.QualityLevel.MEDIUM;
         view.setDynamicResolutionOptions(dr);
         view.setAntiAliasing(com.google.android.filament.View.AntiAliasing.FXAA);
         com.google.android.filament.View.AmbientOcclusionOptions ao=new com.google.android.filament.View.AmbientOcclusionOptions();
-        ao.enabled=value>0;ao.radius=.65f;ao.intensity=1.15f;ao.quality=com.google.android.filament.View.QualityLevel.MEDIUM;
+        ao.enabled=value>0&&!safeMode;ao.radius=.65f;ao.intensity=1.15f;ao.quality=com.google.android.filament.View.QualityLevel.MEDIUM;
         view.setAmbientOcclusionOptions(ao);
-        view.setPostProcessingEnabled(true);
+        view.setPostProcessingEnabled(!safeMode);
     }
     private void updateActor(){
         TransformManager tm=engine.getTransformManager();
@@ -259,7 +271,7 @@ public final class MainActivity extends Activity {
             updateActor();
             camera.lookAt(gameState[5],gameState[6],gameState[7],gameState[8],gameState[9],gameState[10],0,1,0);
             if(swapChain!=null && uiHelper.isReadyToRender()){
-                if(renderer.beginFrame(swapChain,now)){renderer.render(view);renderer.endFrame();frameCount++;}
+                if(renderer.beginFrame(swapChain,now)){renderer.render(view);renderer.endFrame();frameCount++;if(frameCount==1&&getPreferences(0).contains("startup_stage"))getPreferences(0).edit().remove("startup_stage").apply();}
             }
             if(statsNanos==0)statsNanos=now;
             if(now-statsNanos>1000000000L){fps=(int)(frameCount*1e9/(now-statsNanos));frameCount=0;statsNanos=now;}
