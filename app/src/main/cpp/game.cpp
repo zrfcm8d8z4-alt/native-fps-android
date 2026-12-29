@@ -234,10 +234,11 @@ struct Game {
             float dx=tx-officerX,dz=tz-officerZ,d=std::hypot(dx,dz);
             float stride=std::min(d,2.4f*dt);
             if(d>.05f){officerX+=dx/d*stride;officerZ+=dz/d*stride;officerYaw=std::atan2(dx,-dz);}
-            if(inCar && (d>12 || std::abs(carVelocity)>2.5f)){policeState=4;stopTimer=0;return;}
+            if(inCar && (d>12 || std::abs(carVelocity)>2.5f)){wanted=std::max(wanted,1);policeState=4;stopTimer=0;return;}
             if(d<1 && (!inCar || std::abs(carVelocity)<1.2f)){
                 stopTimer+=dt;
                 if(stopTimer<.72f)return;
+                if(wanted==0){clearCase();return;}
                 if(inCar)toggleVehicle();
                 if(!inCar){policeState=3;footVX=footVZ=0;}
             }else stopTimer=0;
@@ -246,7 +247,7 @@ struct Game {
         if(!inCar && !policeState)return;
         checkTimer-=dt;
         if(inCar && checkTimer<=0 && policeState==0 && std::abs(carX)<12) {
-            policeState=1;wanted=std::max(wanted,1);checkTimer=120;
+            policeState=1;checkTimer=120;
         }
         if(!policeState)return;
         float tx=inCar?carX:x,tz=inCar?carZ:z;
@@ -286,7 +287,7 @@ struct Game {
         float len=std::abs(distance),direction=distance>=0?1.f:-1.f;
         float fraction=1.f;
         if(len>.00001f){
-            for(float offset : {-.83f,0.f,.83f}){
+            for(float offset : {-.90f,-.60f,-.30f,0.f,.30f,.60f,.90f}){
                 float rx=carX+std::cos(carYaw)*offset,rz=carZ+std::sin(carYaw)*offset;
                 float hit=ray(rx,.65f,rz,forwardX*direction*(len+2.42f),0,forwardZ*direction*(len+2.42f));
                 if(hit<1)fraction=std::min(fraction,std::clamp((hit*(len+2.42f)-2.42f-.025f)/len,0.f,1.f));
@@ -300,6 +301,16 @@ struct Game {
             damage[activeCar]=std::min(1.f,damage[activeCar]+std::max(0.f,impact-2.f)*.035f);
             float &end=distance>=0?noseDamage[activeCar]:tailDamage[activeCar];
             end=std::min(1.f,end+std::max(0.f,impact-1.8f)*.075f);
+            for(int i=0;i<6;i++){
+                if(i==activeCar)continue;
+                float dx=cars[i].x-carX,dz=cars[i].z-carZ;
+                if(std::hypot(dx,dz)>5.1f || (dx*forwardX+dz*forwardZ)*direction<0)continue;
+                float local=dx*std::sin(cars[i].yaw)-dz*std::cos(cars[i].yaw);
+                float &otherEnd=local<0?noseDamage[i]:tailDamage[i];
+                otherEnd=std::min(1.f,otherEnd+std::max(0.f,impact-1.8f)*.065f);
+                damage[i]=std::min(1.f,damage[i]+std::max(0.f,impact-2.f)*.035f);
+                break;
+            }
             carVelocity*=.18f;
         }
         float damping=1.f-std::exp(-8.f*dt);
@@ -314,10 +325,10 @@ struct Game {
         bool crossedSouth=oldZ<-18.5f && carZ>=-18.5f;
         bool red=(std::fmod(worldTime,24.f)>=12.f);
         if(std::abs(carX)<5 && red && (crossedNorth||crossedSouth))reportViolation(1);
-        if(std::abs(carVelocity)>11.2f)reportViolation(1);
+        // Routine speeding does not by itself trigger custody.
         if(std::abs(carX)<5 && std::abs(carVelocity)>2 && std::abs(carZ+14)>6){
             bool wrong=(carX>0 && forwardZ*direction>0)||(carX<0 && forwardZ*direction<0);
-            if(wrong)reportViolation(1);
+            (void)wrong;
         }
         x=carX;z=carZ;heading=carYaw;speed=std::abs(carVelocity);
     }
