@@ -978,7 +978,7 @@ if args.download:
     try:
         sky_asset='kloofendal_38d_partly_cloudy_puresky'
         files=poly_info(sky_asset)
-        f=next((group['1k']['hdr'] for group in files.values() if isinstance(group,dict) and '1k' in group and 'hdr' in group['1k']),None)
+        f=next((group[res]['hdr'] for res in ('2k','1k') for group in files.values() if isinstance(group,dict) and res in group and 'hdr' in group[res]),None)
         if f is None:raise ValueError('HDRI map not listed')
         (cache/'sky.hdr').write_bytes(get_url(f['url']))
         credits.append('CC0 HDRI: https://polyhaven.com/a/'+sky_asset+' — Greg Zaal, Jarod Guest')
