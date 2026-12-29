@@ -53,13 +53,18 @@ public final class MainActivity extends Activity {
     private final float[] carDirtDistance=new float[6];
     private final float[] lastCarPose=new float[18];
     private int lastHeadlight=-1,lastFlashlight=-1;
+    private final int[] driverDoors=new int[6];
+    private float vehicleTransition=0;
+    private int transitionCar=-1;
+    private boolean transitionEntering=false,transitionApplied=false;
+    private final ArrayList<Integer> brokenWindowEntities=new ArrayList<>();
     private final int[] footprints=new int[20];
     private final float[] footprintAge=new float[20];
     private int footprintCursor=0;
     private float lastFootWalk=0,lightClock=0;
     private int weather=0, weatherChoice=0, timeChoice=0, headlight=0;
     private boolean flashlight=false, wetVisible=false;
-    private int flashlightEntity,headlightEntity;
+    private int flashlightEntity,headlightEntity,policeHeadlight,beaconRed,beaconBlue,inspectorEntity,redMesh,blueMesh;
     private android.media.MediaPlayer ambience;
     private boolean resumed=false;
     private int walkClip=0, idleClip=-1;
@@ -68,7 +73,7 @@ public final class MainActivity extends Activity {
     private int signalPhase=-1;
     private int actor, legLeft, legRight, armLeft, armRight;
     private long nativeGame;
-    private final float[] gameState = new float[47], tempMatrix = new float[16];
+    private final float[] gameState = new float[48], tempMatrix = new float[16];
     private FrameLayout root;
     private SurfaceView surface;
     private Hud hud;
@@ -166,6 +171,7 @@ public final class MainActivity extends Activity {
             actor=asset.getFirstEntityByName("PlayerRoot");
             for(int i=0;i<6;i++){
                 carEntities[i]=asset.getFirstEntityByName("CarFallback"+i);
+                driverDoors[i]=asset.getFirstEntityByName("CarFallback"+i+"_door_FR");
                 glassEntities[i]=asset.getFirstEntityByName("CarFallback"+i+"Glass");
                 shardEntities[i]=asset.getFirstEntityByName("CarShards"+i);
                 dustEntities[i]=asset.getFirstEntityByName("CarDust"+i);
@@ -186,7 +192,11 @@ public final class MainActivity extends Activity {
             for(int i=0;i<2;i++)for(int j=0;j<3;j++)signalEntities[i][j]=asset.getFirstEntityByName("SignalLamp"+i+"_"+j);
             asset.releaseSourceData();
             flashlightEntity=makeSpot(18f, .20f, .52f);
-            headlightEntity=makeSpot(32f, .12f, .42f);
+            headlightEntity=makeSpot(65f, .12f, .42f);
+            policeHeadlight=makeSpot(65f,.14f,.45f);
+            beaconRed=makeBeacon(1f,.02f,.01f);beaconBlue=makeBeacon(.02f,.10f,1f);
+            inspectorEntity=asset.getFirstEntityByName("Inspector");
+            redMesh=asset.getFirstEntityByName("BeaconRedMesh");blueMesh=asset.getFirstEntityByName("BeaconBlueMesh");
             // The licensed, detailed models are optional when their publisher cannot be reached during CI.
             android.util.Log.i("District","INIT: optional player");
             stage("optional player");
@@ -241,6 +251,11 @@ public final class MainActivity extends Activity {
             loading.setText("Не удалось запустить 3D-сцену.\n"+e.getClass().getSimpleName()+": "+e.getMessage());
         }
     }
+    private int makeBeacon(float r,float g,float b){
+        int e=EntityManager.get().create();
+        new LightManager.Builder(LightManager.Type.POINT).color(r,g,b).intensity(0).falloff(12)
+            .castShadows(false).build(engine,e);scene.addEntity(e);return e;
+    }
     private int makeSpot(float radius,float inner,float outer){
         int entity=EntityManager.get().create();
         new LightManager.Builder(LightManager.Type.SPOT).color(1f,.96f,.86f)
@@ -275,13 +290,28 @@ public final class MainActivity extends Activity {
         }
         if(headlightEntity!=0 && (headlight!=0 || lastHeadlight!=0)){
             float a=gameState[14];int l=lm.getInstance(headlightEntity);
-            lm.setPosition(l,gameState[12]+(float)Math.sin(a)*2.25f,.72f,gameState[13]-(float)Math.cos(a)*2.25f);
-            lm.setDirection(l,(float)Math.sin(a),headlight==2?-.015f:-.09f,-(float)Math.cos(a));
+            lm.setPosition(l,gameState[12]+(float)Math.sin(a)*2.62f,.72f,gameState[13]-(float)Math.cos(a)*2.62f);
+            lm.setDirection(l,(float)Math.sin(a),headlight==2?-.06f:-.18f,-(float)Math.cos(a));
             int mode=hud.carMode?headlight:0;
             if(mode!=lastHeadlight){
                 lm.setSpotLightCone(l,mode==2?.12f:.18f,mode==2?.32f:.48f);
-                lm.setIntensity(l,mode==0?0f:mode==2?28000f:14000f);lastHeadlight=mode;
+                lm.setIntensity(l,mode==0?0f:mode==2?450000f:220000f);lastHeadlight=mode;
             }
+        }
+        if(policeHeadlight!=0){
+            float a=gameState[22];int l=lm.getInstance(policeHeadlight);
+            lm.setPosition(l,gameState[20]+(float)Math.sin(a)*2.62f,.74f,gameState[21]-(float)Math.cos(a)*2.62f);
+            lm.setDirection(l,(float)Math.sin(a),-.16f,-(float)Math.cos(a));
+            lm.setIntensity(l,gameState[23]>.5f||nightVisible?220000f:0f);
+            boolean flash=gameState[23]>.5f;
+            int red=lm.getInstance(beaconRed),blue=lm.getInstance(beaconBlue);
+            lm.setPosition(red,gameState[20]-.25f,1.65f,gameState[21]);
+            lm.setPosition(blue,gameState[20]+.25f,1.65f,gameState[21]);
+            boolean alternate=((int)(idleTime*5))%2==0;
+            lm.setIntensity(red,flash&&alternate?180000f:0);
+            lm.setIntensity(blue,flash&&!alternate?180000f:0);
+            if(redMesh!=0){if(!flash||alternate)scene.addEntity(redMesh);else scene.removeEntity(redMesh);}
+            if(blueMesh!=0){if(!flash||!alternate)scene.addEntity(blueMesh);else scene.removeEntity(blueMesh);}
         }
         int next=weatherChoice==0?(int)(idleTime/90f)%4:weatherChoice-1;
         if(next!=weather){
@@ -357,6 +387,23 @@ public final class MainActivity extends Activity {
             if(shardEntities[i]!=0)tm.setTransform(tm.getInstance(shardEntities[i]),tempMatrix);
             if(dustEntities[i]!=0)tm.setTransform(tm.getInstance(dustEntities[i]),tempMatrix);
         }
+        if(transitionCar>=0 && driverDoors[transitionCar]!=0){
+            float elapsed=1.6f-vehicleTransition;
+            float openness=vehicleTransition>0?Math.min(1,Math.min(elapsed/.4f,vehicleTransition/.4f)):0;
+            Matrix.setIdentityM(tempMatrix,0);
+            Matrix.translateM(tempMatrix,0,-.860000f,.660000f,.895000f);
+            Matrix.rotateM(tempMatrix,0,-65*openness,0,1,0);
+            tm.setTransform(tm.getInstance(driverDoors[transitionCar]),tempMatrix);
+        }
+        for(int e:brokenWindowEntities){
+            Matrix.setIdentityM(tempMatrix,0);Matrix.translateM(tempMatrix,0,0,-100,0);
+            tm.setTransform(tm.getInstance(e),tempMatrix);
+        }
+        if(inspectorEntity!=0){
+            Matrix.setIdentityM(tempMatrix,0);
+            if(gameState[23]>.5f)Matrix.translateM(tempMatrix,0,0,-100,0);
+            tm.setTransform(tm.getInstance(inspectorEntity),tempMatrix);
+        }
         if(policeCar!=0){
             Matrix.setIdentityM(tempMatrix,0);
             Matrix.translateM(tempMatrix,0,gameState[20],0,gameState[21]);
@@ -400,8 +447,24 @@ public final class MainActivity extends Activity {
             if(!running||!ready||destroyed)return;
             choreographer.postFrameCallback(this);
             float dt=prevNanos==0?1f/60f:Math.min(.05f,(now-prevNanos)*1e-9f);prevNanos=now;
+            boolean switchNow=false;
+            if(hud.toggleCar && vehicleTransition<=0){
+                int nearest=hud.carMode?(int)gameState[28]:-1;
+                float distance=3.8f;
+                if(nearest<0)for(int i=0;i<6;i++){
+                    float d=(float)Math.hypot(gameState[0]-gameState[29+i*3],gameState[1]-gameState[30+i*3]);
+                    if(d<distance){distance=d;nearest=i;}
+                }
+                if(nearest>=0 && (!hud.carMode || gameState[16]<4.3f)){
+                    transitionCar=nearest;transitionEntering=!hud.carMode;vehicleTransition=1.6f;transitionApplied=false;
+                }
+            }
+            if(vehicleTransition>0){
+                vehicleTransition=Math.max(0,vehicleTransition-dt);
+                if(vehicleTransition<.8f&&!transitionApplied){switchNow=true;transitionApplied=true;}
+            }
             int flags=(hud.crouching?1:0)|(hud.jumpPulse?2:0)|(hud.handbrake?4:0)|(hud.refueling?8:0);
-            nativeStep(nativeGame,dt,hud.moveX,hud.moveY,hud.lookX,hud.lookY,hud.sprinting,hud.third,hud.toggleCar,flags,gameState);
+            nativeStep(nativeGame,dt,vehicleTransition>0?0:hud.moveX,vehicleTransition>0?0:hud.moveY,hud.lookX,hud.lookY,hud.sprinting,hud.third,switchNow,flags,gameState);
             hud.jumpPulse=false;
             hud.toggleCar=false;
             boolean driving=gameState[15]>.5f;
@@ -449,7 +512,7 @@ public final class MainActivity extends Activity {
                 if(renderer!=null)engine.destroyRenderer(renderer);
                 if(scene!=null)engine.destroyScene(scene);
                 if(cameraEntity!=0){engine.destroyCameraComponent(cameraEntity);EntityManager.get().destroy(cameraEntity);}
-                for(int e:new int[]{flashlightEntity,headlightEntity})if(e!=0){engine.destroyEntity(e);EntityManager.get().destroy(e);}
+                for(int e:new int[]{flashlightEntity,headlightEntity,policeHeadlight,beaconRed,beaconBlue})if(e!=0){engine.destroyEntity(e);EntityManager.get().destroy(e);}
                 if(sunEntity!=0){engine.destroyEntity(sunEntity);EntityManager.get().destroy(sunEntity);}
                 engine.destroy();
             }catch(Exception e){android.util.Log.w("District","Cleanup",e);}
@@ -462,14 +525,18 @@ public final class MainActivity extends Activity {
         for(int i=0;i<6;i++)if(!brokenCars[i]&&glassEntities[i]!=0){
             int base=29+i*3;
             double d=Math.hypot(gameState[0]-gameState[base],gameState[1]-gameState[base+1]);
-            if(d<distance){distance=d;best=i;}
+            if(d<distance && d>0.6 && Math.abs(gameState[0]-gameState[base])>.55 && Math.abs(gameState[1]-gameState[base+1])<1.6){distance=d;best=i;}
         }
         return best;
     }
     private void breakGlass(){
         int i=nearbyGlass();if(i<0)return;
         // The glass is a hierarchy. Its root is moved below the scene on the next frame.
-        if(shardEntities[i]!=0)scene.addEntity(shardEntities[i]);
+
+        for(String suffix:new String[]{"door_FL_glass_side_L","door_FR_glass_side_R","door_RL_glass_side_L","door_RR_glass_side_R","windscreen","rear_glass","glass_front","glass_rear"}){
+            int e=asset.getFirstEntityByName("CarFallback"+i+"_"+suffix);
+            if(e!=0)brokenWindowEntities.add(e);
+        }
         brokenCars[i]=true;
         lastCarPose[i*3]=Float.NaN;
     }
@@ -544,6 +611,11 @@ public final class MainActivity extends Activity {
                     txt(c,"★",sx,sy,19,0xffffd66b,Paint.Align.CENTER);c.restore();}
             }
             drawMap(c,dp(16),dp(92),dp(128),false);
+            txt(c,String.format(Locale.ROOT,"%,.0f ₽",gameState[47]),w-dp(155),dp(81),16,0xffd5e8c1,Paint.Align.RIGHT);
+            if(gameState[23]>.5f){
+                round(c,w/2-dp(155),dp(112),w/2+dp(155),dp(150),dp(8),0xd52b3540);
+                txt(c,"ДПС • ОСТАНОВИТЕСЬ У ОБОЧИНЫ",w/2,dp(137),12,Color.WHITE,Paint.Align.CENTER);
+            }
             float x=w-dp(16); round(c,x-dp(55),dp(13),x,dp(54),dp(8),0xBB182024);
             txt(c,"≡",x-dp(27.5f),dp(41),23,Color.WHITE,Paint.Align.CENTER);
             round(c,x-dp(126),dp(13),x-dp(64),dp(54),dp(8),0xBB182024);
@@ -563,12 +635,12 @@ public final class MainActivity extends Activity {
             if(carMode){
                 float sy=h-dp(66);
                 driveButton(c,w-dp(50),dp(118),headlight==0?"СВЕТ":headlight==1?"БЛИЖ.":"ДАЛЬН.",headlight>0);
-                driveButton(c,w/2, h-dp(133),"РУЧН.",handbrake);
+                driveButton(c,w-dp(50),h-dp(150),"РУЧН.",handbrake);
                 driveButton(c,dp(52),sy,"←",leftId>=0);driveButton(c,dp(128),sy,"→",rightId>=0);
                 driveButton(c,w-dp(50),sy,"ГАЗ",gasId>=0);driveButton(c,w-dp(126),sy,"ТОРМОЗ",brakeId>=0);
                 round(c,w/2-dp(70),h-dp(88),w/2+dp(70),h-dp(22),dp(11),0xCD182024);
                 txt(c,String.format(Locale.ROOT,"%d км/ч",Math.round(gameState[16])),w/2,h-dp(57),20,Color.WHITE,Paint.Align.CENTER);
-                txt(c,String.format(Locale.ROOT,"БЕНЗИН %.2f Л",gameState[18]),w/2,h-dp(35),10,0xFFC5DBBC,Paint.Align.CENTER);
+                fuelGauge(c,w/2,h-dp(36));
             }else{
             driveButton(c,w-dp(50),dp(118),flashlight?"СВЕТ ●":"СВЕТ",flashlight);
             driveButton(c,w-dp(56),h-dp(150),"ПРЫЖОК",jumpPulse);
@@ -608,6 +680,16 @@ public final class MainActivity extends Activity {
             new AlertDialog.Builder(MainActivity.this).setTitle("Район • Северная улица").setView(map)
                 .setPositiveButton("Закрыть",null).show();
         }
+        void fuelGauge(Canvas c,float x,float y){
+            float fraction=Math.max(0,Math.min(1,gameState[18]/40f));
+            txt(c,"E",x-dp(55),y+dp(4),10,Color.WHITE,Paint.Align.CENTER);
+            txt(c,"F",x+dp(55),y+dp(4),10,Color.WHITE,Paint.Align.CENTER);
+            p.setStyle(Paint.Style.FILL);
+            for(int i=0;i<10;i++){
+                p.setColor(i<fraction*10?(i<2?0xffe6a054:0xffbfd6b6):0xff41494b);
+                c.drawRect(x+dp(-44+i*9),y-dp(6),x+dp(-38+i*9),y+dp(5),p);
+            }
+        }
         void updateMove(float x,float y){
             float rx=(x-joyX)/dp(48),ry=(joyY-y)/dp(48),len=(float)Math.hypot(rx,ry);
             if(len>1){rx/=len;ry/=len;}if(len<.08f){rx=ry=0;}moveX=rx;moveY=ry;
@@ -624,7 +706,7 @@ public final class MainActivity extends Activity {
                     if(carMode)headlight=(headlight+1)%3;else flashlight=!flashlight;
                     return true;
                 }
-                if(carMode&&Math.abs(x-w/2)<dp(38)&&Math.abs(y-(h-dp(133)))<dp(38)){handId=id;handbrake=true;return true;}
+                if(carMode&&Math.abs(x-(w-dp(50)))<dp(38)&&Math.abs(y-(h-dp(150)))<dp(38)){handId=id;handbrake=true;return true;}
                 if(y<dp(70)&&x>w-dp(150)){third=!third;performClick();return true;}
                 if((carMode||nearCar)&&y<dp(70)&&Math.abs(x-w/2)<dp(53)){toggleCar=true;return true;}
                 if(carMode){

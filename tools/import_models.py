@@ -87,7 +87,8 @@ class ModelLibrary:
         solid_nodes=[];glass_nodes=[]
         def clone(index):
             node=copy.deepcopy(src['nodes'][index])
-            node.pop('name',None)
+            original_name=node.pop('name','')
+            node['name']=label+'_'+original_name
             children=node.pop('children',[])
             if children:
                 node['children']=[clone(c) for c in children]
@@ -101,10 +102,8 @@ class ModelLibrary:
                     if material in material_map:p['material']=material_map[material]
                     (glass if glass_label and matname=='glass' else solid).append(p)
                 if glass:
-                    gm=copy.deepcopy(mesh);gm['primitives']=glass
-                    self.g['meshes'].append(gm)
-                    gn=copy.deepcopy(node);gn['mesh']=len(self.g['meshes'])-1
-                    glass_nodes.append(self.add_node(gn))
+                    # Keep glazing attached to its door hierarchy.
+                    solid.extend(glass)
                 if solid:
                     sm=copy.deepcopy(mesh);sm['primitives']=solid
                     self.g['meshes'].append(sm);node['mesh']=len(self.g['meshes'])-1

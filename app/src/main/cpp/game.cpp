@@ -47,7 +47,7 @@ struct Game {
     float carX=9.4f,carZ=32.f,carYaw=0,carVelocity=0,fuel=40.f,carLook=0;
     float carCenterY=.68f;
     float jumpY=0,jumpV=0,policeX=-9.4f,policeZ=6,policeYaw=0,policeWait=0,checkTimer=105,violationCooldown=0,stopTimer=0;
-    int wanted=0,policeState=0;
+    int wanted=0,policeState=0; double money=10000;
     double preciseFuel=40;
     bool lastJump=false; float worldTime=0;
     Game(const std::vector<float>& boxes) {
@@ -207,6 +207,10 @@ struct Game {
         bool red=(std::fmod(worldTime,24.f)>=12.f);
         if(std::abs(carX)<5 && red && (crossedNorth||crossedSouth))reportViolation(1);
         if(std::abs(carVelocity)>11.2f)reportViolation(1);
+        if(std::abs(carX)<5 && std::abs(carVelocity)>2 && std::abs(carZ+14)>6){
+            bool wrong=(carX>0 && forwardZ*direction>0)||(carX<0 && forwardZ*direction<0);
+            if(wrong)reportViolation(1);
+        }
         x=carX;z=carZ;heading=carYaw;speed=std::abs(carVelocity);
     }
     void step(float dt,float side,float forward,float lookX,float lookY,bool sprint,bool third,bool enter,int flags,float* out){
@@ -214,7 +218,10 @@ struct Game {
         worldTime+=dt;
         bool crouch=(flags&1)!=0, jump=(flags&2)!=0, handbrake=(flags&4)!=0;
         if(enter)toggleVehicle();
-        if((flags&8) && atPump() && std::abs(carVelocity)<.5f)preciseFuel=std::min(40.0,preciseFuel+dt*5);
+        if((flags&8) && atPump() && std::abs(carVelocity)<.5f){
+            double liters=std::min({40.0-preciseFuel,double(dt)*5,money/62.0});
+            preciseFuel+=liters;money-=liters*62;
+        }
         if(jump && !lastJump && !inCar && jumpY<=.001f && !crouch)jumpV=4.2f;
         lastJump=jump;
         if(!inCar){jumpV-=12.f*dt;jumpY=std::max(0.f,jumpY+jumpV*dt);if(jumpY==0)jumpV=0;}
@@ -258,7 +265,7 @@ struct Game {
         out[19]=static_cast<float>(wanted);out[20]=policeX;out[21]=policeZ;out[22]=policeYaw;
         out[23]=static_cast<float>(policeState);out[24]=jumpY;out[25]=atPump()?1.f:0.f;
         out[26]=crouch&&!inCar?1.f:0.f;out[27]=worldTime;
-        out[28]=static_cast<float>(activeCar);
+        out[28]=static_cast<float>(activeCar);out[47]=static_cast<float>(money);
         for(int i=0;i<carCount;i++){
             out[29+i*3]=(inCar&&i==activeCar)?carX:cars[i].x;
             out[30+i*3]=(inCar&&i==activeCar)?carZ:cars[i].z;
@@ -274,9 +281,9 @@ extern "C" JNIEXPORT jlong JNICALL Java_ru_district_game_MainActivity_nativeCrea
     return reinterpret_cast<jlong>(new Game(boxes));
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeStep(JNIEnv* env,jclass,jlong ptr,jfloat dt,jfloat side,jfloat forward,jfloat dx,jfloat dy,jboolean sprint,jboolean third,jboolean enter,jint flags,jfloatArray output){
-    if(!ptr)return;float result[47]{};
+    if(!ptr)return;float result[48]{};
     reinterpret_cast<Game*>(ptr)->step(dt,side,forward,dx,dy,sprint,third,enter,flags,result);
-    env->SetFloatArrayRegion(output,0,47,result);
+    env->SetFloatArrayRegion(output,0,48,result);
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong ptr){
     delete reinterpret_cast<Game*>(ptr);

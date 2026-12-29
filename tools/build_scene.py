@@ -410,8 +410,8 @@ police_mark=sign('ДПС',(235,235,230),(15,45,130))
 for side in (-1,1):
     box('PoliceLivery',police_blue,-9.4+side*1.025,.80,6,.026,.11,2.25)
 box('PoliceLivery',black,-9.4,1.49,6,.92,.07,.22)
-ellipsoid('PoliceLivery',signal_colors[0],-9.65,1.59,6,.23,.105,.15,20,10)
-ellipsoid('PoliceLivery',police_blue,-9.15,1.59,6,.23,.105,.15,20,10)
+ellipsoid('BeaconRedMesh',signal_colors[0],-9.65,1.59,6,.23,.105,.15,20,10)
+ellipsoid('BeaconBlueMesh',police_blue,-9.15,1.59,6,.23,.105,.15,20,10)
 face_panel('PoliceLivery',police_mark,-9.4,.74,8.27,.55,.18,1)
 # The player and inspector use textured static human meshes from the bundled CC0 library.
 def node(name,mesh=None,translation=None,children=None,scene=False):
@@ -433,7 +433,7 @@ def mesh(name,gm):
         prim.append({'attributes':{'POSITION':ac,'NORMAL':no,'TEXCOORD_0':uv},'indices':ix,'material':material,'mode':4})
     g['meshes'].append({'name':name,'primitives':prim});return len(g['meshes'])-1
 for name,gm in groups.items():
-    if name!='PoliceLivery':node(name,mesh(name,gm),scene=True)
+    if name not in ('PoliceLivery','BeaconRedMesh','BeaconBlueMesh'):node(name,mesh(name,gm),scene=True)
 from import_models import ModelLibrary
 models=ModelLibrary(g,blob,base/'tools/assets')
 colors=[(.30,.34,.38),(.055,.085,.14),(.09,.10,.11),(.34,.055,.035),(.63,.64,.60),(.14,.24,.18)]
@@ -442,7 +442,9 @@ for k,(x,z) in enumerate(car_positions):
                     paint=colors[k],glass_label='CarFallback'+str(k)+'Glass')
 livery=node('PoliceLivery',mesh('PoliceLivery',groups['PoliceLivery']))
 models.instance('sedan','PoliceCar',(-9.4,0,6),rotation=(0,1,0,0),scale=(.975,1,.93),
-                paint=(.72,.74,.72),extra=[livery])
+                paint=(.72,.74,.72),extra=[livery,
+                    node('BeaconRedMesh',mesh('BeaconRedMesh',groups['BeaconRedMesh'])),
+                    node('BeaconBlueMesh',mesh('BeaconBlueMesh',groups['BeaconBlueMesh']))])
 models.instance('player','PlayerRoot')
 models.instance('inspector','Inspector',(-7.65,0,6.1))
 credits.extend([
