@@ -990,7 +990,7 @@ public final class MainActivity extends Activity {
         if(action==9){if(!custodyDialog&&!arrestPending)showCustody();return;}
         if(action==8){
             int car=(int)gameState[28];
-            float severity=Math.max(gameState[53+car],Math.max(gameState[73+car],gameState[79+car]));
+            float severity=.30f*gameState[53+car]+.35f*gameState[73+car]+.35f*gameState[79+car];
             int percent=(int)Math.ceil(Math.min(1f,severity)*100f);
             int cost=percent==0?0:Math.max(300,percent*100);
             new AlertDialog.Builder(this).setTitle("Автосервис • "+Math.round(gameState[47])+" ₽")
