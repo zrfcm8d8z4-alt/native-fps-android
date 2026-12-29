@@ -378,8 +378,8 @@ for k,(cx,cz) in enumerate([(9.4,32),(-9.4,26),(9.4,18),(-9.4,12),(9.4,-1),(-9.4
 concrete=mat('Station concrete',(.34,.35,.33),.83,texture=grains((145,143,134),'concrete'))
 stationGreen=mat('Lukoil red fascia',(.72,.025,.045),.42,.15)
 stationSign=sign('ЛУКОЙЛ',(177,18,35))
-box('FillingStation',concrete,22,.025,-11,16,.10,10,2)
-box('FillingStation',asphalt,16,.016,-15,13,.065,5,4)
+box('FillingStation',concrete,22,.025,-11,12,.10,10,2)
+box('FillingStation',asphalt,16,.012,-15,13,.065,5,4)
 for xx in (18,26):
     for zz in (-14,-8):
         box('FillingStation',white,xx,1.65,zz,.24,3.3,.24)
@@ -392,7 +392,7 @@ for i,xx in enumerate((20,24)):
     box('FillingStation',black,xx,1.28,-10.68,.51,.31,.035)
     box('FillingStation',stationGreen,xx,.70,-10.68,.66,.29,.035)
     box('FillingStation',rubber,xx+.43,.92,-11,.055,.9,.07)
-    face_panel('FillingStation',sign(str(i+1),(177,22,35)),xx,1.55,-10.66,.35,.25,1)
+    face_panel('FillingStation',sign(str(i+1),(177,18,35)),xx,1.55,-10.66,.35,.25,1)
 box('FillingStation',white,16,2.0,-6.8,.85,4,.32)
 box('FillingStation',stationGreen,16,3.75,-6.8,.9,.5,.36)
 face_panel('FillingStation',stationSign,16,3.75,-6.60,.8,.34,1)
