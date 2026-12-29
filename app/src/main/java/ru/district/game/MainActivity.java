@@ -503,6 +503,8 @@ public final class MainActivity extends Activity {
     }
     private final float[] lastRoll=new float[6],lastPitch=new float[6];
     private float crouchBlend, strideLean;
+    private final java.util.HashMap<Integer,float[]> stationaryTransforms=new java.util.HashMap<>();
+    private long lastHudRefresh=0;
     private void updateActor(float dt){
         TransformManager tm=engine.getTransformManager();
         for(int i=0;i<6;i++){
@@ -542,10 +544,7 @@ public final class MainActivity extends Activity {
             Matrix.rotateM(tempMatrix,0,-65*openness,0,1,0);
             tm.setTransform(tm.getInstance(driverDoors[doorCar]),tempMatrix);
         }
-        for(int e:brokenWindowEntities){
-            Matrix.setIdentityM(tempMatrix,0);Matrix.translateM(tempMatrix,0,0,-100,0);
-            tm.setTransform(tm.getInstance(e),tempMatrix);
-        }
+
         translateNode(tm,workshopGate,0,gameState[62],0);
         translateNode(tm,cellGate,gameState[63]>0?0:2.55f,0,0);
         int policePhase=(int)gameState[23];
@@ -630,10 +629,14 @@ public final class MainActivity extends Activity {
     }
     private void hideGlass(int car,String part){
         int e=asset.getFirstEntityByName("CarFallback"+car+"_"+part);
-        if(e!=0)brokenWindowEntities.add(e);
+        if(e!=0 && !brokenWindowEntities.contains(e)){brokenWindowEntities.add(e);scene.removeEntity(e);}
     }
     private void translateNode(TransformManager tm,int entity,float x,float y,float z){
         if(entity==0)return;
+        float[] old=stationaryTransforms.get(entity);
+        if(old!=null && old[0]==x && old[1]==y && old[2]==z)return;
+        if(old==null){old=new float[3];stationaryTransforms.put(entity,old);}
+        old[0]=x;old[1]=y;old[2]=z;
         Matrix.setIdentityM(tempMatrix,0);Matrix.translateM(tempMatrix,0,x,y,z);
         tm.setTransform(tm.getInstance(entity),tempMatrix);
     }
@@ -742,7 +745,7 @@ public final class MainActivity extends Activity {
             }
             if(statsNanos==0)statsNanos=now;
             if(now-statsNanos>1000000000L){fps=(int)(frameCount*1e9/(now-statsNanos));frameCount=0;statsNanos=now;}
-            hud.invalidate();
+            if(now-lastHudRefresh>=33333333L){lastHudRefresh=now;hud.invalidate();}
         }
     };
     @Override public void onResume(){super.onResume();resumed=true;if(ambience!=null)ambience.start();immersive();running=true;prevNanos=0;statsNanos=0;frameCount=0;if(ready)choreographer.postFrameCallback(frameCallback);}
