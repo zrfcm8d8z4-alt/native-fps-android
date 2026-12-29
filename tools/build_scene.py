@@ -97,9 +97,9 @@ def surface(name,asset,color,kind):
 asphalt=surface('Weathered asphalt','asphalt_02',(101,100,98),'asphalt')
 wall=surface('Painted precast concrete','concrete_wall_001',(190,187,172),'concrete')
 basewall=mat('Weathered foundation',(.39,.38,.35),.95,texture=grains((168,162,150),'concrete'))
-brick=mat('Warm brick',(.86,.74,.66),.95,texture=grains((169,103,75),'brick'))
+brick=surface('Warm brick','brick_wall_001',(169,103,75),'brick')
 pavement=mat('Sidewalk pavers',(.90,.90,.88),.95,texture=grains((173,169,159),'paving'))
-soil=mat('Grass and soil',(.64,.74,.52),1,texture=grains((107,129,73),'grass'))
+soil=surface('Grass and soil','grass_path_2',(107,129,73),'grass')
 white=mat('Road paint / frames',(.81,.8,.71),.84)
 yellow=mat('Crosswalk ochre',(.87,.64,.10),.85)
 curb=mat('Concrete edging',(.50,.49,.45),.9)
@@ -258,6 +258,30 @@ def building(group,x,z,w,d,floors,style=0):
             box(group,basewall,xx,f*2.85+.85,z,.09,.075,d,2)
 for i,(x,z,w,d,f,s) in enumerate([(-26,23,24,12,5,0),(27,22,25,11,5,1),(-27,-34,24,12,6,0),(26,-34,23,13,5,0),(-32,-1,16,10,3,1),(0,-45,18,6,5,0)]):
     building('Block'+str(i),x,z,w,d,f,s)
+# Detailed facade additions: rain pipes, entrance lighting and balcony railings.
+for bi,(bx,bz,bw,bd,bf,bs) in enumerate([(-26,23,24,12,5,0),(27,22,25,11,5,1),(-27,-34,24,12,6,0),(26,-34,23,13,5,0),(-32,-1,16,10,3,1),(0,-45,18,6,5,0)]):
+    group='Block'+str(bi)
+    for side in (-1,1):
+        zz=bz+side*(bd/2+.18)
+        for xx in (bx-bw/2+.35,bx+bw/2-.35):
+            cyl(group,steel,xx,bf*2.85/2,zz,.065,bf*2.85,12)
+        box(group,light,bx,2.38,zz+side*.23,.26,.12,.19)
+        for f in range(1,bf):
+            for j in range(int(bw/2.5)):
+                if j%4!=1:continue
+                xx=bx-bw/2+1.35+j*(bw-2.7)/max(1,int(bw/2.5)-1)
+                for k in range(7):
+                    box(group,steel,xx-.84+k*.28,1.95+f*2.85-.40,zz+side*1.10,.025,.66,.025)
+# Traffic signal housings with separate named lamp meshes.
+signal_colors=[mat('Signal red',(.65,.015,.008),.25,emissive=(.7,.01,.005)),mat('Signal amber',(.8,.35,.01),.25,emissive=(.8,.32,.01)),mat('Signal green',(.015,.65,.08),.25,emissive=(.01,.7,.08))]
+for i,(xx,zz,side) in enumerate([(5.7,-9.5,1),(-5.7,-18.5,-1)]):
+    cyl('Signals',steel,xx,1.9,zz,.075,3.8,16)
+    box('Signals',black,xx,3.35,zz,.32,.95,.25)
+    for j,m in enumerate(signal_colors):
+        yy=3.65-j*.30
+        ellipsoid('SignalLamp%d_%d'%(i,j),m,xx,yy,zz+side*.14,.105,.105,.045,16,8)
+        box('Signals',black,xx,yy+.12,zz+side*.18,.26,.045,.18)
+
 # One-storey local shop, recessed storefront and canopy.
 box('Shop',brick,25,2.1,-1,16,4.2,8,2,True)
 box('Shop',roof,25,4.25,-1,16.3,.25,8.4)
@@ -359,6 +383,16 @@ def car(group,x,z,color):
     face_panel(group,plate,x,.40,z-2.315,.43,.12,-1)
     colliders.append((x,.68,z,2.05,1.36,4.55))
 for k,(x,z) in enumerate([(9.4,32),(-9.4,26),(9.4,18),(-9.4,12),(9.4,-1),(-9.4,39)]):car('CarFallback'+str(k),x,z,k)
+# Parked traffic police vehicle, original generic livery.
+car('PoliceCar',-9.4,6,4)
+police_blue=mat('Police blue stripe',(.025,.12,.55),.32)
+police_mark=sign('ДПС',(235,235,230),(15,45,130))
+for side in (-1,1):
+    box('PoliceCar',police_blue,-9.4+side*.946,.66,6,.026,.17,2.5)
+box('PoliceCar',black,-9.4,1.49,6,.92,.07,.22)
+box('PoliceCar',signal_colors[0],-9.65,1.57,6,.40,.12,.22)
+box('PoliceCar',police_blue,-9.15,1.57,6,.40,.12,.22)
+face_panel('PoliceCar',police_mark,-9.4,.74,8.27,.55,.18,1)
 # Humanoid placeholder with separate limb pivots for native walk cycle.
 ellipsoid('Torso',cloth,0,1.25,0,.245,.31,.145,24,16)
 ellipsoid('Torso',cloth,0,1.44,0,.27,.15,.15,12,6)
