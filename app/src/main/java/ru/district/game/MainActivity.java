@@ -870,22 +870,23 @@ public final class MainActivity extends Activity {
         hud.reset();fireHeld=false;
         final android.app.Dialog dialog=new android.app.Dialog(this);
         android.widget.LinearLayout root=new android.widget.LinearLayout(this);
-        root.setOrientation(1);root.setPadding(18,12,18,12);root.setBackgroundColor(0xe51a1d21);
+        root.setOrientation(1);root.setPadding(18,12,18,12);root.setBackgroundColor(0xe9101113);
         android.widget.TextView header=new android.widget.TextView(this);
-        header.setText("ДВОР 01    /    ПАУЗА");header.setTextColor(Color.WHITE);header.setTextSize(22);root.addView(header);
+        header.setText("ДВОР 01                                      0.5.1   /   ПАУЗА");header.setTextColor(Color.WHITE);header.setTextSize(25);header.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));header.setPadding(12,4,12,10);root.addView(header);
         android.widget.LinearLayout tabs=new android.widget.LinearLayout(this);root.addView(tabs);
         android.widget.LinearLayout body=new android.widget.LinearLayout(this);body.setOrientation(1);root.addView(body,new android.widget.LinearLayout.LayoutParams(-1,0,1));
-        String[] sections={"КАРТА","ГРАФИКА","МИР","ИГРА"};
+        String[] sections={"КАРТА","ГРАФИКА","МИР","НАСТРОЙКИ"};
         Runnable[] actions={()->{dialog.dismiss();hud.showMap();},()->{
             body.removeAllViews();menuItem(body,"Производительность",()->setQuality(0));menuItem(body,"Высокое качество",()->setQuality(1));
         },()->{body.removeAllViews();menuItem(body,"Погода",()->new AlertDialog.Builder(this).setItems(new String[]{"Авто","Ясно","Дождь","Снег","Туман"},(d,w)->weatherChoice=w).show());menuItem(body,"Время суток",()->new AlertDialog.Builder(this).setItems(new String[]{"Авто","День","Ночь"},(d,w)->timeChoice=w).show());},()->{body.removeAllViews();menuItem(body,"История версий • 0.5.1",()->showVersionHistory());}};
-        for(int i=0;i<sections.length;i++){final int k=i;android.widget.Button v=new android.widget.Button(this);v.setText(sections[i]);v.setTextColor(Color.WHITE);v.setBackgroundColor(0xff354957);tabs.addView(v,new android.widget.LinearLayout.LayoutParams(0,-2,1));v.setOnClickListener(w->actions[k].run());}
+        final android.widget.Button[] tabButtons=new android.widget.Button[sections.length];
+        for(int i=0;i<sections.length;i++){final int k=i;android.widget.Button v=new android.widget.Button(this);v.setText(sections[i]);v.setTextColor(Color.WHITE);tabButtons[i]=v;v.setBackgroundColor(i==1?0xffeeeeee:0xff28292b);v.setTextColor(i==1?Color.BLACK:Color.WHITE);tabs.addView(v,new android.widget.LinearLayout.LayoutParams(0,-2,1));v.setOnClickListener(w->{for(int j=0;j<tabButtons.length;j++){tabButtons[j].setBackgroundColor(j==k?0xffeeeeee:0xff28292b);tabButtons[j].setTextColor(j==k?Color.BLACK:Color.WHITE);}actions[k].run();});}
         menuItem(root,"ПРОДОЛЖИТЬ",dialog::dismiss);actions[1].run();
         dialog.setContentView(root);dialog.setOnDismissListener(d->{overlayOpen=false;immersive();});overlayOpen=true;dialog.show();
         if(dialog.getWindow()!=null){dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);dialog.getWindow().setLayout(-1,-1);}
     }
     private void menuItem(android.widget.LinearLayout root,String title,Runnable action){
-        android.widget.TextView v=new android.widget.TextView(this);v.setText(title);v.setTextColor(Color.WHITE);v.setTextSize(17);v.setPadding(20,12,20,12);v.setBackgroundColor(0x99404750);android.widget.LinearLayout.LayoutParams p=new android.widget.LinearLayout.LayoutParams(-1,-2);p.topMargin=3;root.addView(v,p);v.setOnClickListener(w->action.run());
+        android.widget.TextView v=new android.widget.TextView(this);v.setText(title);v.setTextColor(Color.WHITE);v.setTextSize(17);v.setPadding(20,12,20,12);v.setBackgroundColor(0xc02b2d30);android.widget.LinearLayout.LayoutParams p=new android.widget.LinearLayout.LayoutParams(-1,-2);p.topMargin=3;root.addView(v,p);v.setOnClickListener(w->action.run());
     }
     private final class Hud extends android.view.View{
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);final RectF rect=new RectF();
@@ -1013,14 +1014,14 @@ public final class MainActivity extends Activity {
         void drawMap(Canvas c,float left,float top,float size,boolean large){
             c.save();RectF bounds=new RectF(left,top,left+size,top+size);
             Path clip=new Path();clip.addRoundRect(bounds,dp(10),dp(10),Path.Direction.CW);c.clipPath(clip);
-            c.drawColor(0xff202225);
+            c.drawColor(0xff292b2d);
             float scale=size/144f,cx=left+size/2,cy=top+size/2;
             c.translate(cx,cy);c.scale(scale,scale);
-            p.setStyle(Paint.Style.FILL);p.setColor(0xffa4a6a8);
+            p.setStyle(Paint.Style.FILL);p.setColor(0xffb7b9ba);
             c.drawRect(-5,-70,5,70,p);c.drawRect(-70,-18,70,-10,p);c.drawRect(-70,47,70,55,p);
-            p.setColor(0xff505257);
+            p.setColor(0xff494c50);
             for(float[] b:new float[][]{{-38,17,-14,29},{14,16,40,28},{-39,-40,-15,-28},{15,-41,38,-27},{-40,-6,-24,4},{-9,-48,9,-42}}){
-                c.drawRect(b[0],b[1],b[2],b[3],p);
+                c.drawRect(b[0],b[1],b[2],b[3],p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.45f);p.setColor(0xff696c70);c.drawRect(b[0],b[1],b[2],b[3],p);p.setStyle(Paint.Style.FILL);p.setColor(0xff494c50);
             }
             p.setColor(0xffeba657);c.drawRect(27,35,33,41,p);
             p.setColor(0xff75b6eb);c.drawRect(-49,58,-43,64,p);
@@ -1058,7 +1059,7 @@ public final class MainActivity extends Activity {
             };
             root.addView(map,new android.widget.LinearLayout.LayoutParams(0,-1,1));
             android.widget.LinearLayout legend=new android.widget.LinearLayout(MainActivity.this);legend.setOrientation(1);legend.setPadding(8,8,8,8);root.addView(legend,new android.widget.LinearLayout.LayoutParams((int)dp(160),-1));
-            String[] labels={"КАРТА РАЙОНА","◆ Дом игрока","● АЗС","■ Магазины","■ Гараж","■ Полиция","● ДПС","▲ Игрок","● Маршрут"};
+            String[] labels={"КАРТА РАЙОНА","Нажмите для маршрута","◆ Дом игрока","● АЗС","■ Магазины","■ Гараж","■ Полиция","● ДПС","▲ Игрок","● Маршрут"};
             for(String label:labels){android.widget.TextView t=new android.widget.TextView(MainActivity.this);t.setText(label);t.setTextColor(Color.WHITE);t.setTextSize(12);legend.addView(t);}
             menuItem(legend,"Сбросить маршрут",()->{destinationX=destinationZ=Float.NaN;map.invalidate();});
             menuItem(legend,"Закрыть",dialog::dismiss);
@@ -1072,7 +1073,7 @@ public final class MainActivity extends Activity {
             Path path=new Path();path.moveTo(x,z);
             if(Math.abs(x)<Math.abs(z-roadA)){path.lineTo(0,z);}else{path.lineTo(x,roadA);path.lineTo(0,roadA);}
             path.lineTo(0,roadB);path.lineTo(tx,roadB);path.lineTo(tx,tz);
-            p.setColor(0xffb77cff);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.7f);p.setStrokeJoin(Paint.Join.ROUND);c.drawPath(path,p);p.setStyle(Paint.Style.FILL);c.drawCircle(tx,tz,2.4f,p);
+            p.setColor(0xffb77cff);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.2f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);c.drawPath(path,p);p.setStyle(Paint.Style.FILL);c.drawCircle(tx,tz,2.4f,p);
         }
         void fuelGauge(Canvas c,float x,float y){
             float fraction=Math.max(0,Math.min(1,gameState[18]/45f));
