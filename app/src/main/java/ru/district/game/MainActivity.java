@@ -399,8 +399,8 @@ public final class MainActivity extends Activity {
             float solarAngle=(timeChoice==1?.5f:t)*2f*(float)Math.PI;
             lm.setDirection(sun,(float)Math.sin(solarAngle),-.18f-.82f*daylight,.38f);
             float exposureBlend=Math.min(1,daylight*3);
-            camera.setExposure(6.8f+4.2f*exposureBlend,1f/(60f+65f*exposureBlend),100f);
-            if(ibl!=null)ibl.setIntensity((gameState[48]>0?5200f:42f+23500f*daylight)*cloud);
+            camera.setExposure(9.2f+1.8f*exposureBlend,1f/(100f+25f*exposureBlend),100f);
+            if(ibl!=null)ibl.setIntensity((gameState[48]>0?5200f:18f+23500f*daylight)*cloud);
             com.google.android.filament.View.FogOptions fog=streetFog;
             fog.enabled=gameState[48]==0;
             fog.density=weather==3?.035f:weather==1?.009f:weather==2?.014f:.003f;
@@ -633,7 +633,7 @@ public final class MainActivity extends Activity {
         tm.setTransform(tm.getInstance(entity),tempMatrix);
     }
     private void updateWeapon(float dt){
-        recoil*=Math.exp(-dt*19f);
+        recoil*=Math.exp(-dt*(weapon==2?15f:11f));
         fireCooldown=Math.max(0,fireCooldown-dt);muzzleTime=Math.max(0,muzzleTime-dt);
         if(reloadRemaining>0){
             reloadRemaining-=dt;
@@ -642,7 +642,7 @@ public final class MainActivity extends Activity {
         if(fireHeld&&gameState[48]==0&&gameState[23]!=3&&weapon>0&&!hud.carMode&&reloadRemaining<=0&&fireCooldown<=0&&magazine>0){
             magazine--;fireCooldown=weapon==2?.12f:.28f;muzzleTime=.06f;npcFear=12;
             recoil=1;
-            if(shotPool!=null)shotPool.play(shotSounds[weapon],.76f,.76f,1,0,1f);
+            if(shotPool!=null&&shotSounds[weapon]!=0)shotPool.play(shotSounds[weapon],1f,1f,1,0,.96f+(float)Math.random()*.08f);
             nativeShoot(nativeGame);hud.lookY-=weapon==2?2:4;
         }
         TransformManager tm=engine.getTransformManager();
@@ -662,8 +662,8 @@ public final class MainActivity extends Activity {
                 Matrix.translateM(tempMatrix,0,wx,wy,wz);
                 Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(a),0,1,0);
                 if(!hud.third)Matrix.rotateM(tempMatrix,0,cameraPitch,1,0,0);
-                Matrix.translateM(tempMatrix,0,(hud.third?.24f:.17f)+.012f*sway,hud.third?0:-.16f,(hud.third?-.14f:-.26f)+recoil*.06f);
-                Matrix.rotateM(tempMatrix,0,6f*recoil-26f*tilt,1,0,0);
+                Matrix.translateM(tempMatrix,0,(hud.third?.24f:.17f)+.012f*sway,hud.third?0:-.16f-.07f*tilt,(hud.third?-.14f:-.26f)+recoil*.06f);
+                Matrix.rotateM(tempMatrix,0,(i==2?9f:13f)*recoil-34f*tilt,1,0,0);
                 Matrix.rotateM(tempMatrix,0,25f*tilt+1.5f*sway,0,0,1);
             }
             tm.setTransform(tm.getInstance(e),tempMatrix);
