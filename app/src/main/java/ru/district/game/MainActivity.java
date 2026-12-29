@@ -850,7 +850,7 @@ public final class MainActivity extends Activity {
                 if(vehicleTransition<.8f&&!transitionApplied){switchNow=true;transitionApplied=true;}
             }
             if(arrestPending){arrestAnim+=dt;if(arrestAnim>=1.8f){arrestPending=false;actionFlags=128;}}
-            int flags=actionFlags|(hud.crouching?1:0)|(hud.jumpPulse?2:0)|(hud.handbrake?4:0)|(hud.refueling?8:0)|(interactPulse?16:0)|(purchasePulse?32:0);
+            int flags=actionFlags|(hud.rearId!=-1?65536:0)|(hud.crouching?1:0)|(hud.jumpPulse?2:0)|(hud.handbrake?4:0)|(hud.refueling?8:0)|(interactPulse?16:0)|(purchasePulse?32:0);
             nativePedestrians(nativeGame,npcX,npcZ);
             nativeStep(nativeGame,dt,vehicleTransition>0?0:hud.moveX,vehicleTransition>0?0:hud.moveY,hud.lookX,hud.lookY,hud.sprinting,hud.third,switchNow,flags,gameState);
             actionFlags=0;interactPulse=purchasePulse=false;
@@ -1078,6 +1078,7 @@ public final class MainActivity extends Activity {
         int moveId=-1,lookId=-1,sprintId=-1;float moveX,moveY,lookX,lookY,px,py,joyX,joyY;
         int hornId=-1;
         boolean third=true,sprinting=false,carMode=false,nearCar=false,toggleCar=false;
+        int rearId=-1;
         int leftId=-1,rightId=-1,gasId=-1,brakeId=-1,crouchId=-1,handId=-1,fuelId=-1;
         boolean crouching=false,jumpPulse=false,handbrake=false,refueling=false;
         final Paint weatherPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1109,7 +1110,7 @@ public final class MainActivity extends Activity {
         }
         float dp(float v){return v*density;}
         Hud(){super(MainActivity.this);setClickable(true);setFocusable(true);}
-        void reset(){hornId=-1;stopHorn();fireHeld=false;fireId=-1;moveId=lookId=sprintId=leftId=rightId=gasId=brakeId=crouchId=handId=fuelId=-1;moveX=moveY=lookX=lookY=0;sprinting=crouching=handbrake=refueling=jumpPulse=false;toggleCar=false;invalidate();}
+        void reset(){rearId=-1;hornId=-1;stopHorn();fireHeld=false;fireId=-1;moveId=lookId=sprintId=leftId=rightId=gasId=brakeId=crouchId=handId=fuelId=-1;moveX=moveY=lookX=lookY=0;sprinting=crouching=handbrake=refueling=jumpPulse=false;toggleCar=false;invalidate();}
         void round(Canvas c,float l,float t,float r,float b,float radius,int color){p.setColor(color);rect.set(l,t,r,b);c.drawRoundRect(rect,radius,radius,p);}
         void txt(Canvas c,String s,float x,float y,float size,int color,Paint.Align a){p.setColor(color);p.setTextSize(dp(size));p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));p.setTextAlign(a);c.drawText(s,x,y,p);}
         @Override protected void onDraw(Canvas c){
@@ -1147,9 +1148,11 @@ public final class MainActivity extends Activity {
             txt(c,"≡",x-dp(27.5f),dp(41),23,Color.WHITE,Paint.Align.CENTER);
             round(c,x-dp(126),dp(13),x-dp(64),dp(54),dp(8),0xBB182024);
             txt(c,third?"3-е":"1-е",x-dp(95),dp(38),16,Color.WHITE,Paint.Align.CENTER);
+            round(c,w/2-dp(48),dp(58),w/2+dp(48),dp(85),dp(7),rearId!=-1?0xdd63856c:0xcc233c34);
+            txt(c,"НАЗАД",w/2,dp(77),11,Color.WHITE,Paint.Align.CENTER);
             if(gameState[49]>0){
-                round(c,w/2-dp(72),dp(63),w/2+dp(72),dp(103),dp(9),0xcc293c33);
-                txt(c,interactionLabel(),w/2,dp(89),12,Color.WHITE,Paint.Align.CENTER);
+                round(c,w/2-dp(72),dp(91),w/2+dp(72),dp(131),dp(9),0xcc293c33);
+                txt(c,interactionLabel(),w/2,dp(117),12,Color.WHITE,Paint.Align.CENTER);
             }
             txt(c,gameClock(),w-dp(185),dp(38),14,Color.WHITE,Paint.Align.RIGHT);
             if(arrestPending)txt(c,"ЗАДЕРЖАНИЕ • НАРУЧНИКИ",w/2,dp(100),14,Color.WHITE,Paint.Align.CENTER);
@@ -1157,8 +1160,8 @@ public final class MainActivity extends Activity {
             if(gameState[48]==5 && gameState[63]<=0 && gameState[89]>.5f)txt(c,"Оплатите 1000 ₽ у дежурного в окне",w/2,dp(120),14,Color.WHITE,Paint.Align.CENTER);
             if(saveMessageTime>0)txt(c,saveMessage,w/2,h-dp(110),13,Color.WHITE,Paint.Align.CENTER);
             if(gameState[25]>.5f){
-                round(c,w/2-dp(58),dp(63),w/2+dp(58),dp(103),dp(9),refueling?0xdd63856c:0xcc233c34);
-                txt(c,"ЗАПРАВИТЬ",w/2,dp(89),12,Color.WHITE,Paint.Align.CENTER);
+                round(c,w/2-dp(58),dp(91),w/2+dp(58),dp(131),dp(9),refueling?0xdd63856c:0xcc233c34);
+                txt(c,"ЗАПРАВИТЬ",w/2,dp(117),12,Color.WHITE,Paint.Align.CENTER);
             }
             if(carMode||nearCar){
                 round(c,w/2-dp(48),dp(13),w/2+dp(48),dp(54),dp(8),0xCF233C34);
@@ -1318,8 +1321,9 @@ public final class MainActivity extends Activity {
                 }
                 if(y<dp(70)&&x>w-dp(75)){menu();return true;}
                 if(x>=dp(16)&&x<=dp(144)&&y>=dp(92)&&y<=dp(220)){showMap();return true;}
-                if(gameState[49]>0&&Math.abs(x-w/2)<dp(76)&&y>=dp(63)&&y<=dp(106)){interact();return true;}
-                if(gameState[25]>.5f&&y>=dp(63)&&y<=dp(108)&&Math.abs(x-w/2)<dp(62)){fuelId=id;refueling=true;return true;}
+                if(Math.abs(x-w/2)<dp(48)&&y>=dp(58)&&y<=dp(85)){rearId=id;return true;}
+                if(gameState[49]>0&&Math.abs(x-w/2)<dp(76)&&y>=dp(91)&&y<=dp(131)){interact();return true;}
+                if(gameState[25]>.5f&&y>=dp(91)&&y<=dp(131)&&Math.abs(x-w/2)<dp(62)){fuelId=id;refueling=true;return true;}
                 if(carMode&&Math.abs(x-(w-dp(128)))<dp(35)&&Math.abs(y-dp(118))<dp(35)){if(hornId==-1){hornId=id;startHorn();}invalidate();return true;}
                 if(x>w-dp(90)&&Math.abs(y-dp(118))<dp(35)){
                     if(carMode)headlight=(headlight+1)%3;else flashlight=!flashlight;
@@ -1327,7 +1331,7 @@ public final class MainActivity extends Activity {
                 }
                 if(carMode&&Math.abs(x-(w-dp(50)))<dp(38)&&Math.abs(y-(h-dp(150)))<dp(38)){handId=id;handbrake=true;return true;}
                 if(y<dp(70)&&x>w-dp(150)){third=!third;performClick();return true;}
-                if((carMode||nearCar)&&y<dp(70)&&Math.abs(x-w/2)<dp(53)){toggleCar=true;return true;}
+                if((carMode||nearCar)&&y<dp(55)&&Math.abs(x-w/2)<dp(53)){toggleCar=true;return true;}
                 if(carMode){
                     if(y>h-dp(110)){
                         if(x<dp(90))leftId=id;
@@ -1349,6 +1353,7 @@ public final class MainActivity extends Activity {
                 int a=e.findPointerIndex(moveId);if(a>=0)updateMove(e.getX(a),e.getY(a));
                 a=e.findPointerIndex(lookId);if(a>=0){float nx=e.getX(a),ny=e.getY(a);lookX+=(nx-px)/density;lookY+=(ny-py)/density;px=nx;py=ny;}
             }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP){
+                if(id==rearId)rearId=-1;
                 if(id==hornId){hornId=-1;stopHorn();}
                 if(id==fireId){fireId=-1;fireHeld=false;}
                 if(id==moveId){moveId=-1;moveX=moveY=0;}if(id==lookId)lookId=-1;
