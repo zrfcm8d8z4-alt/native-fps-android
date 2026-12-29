@@ -47,6 +47,8 @@ public final class MainActivity extends Activity {
     private int cameraEntity, sunEntity;
     private int carFallback, walkClip=0, idleClip=-1;
     private float idleTime;
+    private final int[][] signalEntities=new int[2][3];
+    private int signalPhase=-1;
     private int actor, legLeft, legRight, armLeft, armRight;
     private long nativeGame;
     private final float[] gameState = new float[19], tempMatrix = new float[16];
@@ -147,6 +149,7 @@ public final class MainActivity extends Activity {
             carFallback=asset.getFirstEntityByName("CarFallback0");
             legLeft=asset.getFirstEntityByName("LegLeft");legRight=asset.getFirstEntityByName("LegRight");
             armLeft=asset.getFirstEntityByName("ArmLeft");armRight=asset.getFirstEntityByName("ArmRight");
+            for(int i=0;i<2;i++)for(int j=0;j<3;j++)signalEntities[i][j]=asset.getFirstEntityByName("SignalLamp"+i+"_"+j);
             asset.releaseSourceData();
             // The licensed, detailed models are optional when their publisher cannot be reached during CI.
             android.util.Log.i("District","INIT: optional player");
@@ -269,6 +272,8 @@ public final class MainActivity extends Activity {
             hud.nearCar=gameState[17]>.5f;idleTime+=dt;
             hud.lookX=0;hud.lookY=0;
             updateActor();
+            int phase=(int)(idleTime%24f); phase=phase<10?2:phase<12?1:0;
+            if(phase!=signalPhase){signalPhase=phase;for(int i=0;i<2;i++)for(int j=0;j<3;j++){int e=signalEntities[i][j];if(e!=0){if(j==phase)scene.addEntity(e);else scene.removeEntity(e);}}}
             camera.lookAt(gameState[5],gameState[6],gameState[7],gameState[8],gameState[9],gameState[10],0,1,0);
             if(swapChain!=null && uiHelper.isReadyToRender()){
                 if(renderer.beginFrame(swapChain,now)){renderer.render(view);renderer.endFrame();frameCount++;if(frameCount==1&&getPreferences(0).contains("startup_stage"))getPreferences(0).edit().remove("startup_stage").apply();}
