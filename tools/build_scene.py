@@ -508,10 +508,30 @@ face_panel('DistrictStation',sign('ПОЛИЦИЯ',(28,61,110)),-46,3.0,56.42,4.
 # Restricted police motor pool adjacent to the station.
 box('PoliceYard',asphalt,-31,.025,61,15,.10,14)
 for xx in (-38.5,-23.5):
-    box('PoliceYard',steel,xx,1.05,61,.16,2.1,14,solid=True)
-box('PoliceYard',steel,-31,1.05,68,15,2.1,.16,solid=True)
+    box('PoliceYard',steel,xx,1.25,61,.16,2.5,14,solid=True)
+box('PoliceYard',steel,-31,1.25,68,15,2.5,.16,solid=True)
 for xx in (-36,-26):
-    box('PoliceYard',steel,xx,1.05,54,5,2.1,.16,solid=True)
+    box('PoliceYard',steel,xx,1.25,54,5,2.5,.16,solid=True)
+# Welded steel fence with three barbed-wire strands and visible barbs.
+for xx in (-38.5,-23.5):
+    for zz in range(54,69):
+        box('PoliceYard',steel,xx,2.25,zz,.07,.45,.07)
+    for yy in (2.18,2.34,2.50):
+        box('PoliceYard',steel,xx,yy,61,.025,.025,14)
+        for k in range(56):
+            zz=54+k*.25
+            box('PoliceYard',steel,xx,yy,zz,.13,.025,.035)
+            box('PoliceYard',steel,xx,yy,zz,.025,.12,.035)
+for zz,center,length in ((68,-31,15),(54,-36,5),(54,-26,5)):
+    for k in range(int(length)+1):
+        xx=center-length/2+k
+        box('PoliceYard',steel,xx,2.25,zz,.07,.45,.07)
+    for yy in (2.18,2.34,2.50):
+        box('PoliceYard',steel,center,yy,zz,length,.025,.025)
+        for k in range(int(length*4)):
+            xx=center-length/2+k*.25
+            box('PoliceYard',steel,xx,yy,zz,.035,.025,.13)
+            box('PoliceYard',steel,xx,yy,zz,.035,.12,.025)
 box('PoliceYard',concrete,-34.8,.12,55.8,2.1,.24,2.5)
 box('PoliceYard',concrete,-34.8,1.15,57,2.1,2.3,.16,solid=True)
 box('PoliceYard',steel,-35.8,1.15,55.8,.15,2.3,2.5,solid=True)
