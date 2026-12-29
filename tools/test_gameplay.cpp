@@ -21,8 +21,9 @@ int main(){
     assert(district::stationPrompt(190,-3,10)==0);
     assert(district::stationPrompt(190,3,1)==0);
     assert(district::stationPrompt(190,3,0)==11);
-    assert(district::stationPrompt(193.5f,4.1f,0)==4);
+    assert(district::stationPrompt(193.5f,1.6f,0)==4);
     assert(district::stationPrompt(186,2,0)==0);
+    assert(district::stationPrompt(193.75f,3.1f,0)==12);
     double money=1500;bool due=true;
     assert(!district::payStationFine(4,money,due) && money==1500 && due);
     money=999;
