@@ -147,6 +147,27 @@ public final class MainActivity extends Activity {
     private final ArrayList<ArrayList<MaterialInstance>> paints=new ArrayList<>();
     private final String[] finishNames={"Вишнёвый","Морская волна","Синий","Песочный","Графит"};
     private final float[][] finishes={{.50f,.036f,.045f},{.025f,.36f,.25f},{.04f,.16f,.60f},{.60f,.42f,.23f},{.075f,.080f,.09f}};
+    private android.media.AudioTrack hornTrack;
+    private void startHorn(){
+        try{
+            if(hornTrack==null){
+                int rate=24000,n=rate;
+                short[] pcm=new short[n];
+                for(int i=0;i<n;i++){
+                    double t=2*Math.PI*i/rate;
+                    double v=.48*Math.sin(400*t)+.38*Math.sin(500*t)+.10*Math.sin(800*t)+.07*Math.sin(1000*t)+.04*Math.sin(1200*t);
+                    pcm[i]=(short)(Math.max(-1,Math.min(1,v))*24000);
+                }
+                hornTrack=new android.media.AudioTrack(android.media.AudioManager.STREAM_MUSIC,rate,android.media.AudioFormat.CHANNEL_OUT_MONO,android.media.AudioFormat.ENCODING_PCM_16BIT,n*2,android.media.AudioTrack.MODE_STATIC);
+                if(hornTrack.getState()!=android.media.AudioTrack.STATE_INITIALIZED){hornTrack.release();hornTrack=null;return;}
+                hornTrack.write(pcm,0,n);hornTrack.setLoopPoints(0,n,-1);
+            }
+            hornTrack.play();
+        }catch(Exception ignored){}
+    }
+    private void stopHorn(){
+        if(hornTrack!=null)try{hornTrack.pause();hornTrack.setPlaybackHeadPosition(0);}catch(Exception ignored){}
+    }
     private android.media.SoundPool shotPool;
     private final int[] shotSounds=new int[3];
     private float recoil;
@@ -857,6 +878,7 @@ public final class MainActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);if(has)immersive();}
     private void immersive(){getWindow().getDecorView().setSystemUiVisibility(5894|android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE|android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);}
     @Override public void onDestroy(){
+        stopHorn();if(hornTrack!=null){hornTrack.release();hornTrack=null;}
         if(shotPool!=null){shotPool.release();shotPool=null;}
         destroyed=true;running=false;if(engineAudio!=null){engineAudio.close();engineAudio=null;}if(ambience!=null){ambience.release();ambience=null;}if(choreographer!=null)choreographer.removeFrameCallback(frameCallback);
         if(nativeGame!=0){nativeDestroy(nativeGame);nativeGame=0;}
@@ -988,7 +1010,7 @@ public final class MainActivity extends Activity {
     }
     private void showVersionHistory(){
         new AlertDialog.Builder(this).setTitle("ДВОР 01 — версия 0.5.7")
-            .setMessage("0.5.7 — Коллизии столбов\n• Сбитые столбы больше не блокируют движение автомобиля и игрока. Падение, повреждение машины и штраф сохранены.\n• Инспектор обходит кузов автомобиля при проверке документов, подходит к водительской стороне.\n• Две отдельные фары, увеличены яркость и дальность света, улучшено ночное фоновое освещение.\n• Стрелочный топливомер с точным положением стрелки, округлённым остатком в литрах и красной зоной до 5 л.\n\n0.5.6 — Столбы и дежурный\n• Уличные фонарные столбы: столкновения пешком и на автомобиле, падение от сильного удара, повреждение машины. Лежащий столб остаётся препятствием.\n• Дежурный в форме за открытым окном участка, коллизия стойки и персонажа, спокойное покачивание.\n• После задержания штраф 1000 ₽ оплачивается у дежурного; выход до оплаты закрыт.\n\n0.5.5 — Интерфейс автомобиля\n• Спидометр и топливомер уменьшены на 20% и опущены к нижнему краю.\n\n0.5.4 — Проверки и штрафы ДПС\n• Разделены обычные проверки, штрафы и уголовный розыск.\n• Красный свет — 1000 ₽, ДТП — 500 ₽ при обнаружении полицией.\n• Встречная полоса без наказания.\n\n0.5.3 — Исправления инспектора и коллизий\n• Возвращена прежняя модель инспектора ДПС.\n• Добавлены границы инспектора для игрока и автомобиля.\n• Пересмотрены высоты опоры крыши и капота, сброс прыжка при посадке.\n\n0.5.2 — Коллизии и инспектор\n• Исправлено направление поворота колёс, расчёт приземления на автомобиль, добавлены границы пешеходов.\n• Синхронизация шагов инспектора с движением, единая модель при ходьбе и остановке.\n• Изменена ближняя плоскость камеры для уменьшения полос на текстурах.\n• Исправлен конфликт переменных при компиляции.\n\n0.5.1 — История версий\n• Добавлен журнал обновлений в настройках. Лицензии сохранены внутри журнала.\n\n0.5.0 — ДПС, автомобили и интерфейс\n• Проверка документов, отказ — две звезды, взятка 500 ₽.\n• Патрулирование 80/20, реакция на ДТП, скрытие инспектора при движении.\n• Конфискация оружия на уровне стрельбы, штраф 1000 ₽ при выходе из участка.\n• Габариты и стоп-сигналы, коррекция пересвета.\n• Меню с вкладками, большая карта, масштабирование, метки и упрощённый маршрут, пауза симуляции.\n• Детали камеры, лампа, лавка, окно дежурного.\n• Разделение обычной проверки и ареста, повреждения второй машины, отскок и смещение при ДТП.\n• Коррекция ночной видимости и устранение ошибочного уменьшения/проваливания персонажа.\n• Различия пропорций NPC, локальные деформации кузова, детализированное оружие, отдача, перезарядка и звук.\n• Гаражи, покраска за 100 ₽, минутный отсчёт розыска, задержание на 10 секунд.\n• Полноценные анимации, физика ДТП и визуальная конфискация ещё требуют доработки.\n\n0.4.1 — Управление и освещение\n• Плавный руль, крен и клевок кузова, сцепление ручника, сглаживание движений героя и дверей, настройка ночного света.\n\n0.4.0 — Расширение района\n• Квартиры, сохранения, магазины, пешеходы, обратная связь при вождении.\n• Исправления интерфейса автомобиля, освещения, оплаты топлива и дверей.\n• Текстурированные модели автомобилей и людей, PBR-материалы.\n\n0.2.0 — Городские механики\n• Погода, вождение, патрули, взаимодействия в городе.\n• Калибровка расхода топлива, безопасный запуск персонажа, дневное освещение, инспектор, работающие светофоры и детали фасадов.\n\n0.1–0.1.1 — Первые сборки\n• Российский двор, камеры и управление, нативный движок Filament.\n• Тестовый автомобиль, кнопки HUD, небо HDR, растительность, отражения и модели.\n• Исправления HUD, сборочной среды, фонового освещения и диагностики запуска; совместимый OpenGL ES и безопасное восстановление.")
+            .setMessage("0.5.8 — ДПС и гудок\n• Добавлена проверка препятствий при движении патрульной машины.\n• Кнопка гудка слева от света, двухтональный автомобильный сигнал при удержании.\n\n0.5.7 — Коллизии столбов\n• Сбитые столбы больше не блокируют движение автомобиля и игрока. Падение, повреждение машины и штраф сохранены.\n• Инспектор обходит кузов автомобиля при проверке документов, подходит к водительской стороне.\n• Две отдельные фары, увеличены яркость и дальность света, улучшено ночное фоновое освещение.\n• Стрелочный топливомер с точным положением стрелки, округлённым остатком в литрах и красной зоной до 5 л.\n\n0.5.6 — Столбы и дежурный\n• Уличные фонарные столбы: столкновения пешком и на автомобиле, падение от сильного удара, повреждение машины. Лежащий столб остаётся препятствием.\n• Дежурный в форме за открытым окном участка, коллизия стойки и персонажа, спокойное покачивание.\n• После задержания штраф 1000 ₽ оплачивается у дежурного; выход до оплаты закрыт.\n\n0.5.5 — Интерфейс автомобиля\n• Спидометр и топливомер уменьшены на 20% и опущены к нижнему краю.\n\n0.5.4 — Проверки и штрафы ДПС\n• Разделены обычные проверки, штрафы и уголовный розыск.\n• Красный свет — 1000 ₽, ДТП — 500 ₽ при обнаружении полицией.\n• Встречная полоса без наказания.\n\n0.5.3 — Исправления инспектора и коллизий\n• Возвращена прежняя модель инспектора ДПС.\n• Добавлены границы инспектора для игрока и автомобиля.\n• Пересмотрены высоты опоры крыши и капота, сброс прыжка при посадке.\n\n0.5.2 — Коллизии и инспектор\n• Исправлено направление поворота колёс, расчёт приземления на автомобиль, добавлены границы пешеходов.\n• Синхронизация шагов инспектора с движением, единая модель при ходьбе и остановке.\n• Изменена ближняя плоскость камеры для уменьшения полос на текстурах.\n• Исправлен конфликт переменных при компиляции.\n\n0.5.1 — История версий\n• Добавлен журнал обновлений в настройках. Лицензии сохранены внутри журнала.\n\n0.5.0 — ДПС, автомобили и интерфейс\n• Проверка документов, отказ — две звезды, взятка 500 ₽.\n• Патрулирование 80/20, реакция на ДТП, скрытие инспектора при движении.\n• Конфискация оружия на уровне стрельбы, штраф 1000 ₽ при выходе из участка.\n• Габариты и стоп-сигналы, коррекция пересвета.\n• Меню с вкладками, большая карта, масштабирование, метки и упрощённый маршрут, пауза симуляции.\n• Детали камеры, лампа, лавка, окно дежурного.\n• Разделение обычной проверки и ареста, повреждения второй машины, отскок и смещение при ДТП.\n• Коррекция ночной видимости и устранение ошибочного уменьшения/проваливания персонажа.\n• Различия пропорций NPC, локальные деформации кузова, детализированное оружие, отдача, перезарядка и звук.\n• Гаражи, покраска за 100 ₽, минутный отсчёт розыска, задержание на 10 секунд.\n• Полноценные анимации, физика ДТП и визуальная конфискация ещё требуют доработки.\n\n0.4.1 — Управление и освещение\n• Плавный руль, крен и клевок кузова, сцепление ручника, сглаживание движений героя и дверей, настройка ночного света.\n\n0.4.0 — Расширение района\n• Квартиры, сохранения, магазины, пешеходы, обратная связь при вождении.\n• Исправления интерфейса автомобиля, освещения, оплаты топлива и дверей.\n• Текстурированные модели автомобилей и людей, PBR-материалы.\n\n0.2.0 — Городские механики\n• Погода, вождение, патрули, взаимодействия в городе.\n• Калибровка расхода топлива, безопасный запуск персонажа, дневное освещение, инспектор, работающие светофоры и детали фасадов.\n\n0.1–0.1.1 — Первые сборки\n• Российский двор, камеры и управление, нативный движок Filament.\n• Тестовый автомобиль, кнопки HUD, небо HDR, растительность, отражения и модели.\n• Исправления HUD, сборочной среды, фонового освещения и диагностики запуска; совместимый OpenGL ES и безопасное восстановление.")
             .setNeutralButton("Лицензии",(d,w)->new AlertDialog.Builder(this).setMessage(credits).setPositiveButton("Назад",(a,b)->showVersionHistory()).show())
             .setPositiveButton("Закрыть",null).show();
     }
@@ -1019,6 +1041,7 @@ public final class MainActivity extends Activity {
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);final RectF rect=new RectF();
         final float density=getResources().getDisplayMetrics().density;
         int moveId=-1,lookId=-1,sprintId=-1;float moveX,moveY,lookX,lookY,px,py,joyX,joyY;
+        int hornId=-1;
         boolean third=true,sprinting=false,carMode=false,nearCar=false,toggleCar=false;
         int leftId=-1,rightId=-1,gasId=-1,brakeId=-1,crouchId=-1,handId=-1,fuelId=-1;
         boolean crouching=false,jumpPulse=false,handbrake=false,refueling=false;
@@ -1051,7 +1074,7 @@ public final class MainActivity extends Activity {
         }
         float dp(float v){return v*density;}
         Hud(){super(MainActivity.this);setClickable(true);setFocusable(true);}
-        void reset(){fireHeld=false;fireId=-1;moveId=lookId=sprintId=leftId=rightId=gasId=brakeId=crouchId=handId=fuelId=-1;moveX=moveY=lookX=lookY=0;sprinting=crouching=handbrake=refueling=jumpPulse=false;toggleCar=false;invalidate();}
+        void reset(){hornId=-1;stopHorn();fireHeld=false;fireId=-1;moveId=lookId=sprintId=leftId=rightId=gasId=brakeId=crouchId=handId=fuelId=-1;moveX=moveY=lookX=lookY=0;sprinting=crouching=handbrake=refueling=jumpPulse=false;toggleCar=false;invalidate();}
         void round(Canvas c,float l,float t,float r,float b,float radius,int color){p.setColor(color);rect.set(l,t,r,b);c.drawRoundRect(rect,radius,radius,p);}
         void txt(Canvas c,String s,float x,float y,float size,int color,Paint.Align a){p.setColor(color);p.setTextSize(dp(size));p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));p.setTextAlign(a);c.drawText(s,x,y,p);}
         @Override protected void onDraw(Canvas c){
@@ -1107,6 +1130,7 @@ public final class MainActivity extends Activity {
             }
             if(carMode){
                 float sy=h-dp(66);
+                driveButton(c,w-dp(128),dp(118),"ГУДОК",hornId>=0);
                 driveButton(c,w-dp(50),dp(118),headlight==0?"СВЕТ":headlight==1?"БЛИЖ.":"ДАЛЬН.",headlight>0);
                 driveButton(c,w-dp(50),h-dp(150),"РУЧН.",handbrake);
                 driveButton(c,dp(52),sy,"←",leftId>=0);driveButton(c,dp(128),sy,"→",rightId>=0);
@@ -1260,6 +1284,7 @@ public final class MainActivity extends Activity {
                 if(x>=dp(16)&&x<=dp(144)&&y>=dp(92)&&y<=dp(220)){showMap();return true;}
                 if(gameState[49]>0&&Math.abs(x-w/2)<dp(76)&&y>=dp(63)&&y<=dp(106)){interact();return true;}
                 if(gameState[25]>.5f&&y>=dp(63)&&y<=dp(108)&&Math.abs(x-w/2)<dp(62)){fuelId=id;refueling=true;return true;}
+                if(carMode&&Math.abs(x-(w-dp(128)))<dp(35)&&Math.abs(y-dp(118))<dp(35)){if(hornId==-1){hornId=id;startHorn();}invalidate();return true;}
                 if(x>w-dp(90)&&Math.abs(y-dp(118))<dp(35)){
                     if(carMode)headlight=(headlight+1)%3;else flashlight=!flashlight;
                     return true;
@@ -1288,6 +1313,7 @@ public final class MainActivity extends Activity {
                 int a=e.findPointerIndex(moveId);if(a>=0)updateMove(e.getX(a),e.getY(a));
                 a=e.findPointerIndex(lookId);if(a>=0){float nx=e.getX(a),ny=e.getY(a);lookX+=(nx-px)/density;lookY+=(ny-py)/density;px=nx;py=ny;}
             }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP){
+                if(id==hornId){hornId=-1;stopHorn();}
                 if(id==fireId){fireId=-1;fireHeld=false;}
                 if(id==moveId){moveId=-1;moveX=moveY=0;}if(id==lookId)lookId=-1;
                 if(id==sprintId){sprintId=-1;sprinting=false;}
