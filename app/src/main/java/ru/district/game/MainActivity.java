@@ -592,7 +592,7 @@ public final class MainActivity extends Activity {
                     lm.setSpotLightCone(l,mode==2?.16f:.24f,mode==2?.34f:.52f);
                     int car=(int)gameState[28];
                     boolean damaged=car>=0&&car<6&&gameState[73+car]>(side<0?.48f:.72f);
-                    lm.setIntensity(l,mode==0||damaged?0f:mode==2?1250000f:650000f);
+                    lm.setIntensity(l,mode==0||damaged?0f:mode==2?1625000f:845000f);
                 }
             }
             lastHeadlight=mode;
@@ -1374,7 +1374,7 @@ public final class MainActivity extends Activity {
                 driveButton(c,dp(52),sy,"←",leftId>=0);driveButton(c,dp(128),sy,"→",rightId>=0);
                 driveButton(c,w-dp(50),sy,"ГАЗ",gasId>=0);driveButton(c,w-dp(126),sy,"ТОРМОЗ",brakeId>=0);
                 c.save();
-                c.translate(w/2,h-dp(5));
+                c.translate((w/2+dp(128))/2,h-dp(5));
                 c.scale(.8f,.8f);
                 c.translate(-w/2,-(h-dp(22)));
                 round(c,w/2-dp(70),h-dp(128),w/2+dp(70),h-dp(22),dp(11),0xCD182024);
