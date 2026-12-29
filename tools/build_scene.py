@@ -582,6 +582,11 @@ for idx in range(1,7):
                     box(group,stationGreen if j%2 else concrete,xx+dx,yy+.15,-1.7+j*.55,.23,.22,.28)
         face_panel(group,sign('КАССА',(177,18,35)),xx,2.1,-2.34,2,.3,1)
     elif idx==5:
+        ceilingLED=mat('Police station LED diffuser',(1,.97,.91),.38,emissive=(2.4,2.25,2.0))
+        for lx in (-2.5,2.5):
+            for lz in (-3,1.5,3.8):
+                box(group,white,xx+lx,3.18,lz,1.35,.10,.46)
+                box(group,ceilingLED,xx+lx,3.11,lz,1.24,.055,.38)
         for i in range(-19,20):
             dx=i*.25
             moving=abs(dx)<1.15
