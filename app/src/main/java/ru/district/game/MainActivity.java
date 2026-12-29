@@ -1345,8 +1345,9 @@ public final class MainActivity extends Activity {
                 float sx=dp(27+i*22),sy=dp(78);
                 txt(c,"★",sx,sy,19,0xff53605d,Paint.Align.CENTER);
                 int units=Math.max(0,Math.min(2,(int)gameState[19]-i*2));
-                if(units>0 && (gameState[61]<=0 || ((int)(gameState[61]*3)&1)==0)){c.save();if(units==1)c.clipRect(sx-dp(12),sy-dp(22),sx,sy+dp(3));
-                    txt(c,"★",sx,sy,19,0xffffd66b,Paint.Align.CENTER);c.restore();}
+                if(units>0){c.save();if(units==1)c.clipRect(sx-dp(12),sy-dp(22),sx,sy+dp(3));
+                    int alpha=gameState[61]<=0?255:(int)(150+105*Math.cos(gameState[61]*5.2f));
+                    txt(c,"★",sx,sy,19,(alpha<<24)|0x00ffd66b,Paint.Align.CENTER);c.restore();}
             }
             drawMap(c,dp(16),dp(92),dp(128),false);
             round(c,w-dp(285),dp(59),w-dp(149),dp(88),dp(5),0xd9222925);
