@@ -613,7 +613,7 @@ for idx in range(1,7):
         box(group,interiorwall,xx+2.35,1.7,3.75,1.4,3.4,.20,solid=True)
         box(group,interiorwall,xx+4.65,1.7,3.75,.7,3.4,.20,solid=True)
         box(group,interiorwall,xx+3.75,2.85,3.75,1.4,1.1,.20,solid=True)
-        box(group,steel,xx+3.75,1.1,3.75,1.4,2.2,.16,solid=True)
+        box('StaffDoor',steel,xx+3.75,1.1,3.75,1.4,2.2,.16)
         box(group,black,xx+2.94,1.35,3.59,.18,.26,.08)
         box(group,light,xx+2.94,1.43,3.54,.08,.035,.02)
         face_panel(group,sign('СЛУЖЕБНЫЙ ВХОД',(47,57,65)),xx+3.75,2.5,3.61,1.35,.24,-1)
@@ -650,6 +650,9 @@ for idx in range(1,7):
         box('LockerRoom',interiorwall,180,1.7,2.1,.2,3.4,5,solid=True)
         box('LockerRoom',interiorwall,182.5,3.4,2.1,5,.2,5)
         box('LockerDoor',steel,185,1.1,2.1,.12,2.2,1.1)
+        for zz,depth in ((.575,1.95),(3.625,1.95)):
+            box('LockerRoom',interiorwall,185,1.7,zz,.2,3.4,depth,solid=True)
+        box('LockerRoom',interiorwall,185,2.8,2.1,.2,1.2,1.1,solid=True)
         box('LockerRoom',black,185.08,1.35,1.43,.08,.20,.12)
         box('LockerRoom',light,185.13,1.4,1.43,.02,.04,.05)
         for zz in (.2,1.2,2.2,3.2):
@@ -673,7 +676,7 @@ for idx in range(1,7):
         face_panel(group,sign('ВЫХОД',(35,90,55)),xx+4.85,2.2,1.6,.8,.25,-1)
         box(group,light,xx,3.26,2.2,2.0,.06,.36)
         box(group,light,xx,3.26,4.4,2.0,.06,.28)
-        colliders.append((xx,1.7,3.75,10,3.4,.20))
+        # Partition collision is provided by individual solid wall segments.
         box(group,steel,xx+3.7,.45,-3.8,.65,.9,.65)
         for yy in (.12,.24,.36):
             box(group,steel,xx-4.7,yy,-2,.08,.04,4.5)
