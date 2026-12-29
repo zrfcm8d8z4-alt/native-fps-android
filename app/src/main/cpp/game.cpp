@@ -164,6 +164,7 @@ struct Game {
             carX=car.x;carZ=car.z;carYaw=car.yaw;preciseFuel=car.fuel;
             parkedBody=car.body;
             bi.RemoveBody(parkedBody);carInWorld=false;inCar=true;
+            steering=bodyRoll=bodyPitch=footVX=footVZ=0;motionYaw=carYaw;
             carLook=0;yaw=carYaw;pitch=-.09f;
         }else{
             if(std::abs(carVelocity)>1.2f)return;
@@ -211,16 +212,26 @@ struct Game {
             if(stopTimer>4){wanted=0;policeState=0;stopTimer=0;checkTimer=150;}
         }else stopTimer=0;
     }
+    float steering=0, motionYaw=0, bodyRoll=0, bodyPitch=0;
+    float footVX=0,footVZ=0;
     void drive(float dt,float steer,float throttle,bool handbrake){
+        const float previousVelocity=carVelocity;
         brakeLevel=(throttle<-.1f||handbrake)?1.f:0.f;
         if(handbrake)carVelocity=std::copysign(std::max(0.f,std::abs(carVelocity)-13.f*dt),carVelocity);
         else if(throttle>.1f&&preciseFuel>0)carVelocity+=4.2f*dt;
         else if(throttle<-.1f)carVelocity-=carVelocity>0?8.5f*dt:2.4f*dt;
-        else carVelocity*=std::exp(-.90f*dt);
+        else carVelocity*=std::exp(-.25f*dt);
         carVelocity=std::clamp(carVelocity,-3.2f,16.5f);
         if(std::abs(carVelocity)<.035f && std::abs(throttle)<.1f)carVelocity=0;
-        carYaw=std::remainder(carYaw+steer*std::clamp(carVelocity/3.5f,-1.f,1.f)*1.30f*dt,6.2831853f);
-        float forwardX=std::sin(carYaw),forwardZ=-std::cos(carYaw),distance=carVelocity*dt;
+        steering+=(steer-steering)*(1.f-std::exp(-7.f*dt));
+        const float velocityRatio=std::abs(carVelocity)/16.5f;
+        const float wheelAngle=steering*(.53f-.30f*velocityRatio);
+        const float yawRate=carVelocity*std::tan(wheelAngle)/2.65f;
+        carYaw=std::remainder(carYaw+yawRate*dt,6.2831853f);
+        const float grip=handbrake?3.f:11.f;
+        motionYaw+=std::remainder(carYaw-motionYaw,6.2831853f)*(1.f-std::exp(-grip*dt));
+        motionYaw=std::remainder(motionYaw,6.2831853f);
+        float forwardX=std::sin(motionYaw),forwardZ=-std::cos(motionYaw),distance=carVelocity*dt;
         float len=std::abs(distance),direction=distance>=0?1.f:-1.f;
         float fraction=1.f;
         if(len>.00001f){
@@ -238,6 +249,10 @@ struct Game {
             damage[activeCar]=std::min(1.f,damage[activeCar]+std::max(0.f,impact-2.f)*.035f);
             carVelocity*=.18f;
         }
+        float damping=1.f-std::exp(-8.f*dt);
+        float acceleration=(carVelocity-previousVelocity)/std::max(dt,.001f);
+        bodyPitch+=(std::clamp(acceleration*.32f,-4.f,2.f)-bodyPitch)*damping;
+        bodyRoll+=(std::clamp(yawRate*carVelocity*.43f,-4.5f,4.5f)-bodyRoll)*damping;
         // 8–15 L/100 km depending on throttle, plus 0.8 L/h idle.
         const float litersPerMeter=.00008f+.00007f*std::max(0.f,throttle);
         preciseFuel=std::max(0.0,preciseFuel-(std::abs(distance*fraction)*litersPerMeter+(.8/3600)*dt));
@@ -276,14 +291,17 @@ struct Game {
         }else{
             yaw=std::remainder(yaw+lookX*.0035f,6.2831853f);
             auto motion=district::stick(yaw,side,forward,crouch?1.35f:sprint?5.4f:2.9f);
-            float vx=motion.x,vz=motion.z;
+            float response=1.f-std::exp(-dt*(motion.x==0 && motion.z==0?17.f:10.f));
+            footVX+=(motion.x-footVX)*response;
+            footVZ+=(motion.z-footVZ)*response;
+            float vx=footVX,vz=footVZ;
             float oldX=x,oldZ=z;
             float dx=vx*dt,dz=vz*dt;
             float minX=interior?90+interior*20-4.7f:-69.f,maxX=interior?90+interior*20+4.7f:69.f;
             x=std::clamp(x+dx*travel(dx,0),minX,maxX);
             z=std::clamp(z+dz*travel(0,dz),interior?-4.7f:-69.f,interior?4.7f:69.f);
             speed=dt>0?std::hypot(x-oldX,z-oldZ)/dt:0;
-            if(speed>.05f){heading=std::atan2(vx,-vz);walk+=dt*speed*3.1f;}
+            if(speed>.05f){heading+=std::remainder(std::atan2(vx,-vz)-heading,6.2831853f)*(1.f-std::exp(-14.f*dt));walk+=dt*speed*3.1f;}
             if(!third)heading=yaw;
         }
         pitch=std::clamp(pitch-lookY*.0035f,-.95f,.75f);
@@ -309,6 +327,7 @@ struct Game {
         out[19]=static_cast<float>(wanted);out[20]=policeX;out[21]=policeZ;out[22]=policeYaw;
         out[23]=static_cast<float>(policeState);out[24]=jumpY;out[25]=atPump()?1.f:0.f;
         out[26]=crouch&&!inCar?1.f:0.f;out[27]=worldTime;
+        out[59]=inCar?bodyRoll:0;out[60]=inCar?bodyPitch:0;
         out[28]=static_cast<float>(activeCar);out[47]=static_cast<float>(money);
         out[48]=float(interior);out[49]=float(prompt());out[50]=brakeLevel;out[51]=impact;out[52]=health;
         for(int i=0;i<6;i++)out[53+i]=damage[i];

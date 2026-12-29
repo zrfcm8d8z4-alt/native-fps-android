@@ -99,8 +99,13 @@ public final class MainActivity extends Activity {
     private boolean weaponWheel=false,fireHeld=false;
     private int pistolEntity,rifleEntity;
     private int fireId=-1;
+    private final int[] visibleFrame={-1,-1,-1,-1,-1};
     private void setFrame(TransformManager tm,int actorIndex,int frame){
+        int previous=visibleFrame[actorIndex];
+        if(previous==frame)return;
+        visibleFrame[actorIndex]=frame;
         for(int i=0;i<9;i++){
+            if(previous>=0 && i!=previous && i!=frame)continue;
             int e=animatedFrames[actorIndex][i];if(e==0)continue;
             Matrix.setIdentityM(tempMatrix,0);
             Matrix.translateM(tempMatrix,0,0,i==frame?0:-100,0);
@@ -336,6 +341,7 @@ public final class MainActivity extends Activity {
         scene.addEntity(entity);
         return entity;
     }
+    private final com.google.android.filament.View.FogOptions streetFog=new com.google.android.filament.View.FogOptions();
     private void updateLights(float dt){
         lightClock+=dt;
         weatherBlend=Math.min(1,weatherBlend+dt/8);
@@ -351,10 +357,18 @@ public final class MainActivity extends Activity {
             int sun=lm.getInstance(sunEntity);
             lm.setIntensity(sun,100000f*daylight*cloud);
             lm.setColor(sun,1f,.82f+.12f*daylight,.68f+.14f*daylight);
-            lm.setDirection(sun,.46f*(float)Math.cos(t*2*Math.PI),-1f,.33f);
+            float solarAngle=(timeChoice==1?.5f:t)*2f*(float)Math.PI;
+            lm.setDirection(sun,(float)Math.sin(solarAngle),-.18f-.82f*daylight,.38f);
             float exposureBlend=Math.min(1,daylight*3);
-            camera.setExposure(2.8f+8.2f*exposureBlend,1f/(60f+65f*exposureBlend),100f);
-            if(ibl!=null)ibl.setIntensity(35000f*(.14f+.86f*daylight)*cloud);
+            camera.setExposure(5.6f+5.4f*exposureBlend,1f/(60f+65f*exposureBlend),100f);
+            if(ibl!=null)ibl.setIntensity((110f+23500f*daylight)*cloud);
+            com.google.android.filament.View.FogOptions fog=streetFog;
+            fog.enabled=gameState[48]==0;
+            fog.density=weather==3?.035f:weather==1?.009f:weather==2?.014f:.003f;
+            fog.distance=weather==0?32f:3f;
+            fog.heightFalloff=.025f;
+            fog.color=new float[]{.012f+.53f*daylight,.019f+.59f*daylight,.035f+.65f*daylight};
+            view.setFogOptions(fog);
             boolean night=daylight<.16f;
             if(night!=nightVisible&&nightSky!=null){scene.setSkybox(night?nightSky:sky);nightVisible=night;}
         }
@@ -399,10 +413,7 @@ public final class MainActivity extends Activity {
         if(next!=weather){
             weather=next;weatherBlend=0;
             if(snowBanks!=0){if(weather==2)scene.addEntity(snowBanks);else scene.removeEntity(snowBanks);}
-            com.google.android.filament.View.FogOptions fog=new com.google.android.filament.View.FogOptions();
-            fog.enabled=weather!=0&&gameState[48]==0;fog.density=weather==3?.035f:weather==1?.009f:.014f;
-            fog.heightFalloff=.025f;fog.distance=3f;fog.color=new float[]{.64f,.70f,.74f};
-            view.setFogOptions(fog);
+
             
         }
     }
@@ -450,15 +461,22 @@ public final class MainActivity extends Activity {
         view.setAmbientOcclusionOptions(ao);
         view.setPostProcessingEnabled(!safeMode);
     }
-    private void updateActor(){
+    private final float[] lastRoll=new float[6],lastPitch=new float[6];
+    private float crouchBlend, strideLean;
+    private void updateActor(float dt){
         TransformManager tm=engine.getTransformManager();
         for(int i=0;i<6;i++){
             int base=29+i*3,cache=i*3;
-            if(lastCarPose[cache]==gameState[base]&&lastCarPose[cache+1]==gameState[base+1]&&lastCarPose[cache+2]==gameState[base+2])continue;
+            boolean occupied=hud.carMode && (int)gameState[28]==i;
+            float roll=occupied?gameState[59]:0,pitch=occupied?gameState[60]:0;
+            if(lastRoll[i]==roll && lastPitch[i]==pitch && lastCarPose[cache]==gameState[base]&&lastCarPose[cache+1]==gameState[base+1]&&lastCarPose[cache+2]==gameState[base+2])continue;
+            lastRoll[i]=roll;lastPitch[i]=pitch;
             lastCarPose[cache]=gameState[base];lastCarPose[cache+1]=gameState[base+1];lastCarPose[cache+2]=gameState[base+2];
             Matrix.setIdentityM(tempMatrix,0);
             Matrix.translateM(tempMatrix,0,gameState[base],0,gameState[base+1]);
             Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(gameState[base+2]),0,1,0);
+            Matrix.rotateM(tempMatrix,0,roll,0,0,1);
+            Matrix.rotateM(tempMatrix,0,pitch,1,0,0);
             Matrix.translateM(tempMatrix,0,-initialCarX[i],0,-initialCarZ[i]);
             if(carEntities[i]!=0)tm.setTransform(tm.getInstance(carEntities[i]),tempMatrix);
             if(glassEntities[i]!=0){
@@ -476,6 +494,7 @@ public final class MainActivity extends Activity {
             float openness=vehicleTransition>0?Math.min(1,Math.min(elapsed/.4f,vehicleTransition/.4f)):0;
             Matrix.setIdentityM(tempMatrix,0);
             Matrix.translateM(tempMatrix,0,.860000f,.660000f,.895000f);
+            openness=openness*openness*(3-2*openness);
             Matrix.rotateM(tempMatrix,0,-65*openness,0,1,0);
             tm.setTransform(tm.getInstance(driverDoors[transitionCar]),tempMatrix);
         }
@@ -502,12 +521,16 @@ public final class MainActivity extends Activity {
             }
             brokenCars[i]=true;
         }
+        float poseResponse=1f-(float)Math.exp(-11f*dt);
+        crouchBlend+=(gameState[26]-crouchBlend)*poseResponse;
+        strideLean+=(Math.min(1f,gameState[4]/5.4f)-strideLean)*poseResponse;
         setFrame(tm,0,gameState[4]>.1f?(int)(gameState[3]*1.3f)%8:8);
         if(actor!=0){
             Matrix.setIdentityM(tempMatrix,0);
             Matrix.translateM(tempMatrix,0,gameState[0],hud.third&&!hud.carMode&&detailedPlayer==null?gameState[24]+(gameState[4]>.1f?.025f*(float)Math.abs(Math.sin(gameState[3])):0f):-100f,gameState[1]);
-            if(gameState[26]>.5f)Matrix.scaleM(tempMatrix,0,1f,.66f,1f);
+            Matrix.scaleM(tempMatrix,0,1f,1f-.34f*crouchBlend,1f);
             Matrix.rotateM(tempMatrix,0,(float)-Math.toDegrees(gameState[2]),0,1,0);
+            Matrix.rotateM(tempMatrix,0,-4f*strideLean,1,0,0);
             tm.setTransform(tm.getInstance(actor),tempMatrix);
         }
         if(detailedPlayer!=null){
@@ -602,7 +625,7 @@ public final class MainActivity extends Activity {
                 if(rear!=brakeGlowVisible[i]&&brakeGlows[i]!=0){if(rear)scene.addEntity(brakeGlows[i]);else scene.removeEntity(brakeGlows[i]);brakeGlowVisible[i]=rear;}
             }
             hud.lookX=0;hud.lookY=0;
-            updateActor();
+            updateActor(dt);
             updatePedestrians(dt);updateWeapon(dt);
             updateLights(dt);if(pendingAutoWeather){pendingAutoWeather=false;weatherChoice=0;}placeFootprints(dt);
             if(driving&&gameState[16]>1){
