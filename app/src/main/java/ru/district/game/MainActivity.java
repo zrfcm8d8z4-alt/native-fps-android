@@ -228,6 +228,7 @@ public final class MainActivity extends Activity {
             tm.setTransform(tm.getInstance(e),tempMatrix);
         }
     }
+    private final int[] outdoorLights=new int[23];
     private final int[] streetPoleEntities=new int[17];
     private final float[] shownPoleAngles=new float[17];
     private static final float[] POLE_X={-5.75f,-5.75f,-5.75f,-5.75f,-5.75f,5.75f,5.75f,5.75f,5.75f,5.75f,-44,-12,12,44,7.15f,5.7f,-5.7f};
@@ -455,9 +456,20 @@ public final class MainActivity extends Activity {
                     .position(lx,2.95f,lz).intensity(42000f).falloff(5.5f).castShadows(false).build(engine,lamp);
                 scene.addEntity(lamp);interiorLights.add(lamp);
             }
+            int li=0;
+            for(int side:new int[]{-1,1})for(float z:new float[]{-39,-20,9,30,44})outdoorLights[li++]=makeOutdoorLight(side*4.5f,4.85f,z,18f,1f,.88f,.69f);
+            for(float x:new float[]{-44,-12,12,44})outdoorLights[li++]=makeOutdoorLight(x,5.02f,55,18f,1f,.88f,.69f);
+            outdoorLights[li++]=makeOutdoorLight(7.15f,4.95f,6.5f,16f,1f,.88f,.69f);
+            for(float x:new float[]{19,25})outdoorLights[li++]=makeOutdoorLight(x,3.24f,-11,11f,1f,.97f,.88f);
+            outdoorLights[li++]=makeOutdoorLight(22,3.05f,-15.4f,9f,1f,.97f,.88f);
+            outdoorLights[li++]=makeOutdoorLight(25,2.85f,4.1f,10f,1f,.91f,.76f);
+            outdoorLights[li++]=makeOutdoorLight(-25,2.75f,56.5f,9f,1f,.91f,.76f);
+            outdoorLights[li++]=makeOutdoorLight(-64.8f,2.3f,54.5f,10f,1f,.96f,.86f);
+            outdoorLights[li++]=makeOutdoorLight(-46,3.1f,54.8f,12f,1f,.96f,.86f);
+            outdoorLights[li++]=makeOutdoorLight(30,3.1f,42.4f,10f,1f,.89f,.72f);
             flashlightEntity=makeSpot(18f, .20f, .52f);
             headlightEntity=makeSpot(137.5f, .18f, .48f);
-            headlightRightEntity=makeSpot(110f, .18f, .48f);
+            headlightRightEntity=makeSpot(137.5f, .18f, .48f);
             policeHeadlight=makeSpot(65f,.14f,.45f);
             beaconRed=makeBeacon(1f,.02f,.01f);beaconBlue=makeBeacon(.02f,.10f,1f);
             inspectorEntity=asset.getFirstEntityByName("Inspector");
@@ -528,6 +540,12 @@ public final class MainActivity extends Activity {
             loading.setText("Не удалось запустить 3D-сцену.\n"+e.getClass().getSimpleName()+": "+e.getMessage());
         }
     }
+    private int makeOutdoorLight(float x,float y,float z,float range,float r,float g,float b){
+        int e=EntityManager.get().create();
+        new LightManager.Builder(LightManager.Type.SPOT).color(r,g,b).position(x,y,z).direction(0,-1,0)
+            .intensity(0).falloff(range).spotLightCone(.48f,1.05f).castShadows(false).build(engine,e);
+        scene.addEntity(e);return e;
+    }
     private int makeBeacon(float r,float g,float b){
         int e=EntityManager.get().create();
         new LightManager.Builder(LightManager.Type.POINT).color(r,g,b).intensity(0).falloff(14)
@@ -571,6 +589,8 @@ public final class MainActivity extends Activity {
             fog.color=new float[]{.012f+.53f*daylight,.019f+.59f*daylight,.035f+.65f*daylight};
             view.setFogOptions(fog);
             boolean night=daylight<.16f;
+            float outdoorPower=Math.max(0f,1f-daylight*3f);
+            for(int i=0;i<outdoorLights.length;i++)if(outdoorLights[i]!=0){boolean intact=i>=15||shownPoleAngles[i]<.15f;lm.setIntensity(lm.getInstance(outdoorLights[i]),intact&&gameState[48]==0?outdoorPower*(i<15?52000f:26000f):0f);}
             if(night!=nightVisible&&nightSky!=null){scene.setSkybox(night?nightSky:sky);nightVisible=night;}
         }
         LightManager lm=engine.getLightManager();
