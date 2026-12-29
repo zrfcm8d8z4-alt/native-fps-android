@@ -986,7 +986,7 @@ public final class MainActivity extends Activity {
             if(arrestPending){arrestAnim+=dt;if(arrestAnim>=1.8f){arrestPending=false;actionFlags=128;}}
             int flags=actionFlags|(hud.rearId!=-1?65536:0)|(hud.crouching?1:0)|(hud.jumpPulse?2:0)|(hud.handbrake?4:0)|(hud.refueling?8:0)|(interactPulse?16:0)|(purchasePulse?32:0);
             nativePedestrians(nativeGame,npcX,npcZ);
-            nativeStep(nativeGame,dt,vehicleTransition>0?0:hud.moveX,vehicleTransition>0?0:hud.moveY,hud.lookX,hud.lookY,hud.sprinting,hud.third,switchNow,flags|(uniformWorn()?16777216:0)|(staffDoorOpen?33554432:0)|(lockerOpen?67108864:0),gameState);
+            nativeStep(nativeGame,dt,vehicleTransition>0?0:hud.moveX,vehicleTransition>0?0:hud.moveY,hud.lookX,hud.lookY,hud.sprinting,hud.third,switchNow,flags|(uniformWorn()?16777216:0)|(staffDoorOpen?33554432:0)|(lockerOpen?67108864:0)|(nightVisible?134217728:0),gameState);
             boolean custodyNow=gameState[48]==5;
             int custodyKey=(custodyNow?1:0)+((int)gameState[89]<<1)+((int)gameState[135]<<2)+((int)gameState[136]<<3);
             if(custodyKey!=lastCustodyKey){if(custodyNow||lastCustodyKey>0)persistGame();lastCustodyKey=custodyKey;}
