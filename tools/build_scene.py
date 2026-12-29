@@ -378,33 +378,34 @@ for k,(cx,cz) in enumerate([(9.4,32),(-9.4,26),(9.4,18),(-9.4,12),(9.4,-1),(-9.4
 concrete=mat('Station concrete',(.34,.35,.33),.83,texture=grains((145,143,134),'concrete'))
 stationGreen=mat('Lukoil red fascia',(.72,.025,.045),.42,.15)
 stationSign=sign('ЛУКОЙЛ',(177,18,35))
-box('FillingStation',concrete,22,.025,-11,12,.10,10,2)
-box('FillingStation',asphalt,16,.012,-15,13,.065,5,4)
-for xx in (18,26):
-    for zz in (-14,-8):
-        box('FillingStation',white,xx,1.65,zz,.24,3.3,.24)
-box('FillingStation',white,22,3.45,-11,10,.28,8)
-box('FillingStation',stationGreen,22,3.65,-11,10.2,.30,8.2)
-face_panel('FillingStation',stationSign,22,3.59,-6.875,3.2,.34,1)
-for i,xx in enumerate((20,24)):
-    box('FillingStation',curb,xx,.13,-11,1.2,.22,2.1)
-    box('FillingStation',white,xx,.93,-11,.72,1.55,.62)
+box('FillingStation',concrete,47,.025,-11,20,.10,16,2)
+box('FillingStation',asphalt,26,.012,-22,42,.065,5,4)
+for xx in (39,55):
+    for zz in (-17,-5):
+        box('FillingStation',white,xx,1.65,zz,.24,3.3,.24,solid=True)
+box('FillingStation',white,47,3.45,-11,17,.28,13)
+box('FillingStation',stationGreen,47,3.65,-11,17.2,.30,13.2)
+face_panel('FillingStation',stationSign,47,3.59,-4.375,3.2,.34,1)
+for i,xx in enumerate((43.5,50.5)):
+    box('FillingStation',curb,xx,.13,-11,1.0,.12,1.8)
+    box('FillingStation',white,xx,.93,-11,.72,1.55,.62,solid=True)
     box('FillingStation',black,xx,1.28,-10.68,.51,.31,.035)
     box('FillingStation',stationGreen,xx,.70,-10.68,.66,.29,.035)
     box('FillingStation',rubber,xx+.43,.92,-11,.055,.9,.07)
     face_panel('FillingStation',sign(str(i+1),(177,18,35)),xx,1.55,-10.66,.35,.25,1)
-box('FillingStation',white,16,2.0,-6.8,.85,4,.32)
-box('FillingStation',stationGreen,16,3.75,-6.8,.9,.5,.36)
-face_panel('FillingStation',stationSign,16,3.75,-6.60,.8,.34,1)
+box('FillingStation',white,37,2.0,-4,.85,4,.32)
+box('FillingStation',stationGreen,37,3.75,-4,.9,.5,.36)
+face_panel('FillingStation',stationSign,37,3.75,-3.80,.8,.34,1)
 for i,label in enumerate(('АИ-92','АИ-95','ДТ')):
-    face_panel('FillingStation',sign(label,(30,33,36)),16,3.1-i*.48,-6.62,.76,.35,1)
+    face_panel('FillingStation',sign(label,(30,33,36)),37,3.1-i*.48,-3.82,.76,.35,1)
 # Walk-in shop entrance; interior is streamed as a separate room.
-box('FuelShopExterior',white,22,1.65,-17.8,9,3.3,4,2,True)
-box('FuelShopExterior',stationGreen,22,3.4,-17.8,9.2,.35,4.2)
-face_panel('FuelShopExterior',stationSign,22,2.95,-15.76,3,.4,1)
-box('FuelShopExterior',black,22,1.1,-15.74,1.6,2.2,.06)
-for xx in (19.4,24.6):
-    box('FuelShopExterior',black,xx,1.55,-15.74,2.8,1.7,.05)
+box('FuelShopExterior',white,47,1.65,-20.8,9,3.3,4,2,True)
+box('FuelShopExterior',stationGreen,47,3.4,-20.8,9.2,.35,4.2)
+face_panel('FuelShopExterior',stationSign,47,2.95,-18.76,3,.4,1)
+box('FuelShopExterior',black,47,1.1,-18.74,1.6,2.2,.06)
+for xx in (44.4,49.6):
+    box('FuelShopExterior',black,xx,1.55,-18.74,2.8,1.7,.05)
+box('FillingStation',asphalt,36,.012,-16,5,.065,12,4)
 # Wet patches are only visible during rain.
 wet=mat('Wet asphalt patches',(.075,.085,.09),.13,.30)
 for xx,zz,ww,dd in [(-2,-24,2.1,3.5),(2,-5,1.8,2.5),(-2,12,2.2,4),(2,25,2.6,3),(-1,37,2,2),(14,-14,3,2),(-17,-14,3,2)]:
