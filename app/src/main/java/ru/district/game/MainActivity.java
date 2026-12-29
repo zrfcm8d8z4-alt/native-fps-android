@@ -1421,7 +1421,7 @@ public final class MainActivity extends Activity {
                 p.setTextAlign(Paint.Align.CENTER);p.setTextSize(4);
                 c.drawText("ПОЛИЦИЯ",-46,56,p);p.setColor(0xffeba657);c.drawText("ГАРАЖ",30,34,p);
             }
-            p.setColor(0xff88a396);c.drawCircle(18,-5,2.4f,p);
+            p.setColor(0xff88a396);c.drawCircle(22,-11,2.4f,p);
             p.setColor(0xff7aafdb);c.drawCircle(27,29,2.5f,p);
             p.setColor(0xffddddad);c.drawCircle(25,4.5f,2,p);c.drawCircle(-25,58,2,p);
             p.setColor(0xffe6be65);c.drawCircle(gameState[20],gameState[21],2,p);
