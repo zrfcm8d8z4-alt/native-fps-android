@@ -570,9 +570,12 @@ public final class MainActivity extends Activity {
                 int e=panelEntities[i][j];if(e==0)continue;
                 System.arraycopy(panelRest[i][j],0,tempMatrix,0,16);
                 float severity=j<3?front:rear;
-                tempMatrix[14]+=(j<3?-.20f:.16f)*severity;
-                tempMatrix[13]+=(j==0||j==3?.075f:-.06f)*severity;
-                Matrix.rotateM(tempMatrix,0,(j==0?-12:j==3?11:6)*severity,1,0,0);
+                severity=severity*severity*.35f+severity*.65f;
+                tempMatrix[14]+=(j<3?-.34f:.29f)*severity;
+                tempMatrix[13]+=(j==0||j==3?.14f:-.11f)*severity;
+                Matrix.rotateM(tempMatrix,0,(j==0?-23:j==3?19:12)*severity,1,0,0);
+                Matrix.rotateM(tempMatrix,0,(j%2==0?7f:-8f)*severity,0,0,1);
+                Matrix.scaleM(tempMatrix,0,1f-.035f*severity,1f-.10f*severity,1f-.15f*severity);
                 tm.setTransform(tm.getInstance(e),tempMatrix);
             }
         }
