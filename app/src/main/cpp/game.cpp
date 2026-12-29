@@ -541,7 +541,7 @@ struct Game {
         bool crouch=(flags&1)!=0, jump=(flags&2)!=0, handbrake=(flags&4)!=0;
         if(flags&64)custody(true);
         if(flags&128)custody(false);
-        if((flags&4096) && policeState==3){pendingFine=stopReason=0;wanted=std::max(wanted,4);policeState=1;stopTimer=0;violationCooldown=7;}
+        if((flags&4096) && policeState==3){pendingFine=stopReason=0;wanted=std::max(wanted,4);policeState=2;stopTimer=0;violationCooldown=7;}
         if((flags&8192) && policeState==3 && wanted==0 && !pendingFine)clearCase();
         if((flags&16384) && policeState==3 && wanted==0 && pendingFine>0 && money>=pendingFine){money-=pendingFine;clearCase();}
         if(flags&256)repaint((flags>>9)&7);
