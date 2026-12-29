@@ -57,6 +57,7 @@ struct Game {
     bool weaponConfiscated=false; bool fineDue=false; float patrolClock=0;
     int pendingFine=0,stopReason=0;
     int wanted=0,policeState=0; double money=10000;
+    bool engineRunning=false; float starterTime=0;
     double preciseFuel=45; double prepaidFuel[2]{};
     bool lastJump=false; float worldTime=0; float crouchPose=0;
     int interior=0;float returnX=0,returnZ=0,health=100,brakeLevel=0;
@@ -257,7 +258,7 @@ struct Game {
         if(!inCar){
             int index=nearestCar();if(index<0)return;
             activeCar=index;auto &car=cars[index];
-            carX=car.x;carZ=car.z;carYaw=car.yaw;preciseFuel=car.fuel;
+            carX=car.x;carZ=car.z;carYaw=car.yaw;preciseFuel=car.fuel;engineRunning=false;starterTime=0;
             parkedBody=car.body;
             bi.RemoveBody(parkedBody);carInWorld=false;inCar=true;
             steering=bodyRoll=bodyPitch=footVX=footVZ=0;motionYaw=carYaw;
@@ -483,7 +484,7 @@ struct Game {
         const float previousVelocity=carVelocity;
         brakeLevel=(throttle<-.1f||handbrake)?1.f:0.f;
         if(handbrake)carVelocity=std::copysign(std::max(0.f,std::abs(carVelocity)-13.f*dt),carVelocity);
-        else if(throttle>.1f&&preciseFuel>0)carVelocity+=4.2f*dt;
+        else if(throttle>.1f&&preciseFuel>0&&engineRunning)carVelocity+=4.2f*dt;
         else if(throttle<-.1f)carVelocity-=carVelocity>0?8.5f*dt:2.4f*dt;
         else carVelocity*=std::exp(-.25f*dt);
         carVelocity=std::clamp(carVelocity,-3.2f,16.5f);
@@ -576,7 +577,8 @@ struct Game {
         bodyRoll+=(std::clamp(yawRate*carVelocity*.43f,-4.5f,4.5f)-bodyRoll)*damping;
         // Accelerated game fuel consumption, 24–45 L/100 km plus idle.
         const float litersPerMeter=.00024f+.00015f*std::max(0.f,throttle)+.00006f*velocityRatio;
-        preciseFuel=std::max(0.0,preciseFuel-(std::abs(distance*fraction)*litersPerMeter+(2.4/3600)*dt));
+        if(engineRunning)preciseFuel=std::max(0.0,preciseFuel-(std::abs(distance*fraction)*litersPerMeter+(2.4/3600)*dt));
+        if(preciseFuel<=0)engineRunning=false;
         fuel=static_cast<float>(preciseFuel);
         bool crossedNorth=oldZ>-9.5f && carZ<=-9.5f;
         bool crossedSouth=oldZ<-18.5f && carZ>=-18.5f;
@@ -623,6 +625,8 @@ struct Game {
         lastJump=jump;
         if(!inCar){jumpV-=12.f*dt;}
         if(inCar){
+            if(flags&1048576){if(engineRunning){engineRunning=false;starterTime=0;}else if(starterTime<=0)starterTime=.85f;}
+            if(starterTime>0){starterTime=std::max(0.f,starterTime-dt);if(starterTime==0&&preciseFuel>0)engineRunning=true;}
             drive(dt,side,forward,handbrake);
             carLook=std::clamp(carLook+lookX*.0035f,-1.7f,1.7f);
             if(std::abs(lookX)<.1f)carLook*=std::exp(-dt*.75f);
@@ -678,7 +682,7 @@ struct Game {
         out[23]=static_cast<float>(policeState);out[24]=jumpY;out[25]=atPump()?1.f:0.f;
         out[26]=crouch&&!inCar?1.f:0.f;out[27]=worldTime;
         out[86]=weaponConfiscated?1.f:0.f;out[87]=float(pendingFine);out[88]=float(stopReason);
-        out[89]=fineDue?1.f:0.f;out[135]=communityWork?1.f:0.f;out[136]=float(trashMask);out[137]=float(prepaidFuel[0]);out[138]=float(prepaidFuel[1]);
+        out[89]=fineDue?1.f:0.f;out[135]=communityWork?1.f:0.f;out[136]=float(trashMask);out[137]=float(prepaidFuel[0]);out[138]=float(prepaidFuel[1]);out[139]=engineRunning?1.f:0.f;out[140]=starterTime;
         for(size_t i=0;i<poles.size();i++){
             out[90+i*3]=poles[i].angle;out[91+i*3]=poles[i].dx;out[92+i*3]=poles[i].dz;
         }
@@ -710,9 +714,9 @@ extern "C" JNIEXPORT jlong JNICALL Java_ru_district_game_MainActivity_nativeCrea
     return reinterpret_cast<jlong>(new Game(boxes));
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeStep(JNIEnv* env,jclass,jlong ptr,jfloat dt,jfloat side,jfloat forward,jfloat dx,jfloat dy,jboolean sprint,jboolean third,jboolean enter,jint flags,jfloatArray output){
-    if(!ptr)return;float result[139]{};
+    if(!ptr)return;float result[141]{};
     reinterpret_cast<Game*>(ptr)->step(dt,side,forward,dx,dy,sprint,third,enter,flags,result);
-    env->SetFloatArrayRegion(output,0,std::min<jsize>(139,env->GetArrayLength(output)),result);
+    env->SetFloatArrayRegion(output,0,std::min<jsize>(141,env->GetArrayLength(output)),result);
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong ptr){
     delete reinterpret_cast<Game*>(ptr);
