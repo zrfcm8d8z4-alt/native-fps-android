@@ -237,8 +237,8 @@ public final class MainActivity extends Activity {
             super.onDraw(c);float w=getWidth(),h=getHeight(),rad=dp(49);
             float baseX=dp(83),baseY=h-dp(82);
             if(moveId!=-1){baseX=joyX;baseY=joyY;}
-            p.setStyle(Paint.Style.FILL);p.setColor(0x30222b30);c.drawCircle(baseX,baseY,rad,c);
-            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1.5f));p.setColor(0x88dde7e5);c.drawCircle(baseX,baseY,rad,c);
+            p.setStyle(Paint.Style.FILL);p.setColor(0x30222b30);c.drawCircle(baseX,baseY,rad,p);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1.5f));p.setColor(0x88dde7e5);c.drawCircle(baseX,baseY,rad,p);
             p.setStyle(Paint.Style.FILL);p.setColor(0xbbe1e9e9);c.drawCircle(baseX+moveX*rad*.70f,baseY-moveY*rad*.70f,dp(22),p);
             round(c,dp(16),dp(13),dp(147),dp(59),dp(9),0xBB182024);
             txt(c,"ДВОР 01",dp(27),dp(33),15,0xFFF0F2EF,Paint.Align.LEFT);
