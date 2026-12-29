@@ -506,14 +506,14 @@ box('GarageRow',light,30,3.25,38,1.7,.08,.28)
 building('DistrictStation',-46,61,13,9,2,0)
 face_panel('DistrictStation',sign('ПОЛИЦИЯ',(28,61,110)),-46,3.0,56.42,4.4,.58,-1)
 # Restricted police motor pool adjacent to the station.
-box('PoliceYard',asphalt,-31,.025,61,15,.10,14)
-for xx in (-38.5,-23.5):
+box('PoliceYard',asphalt,-61,.025,61,15,.10,14)
+for xx in (-68.5,-53.5):
     box('PoliceYard',steel,xx,1.25,61,.16,2.5,14,solid=True)
-box('PoliceYard',steel,-31,1.25,68,15,2.5,.16,solid=True)
-for xx in (-36,-26):
+box('PoliceYard',steel,-61,1.25,68,15,2.5,.16,solid=True)
+for xx in (-66,-56):
     box('PoliceYard',steel,xx,1.25,54,5,2.5,.16,solid=True)
 # Welded steel fence with three barbed-wire strands and visible barbs.
-for xx in (-38.5,-23.5):
+for xx in (-68.5,-53.5):
     for zz in range(54,69):
         box('PoliceYard',steel,xx,2.25,zz,.07,.45,.07)
     for yy in (2.18,2.34,2.50):
@@ -522,7 +522,7 @@ for xx in (-38.5,-23.5):
             zz=54+k*.25
             box('PoliceYard',steel,xx,yy,zz,.13,.025,.035)
             box('PoliceYard',steel,xx,yy,zz,.025,.12,.035)
-for zz,center,length in ((68,-31,15),(54,-36,5),(54,-26,5)):
+for zz,center,length in ((68,-61,15),(54,-66,5),(54,-56,5)):
     for k in range(int(length)+1):
         xx=center-length/2+k
         box('PoliceYard',steel,xx,2.25,zz,.07,.45,.07)
@@ -532,15 +532,15 @@ for zz,center,length in ((68,-31,15),(54,-36,5),(54,-26,5)):
             xx=center-length/2+k*.25
             box('PoliceYard',steel,xx,yy,zz,.035,.025,.13)
             box('PoliceYard',steel,xx,yy,zz,.035,.12,.025)
-box('PoliceYard',concrete,-34.8,.12,55.8,2.1,.24,2.5)
-box('PoliceYard',concrete,-34.8,1.15,57,2.1,2.3,.16,solid=True)
-box('PoliceYard',steel,-35.8,1.15,55.8,.15,2.3,2.5,solid=True)
-box('PoliceYard',steel,-34.8,2.4,55.8,2.4,.18,2.8)
-box('PoliceYard',concrete,-33.5,.55,54,.35,1.1,.35,solid=True)
-box('PoliceYardBarrier',white,-31,1.05,54,4.7,.13,.16,solid=True)
-for xx in (-32.8,-31.6,-30.4,-29.2):
+box('PoliceYard',concrete,-64.8,.12,55.8,2.1,.24,2.5)
+box('PoliceYard',concrete,-64.8,1.15,57,2.1,2.3,.16,solid=True)
+box('PoliceYard',steel,-65.8,1.15,55.8,.15,2.3,2.5,solid=True)
+box('PoliceYard',steel,-64.8,2.4,55.8,2.4,.18,2.8)
+box('PoliceYard',concrete,-63.5,.55,54,.35,1.1,.35,solid=True)
+box('PoliceYardBarrier',white,-61,1.05,54,4.7,.13,.16,solid=True)
+for xx in (-62.8,-61.6,-60.4,-59.2):
     box('PoliceYardBarrier',stationGreen,xx,1.05,54,.48,.14,.17)
-for xx in (-34,-28):
+for xx in (-64,-58):
     for dx in (-1.35,1.35):
         box('PoliceYard',white,xx+dx,.09,64,.08,.015,5.6)
     box('PoliceYard',white,xx,.09,66.8,2.7,.015,.08)
@@ -805,7 +805,7 @@ outfits.append(((.075,.19,.29),(.075,.19,.29)))
 dress('Mechanic',len(outfits)-1)
 for n in g['nodes']:
     if n.get('name','').startswith('Mechanic_Walk'):n['scale']=[0,0,0]
-for i,xx in enumerate((-34,-28)):
+for i,xx in enumerate((-64,-58)):
     yg='YardLivery'+str(i)
     for side in (-1,1):
         box(yg,police_blue,xx+side*1.025,.80,64,.026,.11,2.25)
@@ -814,7 +814,7 @@ for i,xx in enumerate((-34,-28)):
     box(yg,stationGreen,xx-.28,1.58,64,.53,.13,.28)
     face_panel(yg,police_mark,xx,.74,66.27,.55,.18,1)
     models.instance('sedan','YardPolice'+str(i),(xx,0,64),rotation=(0,1,0,0),scale=(.975,1,.93),paint=(.72,.74,.72),extra=[node(yg,mesh(yg,groups[yg]))])
-models.instance('inspector','YardGuard',(-34.8,0,55.8))
+models.instance('inspector','YardGuard',(-64.8,0,55.8))
 models.instance('inspector','Inspector')
 models.instance('inspector','DutyOfficer')
 for i in range(2):
