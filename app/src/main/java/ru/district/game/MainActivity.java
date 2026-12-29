@@ -115,6 +115,7 @@ public final class MainActivity extends Activity {
     private String gameClock(){int m=(int)gameMinutes();return String.format(Locale.ROOT,"%02d:%02d",m/60,m%60);}
     private final int[][] signalEntities=new int[2][3];
     private int signalPhase=-1;
+    private int disguiseActor;
     private int actor, legLeft, legRight, armLeft, armRight;
     private final int[][] animatedFrames=new int[6][9];
     private final int[] npcRoots=new int[4];
@@ -341,6 +342,7 @@ public final class MainActivity extends Activity {
             resourceLoader.loadResources(asset);
             scene.addEntities(asset.getEntities());
             actor=asset.getFirstEntityByName("PlayerRoot");
+            disguiseActor=asset.getFirstEntityByName("PlayerDisguise");
             for(int i=0;i<5;i++){
                 String name=i==0?"PlayerRoot":"NPC"+(i-1);
                 for(int j=0;j<9;j++)animatedFrames[i][j]=asset.getFirstEntityByName(name+"_"+(j==8?"Idle":"Walk"+j));
@@ -728,7 +730,7 @@ public final class MainActivity extends Activity {
         translateNode(tm,yardBarrier,0,gameState[142],0);
         translateNode(tm,chiefKeys,0,inventoryCount("chief_key")>0?-100:0,0);
         translateNode(tm,lockerDoor,0,lockerOpen?2.3f:0,0);
-        translateNode(tm,inspectorUniform,0,inventoryCount("inspector_uniform")>0?-100:0,0);
+        translateNode(tm,inspectorUniform,0,(uniformWorn()||inventoryCount("inspector_uniform")>0)?-100:0,0);
         translateNode(tm,cellGate,gameState[63]>0?0:2.55f,0,0);
         if(dutyOfficer!=0){
             Matrix.setIdentityM(tempMatrix,0);
@@ -831,9 +833,15 @@ public final class MainActivity extends Activity {
         }
         setFrame(tm,0,pose>=0?-1:gameState[4]>.1f?(int)(gameState[3]*1.3f)%8:8);
         updateWheels(tm,dt);
+        if(disguiseActor!=0){
+            Matrix.setIdentityM(tempMatrix,0);
+            Matrix.translateM(tempMatrix,0,actorX,uniformWorn()&&hud.third&&(!hud.carMode||boarding)?actorY:-100f,actorZ);
+            Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(actorHeading),0,1,0);
+            tm.setTransform(tm.getInstance(disguiseActor),tempMatrix);
+        }
         if(actor!=0){
             Matrix.setIdentityM(tempMatrix,0);
-            Matrix.translateM(tempMatrix,0,actorX,hud.third&&(!hud.carMode||boarding)&&detailedPlayer==null?actorY+(gameState[4]>.1f?.025f*(float)Math.abs(Math.sin(gameState[3])):0f):-100f,actorZ);
+            Matrix.translateM(tempMatrix,0,actorX,!uniformWorn()&&hud.third&&(!hud.carMode||boarding)&&detailedPlayer==null?actorY+(gameState[4]>.1f?.025f*(float)Math.abs(Math.sin(gameState[3])):0f):-100f,actorZ);
             // Preserve foot contact until articulated crouch frames are available.
             Matrix.rotateM(tempMatrix,0,(float)-Math.toDegrees(actorHeading),0,1,0);
             Matrix.rotateM(tempMatrix,0,-4f*strideLean-18f*bend,1,0,0);
@@ -1033,17 +1041,18 @@ public final class MainActivity extends Activity {
         getPreferences(0).edit().putInt("inventory_"+key,next).commit();
     }
     private boolean nearLocker(){return gameState[48]==5&&Math.hypot(gameState[0]-185,gameState[2]-2.1)<1.3;}
-    private boolean nearUniform(){return gameState[48]==5&&lockerOpen&&inventoryCount("inspector_uniform")==0&&Math.hypot(gameState[0]-182.5,gameState[2]-3.6)<1.5;}
+    private boolean nearUniform(){return gameState[48]==5&&lockerOpen&&!uniformWorn()&&inventoryCount("inspector_uniform")==0&&Math.hypot(gameState[0]-182.5,gameState[2]-3.6)<1.5;}
     private boolean nearChiefKeys(){return gameState[48]==5&&inventoryCount("chief_key")==0&&Math.hypot(gameState[0]-185.65,gameState[2]-2.55)<1.5;}
     private boolean changingClothes;
     private boolean uniformWorn(){return getPreferences(0).getBoolean("uniform_worn",false);}
     private void changeClothes(){
-        if(changingClothes||inventoryCount("inspector_uniform")==0)return;
+        if(changingClothes||(!uniformWorn()&&inventoryCount("inspector_uniform")==0))return;
         changingClothes=true;hud.reset();saveMessage="Переодевание • 3 секунды";saveMessageTime=3;
         actionFlags|=8388608;
         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{
             if(destroyed)return;
-            getPreferences(0).edit().putBoolean("uniform_worn",!uniformWorn()).commit();
+            boolean equip=!uniformWorn();
+            getPreferences(0).edit().putBoolean("uniform_worn",equip).putInt("inventory_civilian_clothes",equip?1:0).putInt("inventory_inspector_uniform",equip?0:1).commit();
             changingClothes=false;actionFlags|=8388608;
             saveMessage=uniformWorn()?"Форма надета":"Обычная одежда надета";saveMessageTime=3;
         },3000);
@@ -1051,10 +1060,10 @@ public final class MainActivity extends Activity {
     private void showInventory(){
         int food=inventoryCount("food");
         new AlertDialog.Builder(this).setTitle("Инвентарь")
-            .setItems(new String[]{"Продукты × "+food,"Документы",inventoryCount("chief_key")>0?"Связка ключей начальника • магнитный пропуск":"Нет ключей",inventoryCount("inspector_uniform")>0?(uniformWorn()?"Обычная одежда • переодеться":"Форма инспектора ДПС • надеть"):"Нет формы","Закрыть"},(d,n)->{
+            .setItems(new String[]{"Продукты × "+food,"Документы",inventoryCount("chief_key")>0?"Связка ключей начальника • магнитный пропуск":"Нет ключей",(uniformWorn()||inventoryCount("inspector_uniform")>0)?(uniformWorn()?"Обычная одежда • переодеться":"Форма инспектора ДПС • надеть"):"Нет формы","Закрыть"},(d,n)->{
                 if(n==0&&food>0)new AlertDialog.Builder(this).setTitle("Продукты × "+food)
                     .setItems(new String[]{"Выбросить один предмет","Назад"},(dd,k)->{if(k==0)inventoryChange("food",-1);showInventory();}).show();
-                else if(n==3&&inventoryCount("inspector_uniform")>0)changeClothes();
+                else if(n==3&&(uniformWorn()||inventoryCount("inspector_uniform")>0))changeClothes();
                 else if(n==1)new AlertDialog.Builder(this).setTitle("Документы").setMessage("Паспорт и водительское удостоверение").setPositiveButton("Назад",(dd,k)->showInventory()).show();
             }).show();
     }
