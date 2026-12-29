@@ -505,6 +505,26 @@ box(group,light,30,3.22,40.0,2.2,.07,.20)
 box('GarageRow',light,30,3.25,38,1.7,.08,.28)
 building('DistrictStation',-46,61,13,9,2,0)
 face_panel('DistrictStation',sign('ПОЛИЦИЯ',(28,61,110)),-46,3.0,56.42,4.4,.58,-1)
+# Restricted police motor pool adjacent to the station.
+box('PoliceYard',asphalt,-31,.025,61,15,.10,14)
+for xx in (-38.5,-23.5):
+    box('PoliceYard',steel,xx,1.05,61,.16,2.1,14,solid=True)
+box('PoliceYard',steel,-31,1.05,68,15,2.1,.16,solid=True)
+for xx in (-36,-26):
+    box('PoliceYard',steel,xx,1.05,54,5,2.1,.16,solid=True)
+box('PoliceYard',concrete,-34.8,.12,55.8,2.1,.24,2.5)
+box('PoliceYard',concrete,-34.8,1.15,57,2.1,2.3,.16,solid=True)
+box('PoliceYard',steel,-35.8,1.15,55.8,.15,2.3,2.5,solid=True)
+box('PoliceYard',steel,-34.8,2.4,55.8,2.4,.18,2.8)
+box('PoliceYard',concrete,-33.5,.55,54,.35,1.1,.35,solid=True)
+box('PoliceYardBarrier',white,-31,1.05,54,4.7,.13,.16)
+for xx in (-32.8,-31.6,-30.4,-29.2):
+    box('PoliceYardBarrier',stationGreen,xx,1.05,54,.48,.14,.17)
+for xx in (-34,-28):
+    for dx in (-1.35,1.35):
+        box('PoliceYard',white,xx+dx,.09,64,.08,.015,5.6)
+    box('PoliceYard',white,xx,.09,66.8,2.7,.015,.08)
+    box('PoliceYard',concrete,xx,.35,64,1.9,.7,4.3,solid=True)
 # Separate playable interiors, accessed through entrance interactions.
 interiorwall=mat('Interior plaster',(.68,.66,.59),.95)
 woodfloor=mat('Apartment floor',(.36,.23,.13),.85,texture=grains((169,137,96),'concrete'))
@@ -765,6 +785,9 @@ outfits.append(((.075,.19,.29),(.075,.19,.29)))
 dress('Mechanic',len(outfits)-1)
 for n in g['nodes']:
     if n.get('name','').startswith('Mechanic_Walk'):n['scale']=[0,0,0]
+for i,xx in enumerate((-34,-28)):
+    models.instance('sedan','YardPolice'+str(i),(xx,0,64),rotation=(0,1,0,0),scale=(.975,1,.93),paint=(.72,.74,.72))
+models.instance('inspector','YardGuard',(-34.8,0,55.8))
 models.instance('inspector','Inspector')
 models.instance('inspector','DutyOfficer')
 for i in range(2):
