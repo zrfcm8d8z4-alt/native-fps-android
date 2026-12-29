@@ -661,6 +661,8 @@ struct Game {
         bool authorized=!(inCar&&activeCar==6)&&policeState==1&&std::hypot(policeX+61,policeZ-54)<4.0f;
         authorized=authorized||(officerVisible()&&std::hypot(officerX+61,officerZ-54)<1.6f);
         authorized=authorized||(uniformAccess&&!interior&&std::hypot((inCar?carX:x)+61,(inCar?carZ:z)-54)<3.5f);
+        authorized=authorized||((flags&134217728)&&inCar&&activeCar>=6&&std::hypot(carX+61,carZ-54)<5.f);
+        authorized=authorized||(yardGateLift>0.1f&&inCar&&std::abs(carX+61)<3.2f&&std::abs(carZ-54)<3.1f);
         yardGateLift+=std::clamp((authorized?2.8f:0.f)-yardGateLift,-dt*2.f,dt*2.f);
         if(hasYardGate)physics.GetBodyInterface().SetPositionAndRotation(yardGateBody,RVec3(-61,1.05f+yardGateLift,54),Quat::sIdentity(),EActivation::DontActivate);
         if(enter && interior==0)toggleVehicle();
