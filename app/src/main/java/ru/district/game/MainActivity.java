@@ -144,7 +144,7 @@ public final class MainActivity extends Activity {
     private float recoil;
     private boolean custodyDialog=false;
     private long nativeGame;
-    private final float[] gameState = new float[86], tempMatrix = new float[16];
+    private final float[] gameState = new float[87], tempMatrix = new float[16];
     private FrameLayout root;
     private SurfaceView surface;
     private Hud hud;
@@ -706,6 +706,7 @@ public final class MainActivity extends Activity {
             actionFlags=0;interactPulse=purchasePulse=false;
             if(gameState[23]==3 && !custodyDialog)showCustody();
             hud.jumpPulse=false;
+            if(gameState[86]>.5f){weapon=0;magazine=0;reserveAmmo=0;fireHeld=false;weaponWheel=false;reloadRemaining=0;}
             boolean inside=gameState[48]>0;
             if(inside!=lastInterior){hud.third=!inside;lastInterior=inside;}
             if(gameState[23]>.5f){policeNoticeAge=wasPoliceNotice?policeNoticeAge+dt:0;wasPoliceNotice=true;}
@@ -1096,7 +1097,7 @@ public final class MainActivity extends Activity {
                 if(weaponWheel){
                     magazines[weapon]=magazine;weapon=y<h/2?0:x<w/2?1:2;weaponWheel=false;reloadRemaining=0;magazine=magazines[weapon];return true;
                 }
-                if(!carMode&&Math.abs(x-(w-dp(137)))<dp(35)&&Math.abs(y-(h-dp(150)))<dp(35)){weaponWheel=true;return true;}
+                if(gameState[86]<.5f&&!carMode&&Math.abs(x-(w-dp(137)))<dp(35)&&Math.abs(y-(h-dp(150)))<dp(35)){weaponWheel=true;return true;}
                 if(!carMode&&weapon>0&&Math.abs(x-(w-dp(215)))<dp(35)){
                     if(Math.abs(y-(h-dp(69)))<dp(35)){fireHeld=true;fireId=id;return true;}
                     if(Math.abs(y-(h-dp(150)))<dp(35)&&reserveAmmo>0&&reloadRemaining<=0){reloadRemaining=1.8f;return true;}
