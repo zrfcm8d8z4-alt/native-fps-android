@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-feature android:name="android.hardware.vulkan.level" android:version="1" android:required="true"/>
-    <application android:label="Двор 01" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:allowBackup="false" android:hardwareAccelerated="true" android:supportsRtl="true">
+    <application android:label="Двор 01" android:icon="@drawable/ic_dvor" android:roundIcon="@drawable/ic_dvor" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:allowBackup="false" android:hardwareAccelerated="true" android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="landscape" android:configChanges="orientation|screenSize|keyboardHidden|density">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
