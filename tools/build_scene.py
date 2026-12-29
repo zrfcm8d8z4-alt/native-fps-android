@@ -560,6 +560,7 @@ for idx in range(1,6):
             for yy in (1.38,1.48,1.58,1.68):box(group,black,xx+dx,yy,3.575,.48,.012,.008)
         for yy,col in ((2.65,(.88,.88,.88)),(2.51,(.06,.20,.63)),(2.37,(.70,.045,.05))):
             box(group,mat('Flag stripe '+str(yy),col),xx-3.25,yy,3.59,.75,.14,.025)
+        face_panel(group,sign('ВЫХОД',(35,90,55)),xx+4.85,2.2,1.6,.8,.25,-1)
         box(group,light,xx,3.26,2.2,2.0,.06,.36)
         box(group,light,xx,3.26,4.4,2.0,.06,.28)
         colliders.append((xx,1.7,3.75,10,3.4,.20))
