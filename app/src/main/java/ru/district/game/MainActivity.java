@@ -228,10 +228,10 @@ public final class MainActivity extends Activity {
             tm.setTransform(tm.getInstance(e),tempMatrix);
         }
     }
-    private final int[] streetPoleEntities=new int[15];
-    private final float[] shownPoleAngles=new float[15];
-    private static final float[] POLE_X={-5.75f,-5.75f,-5.75f,-5.75f,-5.75f,5.75f,5.75f,5.75f,5.75f,5.75f,-44,-12,12,44,7.15f};
-    private static final float[] POLE_Z={-39,-20,9,30,44,-39,-20,9,30,44,55,55,55,55,6.5f};
+    private final int[] streetPoleEntities=new int[17];
+    private final float[] shownPoleAngles=new float[17];
+    private static final float[] POLE_X={-5.75f,-5.75f,-5.75f,-5.75f,-5.75f,5.75f,5.75f,5.75f,5.75f,5.75f,-44,-12,12,44,7.15f,5.7f,-5.7f};
+    private static final float[] POLE_Z={-39,-20,9,30,44,-39,-20,9,30,44,55,55,55,55,6.5f,-9.5f,-18.5f};
     private int workshopGate,cellGate,officerWalker,dutyOfficer,actionFlags;
     private final int[] stationStaff=new int[2], trashEntities=new int[10];
     private float officerLastX,officerLastZ,officerGait; private boolean officerTracked;
@@ -274,7 +274,7 @@ public final class MainActivity extends Activity {
     private float arrestAnim=0;
     private boolean arrestPending=false;
     private long nativeGame;
-    private final float[] gameState = new float[149], tempMatrix = new float[16];
+    private final float[] gameState = new float[155], tempMatrix = new float[16];
     private FrameLayout root;
     private SurfaceView surface;
     private Hud hud;
@@ -463,7 +463,7 @@ public final class MainActivity extends Activity {
             dutyOfficer=asset.getFirstEntityByName("DutyOfficer");
             for(int i=0;i<2;i++)stationStaff[i]=asset.getFirstEntityByName("StationStaff"+i);
             for(int i=0;i<10;i++)trashEntities[i]=asset.getFirstEntityByName("Trash"+i);
-            for(int i=0;i<15;i++)streetPoleEntities[i]=asset.getFirstEntityByName("StreetPole"+i);
+            for(int i=0;i<17;i++)streetPoleEntities[i]=asset.getFirstEntityByName(i<15?"StreetPole"+i:"SignalBody"+(i-15));
             redMesh=asset.getFirstEntityByName("BeaconRedMesh");blueMesh=asset.getFirstEntityByName("BeaconBlueMesh");
             // The licensed, detailed models are optional when their publisher cannot be reached during CI.
             android.util.Log.i("District","INIT: optional player");
@@ -744,15 +744,17 @@ public final class MainActivity extends Activity {
             tm.setTransform(tm.getInstance(driverDoors[doorCar]),tempMatrix);
         }
 
-        for(int i=0;i<15;i++){
-            float angle=gameState[90+i*3];
+        for(int i=0;i<17;i++){
+            int k=i<15?90+i*3:149+(i-15)*3;
+            float angle=gameState[k];
             if(streetPoleEntities[i]==0 || shownPoleAngles[i]==angle)continue;
             shownPoleAngles[i]=angle;
             Matrix.setIdentityM(tempMatrix,0);
             Matrix.translateM(tempMatrix,0,POLE_X[i],.12f*(float)Math.sin(angle),POLE_Z[i]);
-            Matrix.rotateM(tempMatrix,0,(float)Math.toDegrees(angle),gameState[92+i*3],0,-gameState[91+i*3]);
+            Matrix.rotateM(tempMatrix,0,(float)Math.toDegrees(angle),gameState[k+2],0,-gameState[k+1]);
             Matrix.translateM(tempMatrix,0,-POLE_X[i],0,-POLE_Z[i]);
             tm.setTransform(tm.getInstance(streetPoleEntities[i]),tempMatrix);
+            if(i>=15)for(int e:signalEntities[i-15])if(e!=0)tm.setTransform(tm.getInstance(e),tempMatrix);
         }
         for(int i=0;i<10;i++)translateNode(tm,trashEntities[i],0,gameState[135]>.5f&&(((int)gameState[136]&(1<<i))==0)?0:-100,0);
         translateNode(tm,workshopGate,0,gameState[62],0);
