@@ -529,9 +529,40 @@ for idx in range(1,6):
             box(group,steel,xx+side*1.49,1.85,3.65,.06,1.4,.08)
         box(group,interiorwall,xx,2.9,3.75,3.3,.8,.18,solid=True)
         box(group,steel,xx,2.52,3.65,3,.06,.08)
-        colliders.append((xx,.9,4.35,.6,1.8,.55))
-        box(group,steel,xx+3.5,1.1,4.65,1.1,2.2,.12)
-        box(group,steel,xx+3.15,1.0,4.55,.14,.05,.10)
+        # Full-width secure partition, with a locked staff-only steel door.
+        box(group,interiorwall,xx-3.3,1.7,3.75,3.4,3.4,.20,solid=True)
+        box(group,interiorwall,xx+2.35,1.7,3.75,1.4,3.4,.20,solid=True)
+        box(group,interiorwall,xx+4.65,1.7,3.75,.7,3.4,.20,solid=True)
+        box(group,interiorwall,xx+3.75,2.85,3.75,1.4,1.1,.20,solid=True)
+        box(group,steel,xx+3.75,1.1,3.75,1.4,2.2,.16,solid=True)
+        box(group,black,xx+2.94,1.35,3.59,.18,.26,.08)
+        box(group,light,xx+2.94,1.43,3.54,.08,.035,.02)
+        face_panel(group,sign('СЛУЖЕБНЫЙ ВХОД',(47,57,65)),xx+3.75,2.5,3.61,1.35,.24,-1)
+        # Desk and chair behind the open reception window.
+        box(group,woodfloor,xx,.82,4.02,2.7,.12,.43)
+        box(group,steel,xx,.46,4.55,.48,.10,.45)
+        box(group,sofa,xx,.79,4.79,.48,.65,.10)
+        for dx in (-.19,.19):
+            for dz in (4.39,4.70):box(group,steel,xx+dx,.22,dz,.045,.44,.045)
+        box(group,black,xx-.83,1.37,4.02,.52,.36,.10)
+        box(group,steel,xx-.83,1.14,4.02,.13,.15,.13)
+        box(group,black,xx-.83,.91,3.93,.48,.035,.17)
+        box(group,white,xx+.70,.91,4.02,.38,.045,.27)
+        box(group,black,xx+1.05,.94,4.03,.22,.10,.20)
+        # Public waiting area and Russian police information boards.
+        for dx in (-3.8,-2.9):
+            box(group,sofa,xx+dx,.48,2.9,.78,.13,.55,solid=True)
+            box(group,sofa,xx+dx,.84,3.16,.78,.65,.10)
+            for sx in (-.3,.3):box(group,steel,xx+dx+sx,.22,2.9,.05,.44,.45)
+        face_panel(group,sign('ИНФОРМАЦИЯ ДЛЯ ГРАЖДАН',(35,60,95)),xx-3.25,2.05,3.60,2.8,.42,-1)
+        for dx in (-4.1,-3.25,-2.4):
+            box(group,white,xx+dx,1.53,3.60,.67,.55,.035)
+            for yy in (1.38,1.48,1.58,1.68):box(group,black,xx+dx,yy,3.575,.48,.012,.008)
+        for yy,col in ((2.65,(.88,.88,.88)),(2.51,(.06,.20,.63)),(2.37,(.70,.045,.05))):
+            box(group,mat('Flag stripe '+str(yy),col),xx-3.25,yy,3.59,.75,.14,.025)
+        box(group,light,xx,3.26,2.2,2.0,.06,.36)
+        box(group,light,xx,3.26,4.4,2.0,.06,.28)
+        colliders.append((xx,1.7,3.75,10,3.4,.20))
         box(group,steel,xx+3.7,.45,-3.8,.65,.9,.65)
         for yy in (.12,.24,.36):
             box(group,steel,xx-4.7,yy,-2,.08,.04,4.5)
@@ -690,6 +721,21 @@ for n in g['nodes']:
     if n.get('name','').startswith('Mechanic_Walk'):n['scale']=[0,0,0]
 models.instance('inspector','Inspector')
 models.instance('inspector','DutyOfficer')
+# Deform only the duty officer mesh into a seated pose; patrol inspector is unchanged.
+for n in g['nodes']:
+    if not n.get('name','').startswith('DutyOfficer') or 'mesh' not in n:continue
+    model=copy.deepcopy(g['meshes'][n['mesh']])
+    for prim in model['primitives']:
+        coords=array_values(prim['attributes']['POSITION'],'<fff')
+        p=[]
+        for x,y,z in coords:
+            if y>=.88: ny=y-.40;nz=z
+            elif y>=.44: ny=.48;nz=z-(.88-y)*.90
+            else: ny=.04+y;nz=z-.396
+            p.extend((x,ny,nz))
+        mins=[min(p[k::3]) for k in range(3)];maxs=[max(p[k::3]) for k in range(3)]
+        prim['attributes']['POSITION']=accessor(array.array('f',p).tobytes(),'VEC3',len(p)//3,5126,34962,(mins,maxs))
+    g['meshes'].append(model);n['mesh']=len(g['meshes'])-1
 models.instance('player-cycle','OfficerWalk')
 outfits.append(((.065,.11,.21),(.075,.10,.14)))
 dress('OfficerWalk',len(outfits)-1)
