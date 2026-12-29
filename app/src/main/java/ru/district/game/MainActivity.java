@@ -50,7 +50,7 @@ public final class MainActivity extends Activity {
     private Skybox sky, nightSky;
     private boolean nightVisible=false;
     private int cameraEntity, sunEntity;
-    private int yardBarrier,chiefKeys,lockerDoor,inspectorUniform; private boolean lockerOpen;
+    private int yardBarrier,chiefKeys,lockerDoor,inspectorUniform; private boolean lockerOpen,staffDoorOpen; private int staffDoor;
     private final int[] yardVehicles=new int[2];
     private int policeCar, wetPatches, snowBanks;
     private final int[] carEntities=new int[6],glassEntities=new int[6],shardEntities=new int[6],dustEntities=new int[6];
@@ -351,7 +351,7 @@ public final class MainActivity extends Activity {
             workshopGate=asset.getFirstEntityByName("WorkshopGate");
             yardBarrier=asset.getFirstEntityByName("PoliceYardBarrier");
             chiefKeys=asset.getFirstEntityByName("ChiefKeys");
-            lockerDoor=asset.getFirstEntityByName("LockerDoor");inspectorUniform=asset.getFirstEntityByName("InspectorUniform");
+            staffDoor=asset.getFirstEntityByName("StaffDoor");lockerDoor=asset.getFirstEntityByName("LockerDoor");inspectorUniform=asset.getFirstEntityByName("InspectorUniform");
             for(int i=0;i<2;i++)yardVehicles[i]=asset.getFirstEntityByName("YardPolice"+i);
             cellGate=asset.getFirstEntityByName("CellGate");
             officerWalker=asset.getFirstEntityByName("OfficerWalk");
@@ -729,6 +729,7 @@ public final class MainActivity extends Activity {
         translateNode(tm,workshopGate,0,gameState[62],0);
         translateNode(tm,yardBarrier,0,gameState[142],0);
         translateNode(tm,chiefKeys,0,inventoryCount("chief_key")>0?-100:0,0);
+        translateNode(tm,staffDoor,0,staffDoorOpen?2.3f:0,0);
         translateNode(tm,lockerDoor,0,lockerOpen?2.3f:0,0);
         translateNode(tm,inspectorUniform,0,(uniformWorn()||inventoryCount("inspector_uniform")>0)?-100:0,0);
         translateNode(tm,cellGate,gameState[63]>0?0:2.55f,0,0);
@@ -954,7 +955,7 @@ public final class MainActivity extends Activity {
             if(arrestPending){arrestAnim+=dt;if(arrestAnim>=1.8f){arrestPending=false;actionFlags=128;}}
             int flags=actionFlags|(hud.rearId!=-1?65536:0)|(hud.crouching?1:0)|(hud.jumpPulse?2:0)|(hud.handbrake?4:0)|(hud.refueling?8:0)|(interactPulse?16:0)|(purchasePulse?32:0);
             nativePedestrians(nativeGame,npcX,npcZ);
-            nativeStep(nativeGame,dt,vehicleTransition>0?0:hud.moveX,vehicleTransition>0?0:hud.moveY,hud.lookX,hud.lookY,hud.sprinting,hud.third,switchNow,flags|(uniformWorn()?16777216:0),gameState);
+            nativeStep(nativeGame,dt,vehicleTransition>0?0:hud.moveX,vehicleTransition>0?0:hud.moveY,hud.lookX,hud.lookY,hud.sprinting,hud.third,switchNow,flags|(uniformWorn()?16777216:0)|(staffDoorOpen?33554432:0),gameState);
             boolean custodyNow=gameState[48]==5;
             int custodyKey=(custodyNow?1:0)+((int)gameState[89]<<1)+((int)gameState[135]<<2)+((int)gameState[136]<<3);
             if(custodyKey!=lastCustodyKey){if(custodyNow||lastCustodyKey>0)persistGame();lastCustodyKey=custodyKey;}
@@ -1135,7 +1136,7 @@ public final class MainActivity extends Activity {
         if(action==4 && gameState[48]==5 && gameState[89]>.5f){
             saveMessage="Сначала оплатите штраф или выполните общественные работы";saveMessageTime=4;return;
         }
-        if(action==12){saveMessage="Доступ закрыт: нужен служебный магнитный ключ или код";saveMessageTime=4;return;}
+        if(action==12){if(inventoryCount("chief_key")>0){staffDoorOpen=!staffDoorOpen;saveMessage=staffDoorOpen?"Служебная дверь открыта":"Служебная дверь закрыта";}else saveMessage="Нужен магнитный пропуск";saveMessageTime=4;return;}
         if(action==11){
             if(gameState[89]<.5f){saveMessage="Дежурный: задолженности нет, можете выйти";saveMessageTime=4;return;}
             if(gameState[135]>.5f && Integer.bitCount((int)gameState[136])<10){saveMessage="Соберите весь мусор: "+Integer.bitCount((int)gameState[136])+"/10";saveMessageTime=4;return;}
