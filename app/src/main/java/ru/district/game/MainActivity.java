@@ -1287,7 +1287,8 @@ public final class MainActivity extends Activity {
                     txt(c,"★",sx,sy,19,0xffffd66b,Paint.Align.CENTER);c.restore();}
             }
             drawMap(c,dp(16),dp(92),dp(128),false);
-            txt(c,String.format(Locale.ROOT,"%,.0f ₽",gameState[47]),w-dp(155),dp(81),16,0xffd5e8c1,Paint.Align.RIGHT);
+            round(c,w-dp(285),dp(59),w-dp(149),dp(88),dp(5),0xd9222925);
+            txt(c,String.format(Locale.ROOT,"%,.0f ₽",gameState[47]),w-dp(158),dp(80),18,0xff83e582,Paint.Align.RIGHT);
             if(gameState[23]>.5f){
                 if(policeNoticeAge<3){
                     round(c,w/2-dp(155),dp(112),w/2+dp(155),dp(150),dp(8),0xd52b3540);
