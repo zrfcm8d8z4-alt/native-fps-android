@@ -285,9 +285,31 @@ struct Game {
         if(policeState==2){
             float tx=inCar?carX-1.6f*std::cos(carYaw):x;
             float tz=inCar?carZ-1.6f*std::sin(carYaw):z;
-            float dx=tx-officerX,dz=tz-officerZ,d=std::hypot(dx,dz);
-            float stride=std::min(d,2.4f*dt);
-            if(d>.05f){officerX+=dx/d*stride;officerZ+=dz/d*stride;officerYaw=std::atan2(dx,-dz);}
+            float d=std::hypot(tx-officerX,tz-officerZ);
+            if(inCar){
+                const float c=std::cos(carYaw),sn=std::sin(carYaw),w=1.48f,l=2.75f;
+                float u=(officerX-carX)*c+(officerZ-carZ)*sn;
+                float v=(officerX-carX)*sn-(officerZ-carZ)*c;
+                if(std::abs(u)<w && std::abs(v)<l){
+                    if(w-std::abs(u)<l-std::abs(v))u=std::copysign(w,u);
+                    else v=std::copysign(l,v);
+                }
+                float gu=-1.65f,gv=0.f;
+                if(u>-w && std::abs(v)<l){
+                    gu=std::max(u,w);gv=std::copysign(l+.12f,v);
+                }else if(u>-w && std::abs(v)>=l){
+                    gu=-1.65f;gv=std::copysign(l+.12f,v);
+                }
+                float du=gu-u,dv=gv-v,dist=std::hypot(du,dv);
+                float stride=std::min(dist,2.4f*dt);
+                if(dist>.001f){u+=du/dist*stride;v+=dv/dist*stride;officerYaw=std::atan2(c*du+sn*dv,-sn*du+c*dv);}
+                officerX=carX+c*u+sn*v;officerZ=carZ+sn*u-c*v;
+                d=std::hypot(u+1.65f,v);
+            }else{
+                float dx=tx-officerX,dz=tz-officerZ;
+                float stride=std::min(d,2.4f*dt);
+                if(d>.05f){officerX+=dx/d*stride;officerZ+=dz/d*stride;officerYaw=std::atan2(dx,-dz);}
+            }
             if(inCar && (d>12 || std::abs(carVelocity)>2.5f)){wanted=std::max(wanted,1);policeState=4;stopTimer=0;return;}
             if(d<1 && (!inCar || std::abs(carVelocity)<1.2f)){
                 stopTimer+=dt;
