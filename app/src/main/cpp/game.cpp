@@ -248,7 +248,7 @@ struct Game {
         }
         if(!policeState){
             patrolClock+=dt;
-            if(std::fmod(patrolClock,90.f)<60.f){
+            if(std::fmod(patrolClock,150.f)>=120.f){
                 float targetZ=std::fmod(patrolClock,60.f)<30.f?-55.f:55.f;
                 policeYaw=targetZ>policeZ?3.1415926f:0.f;
                 policeZ+=std::clamp(targetZ-policeZ,-3.f*dt,3.f*dt);
@@ -256,6 +256,7 @@ struct Game {
                 if(hasPoliceBody)physics.GetBodyInterface().SetPositionAndRotation(policeBody,RVec3(policeX,.68f,policeZ),Quat::sRotation(Vec3::sAxisY(),-policeYaw),EActivation::DontActivate);
             }
             officerX=policeX+1.75f;officerZ=policeZ;
+            if(std::fmod(patrolClock,150.f)>=120.f)officerX=-1000.f;
         }
         if(!inCar && !policeState)return;
         checkTimer-=dt;
@@ -311,6 +312,7 @@ struct Game {
         carZ=std::clamp(carZ+forwardZ*distance*fraction,-68.5f,68.5f);
         if(fraction<.6f){
             impact=std::abs(carVelocity);
+            if(impact>2.f && std::hypot(carX-policeX,carZ-policeZ)<5.f)reportViolation(2);
             damage[activeCar]=std::min(1.f,damage[activeCar]+std::max(0.f,impact-2.f)*.035f);
             float &end=distance>=0?noseDamage[activeCar]:tailDamage[activeCar];
             end=std::min(1.f,end+std::max(0.f,impact-1.8f)*.075f);
@@ -322,9 +324,11 @@ struct Game {
                 float &otherEnd=local<0?noseDamage[i]:tailDamage[i];
                 otherEnd=std::min(1.f,otherEnd+std::max(0.f,impact-1.8f)*.065f);
                 damage[i]=std::min(1.f,damage[i]+std::max(0.f,impact-2.f)*.035f);
+                if(impact>2.f && std::hypot(carX-officerX,carZ-officerZ)<22.f)reportViolation(2);
                 break;
             }
-            carVelocity*=.18f;
+            carVelocity*=-.12f;
+            carX-=forwardX*direction*.06f;carZ-=forwardZ*direction*.06f;
         }
         float damping=1.f-std::exp(-8.f*dt);
         float acceleration=(carVelocity-previousVelocity)/std::max(dt,.001f);
