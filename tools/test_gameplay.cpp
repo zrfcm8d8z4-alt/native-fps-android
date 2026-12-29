@@ -4,7 +4,7 @@
 #include <iostream>
 int main(){
     auto poles=district::streetPoles();
-    assert(poles.size()==15);
+    assert(poles.size()==17);
     auto p=poles[0];
     // Fast crossing cannot tunnel through a narrow standing pole.
     assert(district::poleTravel(p,p.x-5,p.z,10,0,.32f)<.5f);
