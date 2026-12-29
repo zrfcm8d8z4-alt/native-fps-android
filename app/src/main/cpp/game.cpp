@@ -715,7 +715,7 @@ struct Game {
             if(interior==5){
                 if(!staffDoorOpen && oldX>185 && oldZ<=3.45f && z>3.45f)z=3.45f;
                 if(!staffDoorOpen && oldX>185 && oldZ>=4.05f && z<4.05f)z=4.05f;
-                if(!lockerDoorOpen && ((oldX>=185.32f && x<185.32f)||(oldX<=184.68f && x>184.68f)))x=oldX;
+                if(!lockerDoorOpen && std::abs(z-2.1f)<1.05f && ((oldX>=185.32f && x<185.32f)||(oldX<=184.68f && x>184.68f)))x=oldX;
             }
             float surface=supportHeight();jumpY=std::max(surface,jumpY+jumpV*dt);if(jumpY<=surface)jumpV=0;
             speed=dt>0?std::hypot(x-oldX,z-oldZ)/dt:0;
