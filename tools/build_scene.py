@@ -662,6 +662,17 @@ for n in g['nodes']:
         if g['materials'][pr['material']]['name'] in ('paint','paint_body'):
             paintRows.append(f"{name} {i}")
 (out/'paint_parts.txt').write_text('\n'.join(paintRows))
+# Select wheel assembly roots, not their individual child meshes.
+import re
+wheelRows=[]
+for i,n in enumerate(g['nodes']):
+    name=n.get('name','')
+    if not re.match(r'^(CarFallback[0-5]|PoliceCar)_',name):continue
+    if not re.search(r'(wheel|tyre|tire|rim)',name,re.I):continue
+    parent=next((p for p in g['nodes'] if i in p.get('children',[])),{})
+    if re.search(r'(wheel|tyre|tire|rim)',parent.get('name',''),re.I):continue
+    wheelRows.append(name)
+(out/'wheel_parts.txt').write_text('\n'.join(wheelRows))
 credits.extend([
     'Family Sedan v1, CC0 1.0: https://tevy.dev/models/family-sedan',
     'Casual Walker v1, CC0 1.0: https://tevy.dev/models/casual-walker',
