@@ -355,6 +355,13 @@ struct Game {
         }
         if(hasPoliceBody)physics.GetBodyInterface().SetPositionAndRotation(policeBody,RVec3(policeX,.68f,policeZ),Quat::sRotation(Vec3::sAxisY(),-policeYaw),EActivation::DontActivate);
     }
+    bool pedestrianClear(float px,float pz) const {
+        for(const auto &b:policeObstacles)if(std::abs(px-b[0])<b[2]+.32f && std::abs(pz-b[1])<b[3]+.32f)return false;
+        auto blocked=[&](float cx,float cz,float yaw){float dx=px-cx,dz=pz-cz;return std::abs(dx*std::cos(yaw)+dz*std::sin(yaw))<1.48f && std::abs(dx*std::sin(yaw)-dz*std::cos(yaw))<2.75f;};
+        for(int i=0;i<carCount;i++)if(!(inCar&&i==activeCar)&&blocked(cars[i].x,cars[i].z,cars[i].yaw))return false;
+        if(inCar&&blocked(carX,carZ,carYaw))return false;
+        return true;
+    }
     void officerAvoidPatrol(float oldX,float oldZ){
         const float c=std::cos(policeYaw),sn=std::sin(policeYaw),w=1.48f,l=2.75f;
         float u=(oldX-policeX)*c+(oldZ-policeZ)*sn;
@@ -383,6 +390,15 @@ struct Game {
             else{gu=u;gv=v;}
         }
         officerX=policeX+c*gu+sn*gv;officerZ=policeZ+sn*gu-c*gv;
+        if(!pedestrianClear(officerX,officerZ)){
+            float dx=officerX-oldX,dz=officerZ-oldZ;
+            float step=std::hypot(dx,dz),angle=std::atan2(dz,dx);
+            officerX=oldX;officerZ=oldZ;
+            for(float turn:{.7854f,-.7854f,1.5708f,-1.5708f,2.3562f,-2.3562f}){
+                float nx=oldX+step*std::cos(angle+turn),nz=oldZ+step*std::sin(angle+turn);
+                if(pedestrianClear(nx,nz)){officerX=nx;officerZ=nz;break;}
+            }
+        }
         float dx=officerX-oldX,dz=officerZ-oldZ;
         if(std::hypot(dx,dz)>.001f)officerYaw=std::atan2(dx,-dz);
     }
