@@ -135,6 +135,7 @@ public final class MainActivity extends Activity {
         }
     }
     private int workshopGate,cellGate,officerWalker,actionFlags;
+    private float officerLastX,officerLastZ,officerGait; private boolean officerTracked;
     private final int[][] panelEntities=new int[6][5];
     private final float[][][] panelRest=new float[6][5][16];
     private final float[] lastFront=new float[6],lastRear=new float[6];
@@ -590,11 +591,16 @@ public final class MainActivity extends Activity {
         translateNode(tm,cellGate,gameState[63]>0?0:2.55f,0,0);
         int policePhase=(int)gameState[23];
         boolean walking=policePhase==2||policePhase==4;
-        translateNode(tm,inspectorEntity,gameState[64],walking||policePhase==1?-100:0,gameState[65]);
+        boolean visible=policePhase!=1 && gameState[64]>-900;
+        float ox=gameState[64],oz=gameState[65];
+        float stride=officerTracked?(float)Math.hypot(ox-officerLastX,oz-officerLastZ):0;
+        officerLastX=ox;officerLastZ=oz;officerTracked=visible;
+        if(walking && stride<1)officerGait=(officerGait+stride*8f)%8f;
+        translateNode(tm,inspectorEntity,ox,visible&&officerWalker==0?0:-100,oz);
         if(officerWalker!=0){
-            setFrame(tm,5,(int)(idleTime*12)%8);
+            setFrame(tm,5,walking&&stride>.002f?(int)officerGait:8);
             Matrix.setIdentityM(tempMatrix,0);
-            Matrix.translateM(tempMatrix,0,gameState[64],walking?0:-100,gameState[65]);
+            Matrix.translateM(tempMatrix,0,ox,visible?0:-100,oz);
             Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(gameState[66]),0,1,0);
             tm.setTransform(tm.getInstance(officerWalker),tempMatrix);
         }
