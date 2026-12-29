@@ -266,6 +266,18 @@ public final class MainActivity extends Activity {
                 panelEntities[i][j]=e;
                 if(e!=0)transforms.getTransform(transforms.getInstance(e),panelRest[i][j]);
             }
+            for(int j=0;j<4;j++){
+                crouchFrames[j]=asset.getFirstEntityByName("PlayerRoot_Crouch"+(j+1));
+                if(crouchFrames[j]!=0)scene.removeEntity(crouchFrames[j]);
+            }
+            for(String name:new String(read("wheel_parts.txt"),StandardCharsets.UTF_8).split("\\n")){
+                int e=asset.getFirstEntityByName(name);if(e==0)continue;
+                WheelPose w=new WheelPose();w.entity=e;w.car=name.startsWith("PoliceCar")?6:name.charAt(11)-'0';
+                if(w.car<0||w.car>6)continue;
+                String lower=name.toLowerCase(Locale.ROOT);
+                w.front=lower.contains("front")||lower.endsWith("_fl")||lower.endsWith("_fr");
+                transforms.getTransform(transforms.getInstance(e),w.rest);wheels.add(w);
+            }
             pistolEntity=asset.getFirstEntityByName("Pistol");rifleEntity=asset.getFirstEntityByName("Rifle");
             for(int i=0;i<6;i++){
                 carEntities[i]=asset.getFirstEntityByName("CarFallback"+i);
@@ -503,6 +515,32 @@ public final class MainActivity extends Activity {
     }
     private final float[] lastRoll=new float[6],lastPitch=new float[6];
     private float crouchBlend, strideLean;
+    private final int[] crouchFrames=new int[4];
+    private int shownCrouch=-1;
+    private final ArrayList<WheelPose> wheels=new ArrayList<>();
+    private final float[] wheelSpin=new float[7],wheelSteer=new float[7],wheelX=new float[7],wheelZ=new float[7];
+    private final boolean[] wheelInitialized=new boolean[7];
+    private static class WheelPose {
+        int entity,car; boolean front; float[] rest=new float[16];
+    }
+    private void updateWheels(TransformManager tm,float dt){
+        for(int i=0;i<7;i++){
+            int b=29+i*3;
+            float x=i==6?gameState[20]:gameState[b],z=i==6?gameState[21]:gameState[b+1],yaw=i==6?gameState[22]:gameState[b+2];
+            float distance=(x-wheelX[i])*(float)Math.sin(yaw)-(z-wheelZ[i])*(float)Math.cos(yaw);
+            if(!wheelInitialized[i]||Math.abs(distance)>5)distance=0;
+            wheelInitialized[i]=true;wheelX[i]=x;wheelZ[i]=z;
+            wheelSpin[i]=(wheelSpin[i]+(float)Math.toDegrees(distance/.32f))%360f;
+            float target=hud.carMode&&(int)gameState[28]==i?hud.moveX*30f:0;
+            wheelSteer[i]+=(target-wheelSteer[i])*Math.min(1,dt*12);
+        }
+        for(WheelPose w:wheels){
+            System.arraycopy(w.rest,0,tempMatrix,0,16);
+            if(w.front)Matrix.rotateM(tempMatrix,0,wheelSteer[w.car],0,1,0);
+            Matrix.rotateM(tempMatrix,0,wheelSpin[w.car],1,0,0);
+            tm.setTransform(tm.getInstance(w.entity),tempMatrix);
+        }
+    }
     private final java.util.HashMap<Integer,float[]> stationaryTransforms=new java.util.HashMap<>();
     private long lastHudRefresh=0;
     private void updateActor(float dt){
@@ -599,7 +637,15 @@ public final class MainActivity extends Activity {
         float poseResponse=1f-(float)Math.exp(-11f*dt);
         crouchBlend+=(gameState[26]-crouchBlend)*poseResponse;
         strideLean+=(Math.min(1f,gameState[4]/5.4f)-strideLean)*poseResponse;
-        setFrame(tm,0,gameState[4]>.1f?(int)(gameState[3]*1.3f)%8:8);
+        int pose=Math.min(3,Math.round(crouchBlend*4)-1);
+        if(pose>=0&&crouchFrames[pose]==0)pose=-1;
+        if(pose!=shownCrouch){
+            if(shownCrouch>=0)scene.removeEntity(crouchFrames[shownCrouch]);
+            if(pose>=0)scene.addEntity(crouchFrames[pose]);
+            shownCrouch=pose;
+        }
+        setFrame(tm,0,pose>=0?-1:gameState[4]>.1f?(int)(gameState[3]*1.3f)%8:8);
+        updateWheels(tm,dt);
         if(actor!=0){
             Matrix.setIdentityM(tempMatrix,0);
             Matrix.translateM(tempMatrix,0,gameState[0],hud.third&&!hud.carMode&&detailedPlayer==null?gameState[24]+(gameState[4]>.1f?.025f*(float)Math.abs(Math.sin(gameState[3])):0f):-100f,gameState[1]);
