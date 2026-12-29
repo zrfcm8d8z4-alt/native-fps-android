@@ -50,7 +50,7 @@ public final class MainActivity extends Activity {
     private Skybox sky, nightSky;
     private boolean nightVisible=false;
     private int cameraEntity, sunEntity;
-    private int yardBarrier;
+    private int yardBarrier,chiefKeys;
     private final int[] yardVehicles=new int[2];
     private int policeCar, wetPatches, snowBanks;
     private final int[] carEntities=new int[6],glassEntities=new int[6],shardEntities=new int[6],dustEntities=new int[6];
@@ -348,6 +348,7 @@ public final class MainActivity extends Activity {
             }
             workshopGate=asset.getFirstEntityByName("WorkshopGate");
             yardBarrier=asset.getFirstEntityByName("PoliceYardBarrier");
+            chiefKeys=asset.getFirstEntityByName("ChiefKeys");
             for(int i=0;i<2;i++)yardVehicles[i]=asset.getFirstEntityByName("YardPolice"+i);
             cellGate=asset.getFirstEntityByName("CellGate");
             officerWalker=asset.getFirstEntityByName("OfficerWalk");
@@ -724,6 +725,7 @@ public final class MainActivity extends Activity {
         for(int i=0;i<10;i++)translateNode(tm,trashEntities[i],0,gameState[135]>.5f&&(((int)gameState[136]&(1<<i))==0)?0:-100,0);
         translateNode(tm,workshopGate,0,gameState[62],0);
         translateNode(tm,yardBarrier,0,gameState[142],0);
+        translateNode(tm,chiefKeys,0,inventoryCount("chief_key")>0?-100:0,0);
         translateNode(tm,cellGate,gameState[63]>0?0:2.55f,0,0);
         if(dutyOfficer!=0){
             Matrix.setIdentityM(tempMatrix,0);
@@ -1027,10 +1029,11 @@ public final class MainActivity extends Activity {
         int next=Math.max(0,inventoryCount(key)+delta);
         getPreferences(0).edit().putInt("inventory_"+key,next).commit();
     }
+    private boolean nearChiefKeys(){return gameState[48]==5&&inventoryCount("chief_key")==0&&Math.hypot(gameState[0]-185.65,gameState[2]-2.55)<1.5;}
     private void showInventory(){
         int food=inventoryCount("food");
         new AlertDialog.Builder(this).setTitle("Инвентарь")
-            .setItems(new String[]{"Продукты × "+food,"Документы","Закрыть"},(d,n)->{
+            .setItems(new String[]{"Продукты × "+food,"Документы",inventoryCount("chief_key")>0?"Связка ключей начальника • магнитный пропуск":"Нет ключей","Закрыть"},(d,n)->{
                 if(n==0&&food>0)new AlertDialog.Builder(this).setTitle("Продукты × "+food)
                     .setItems(new String[]{"Выбросить один предмет","Назад"},(dd,k)->{if(k==0)inventoryChange("food",-1);showInventory();}).show();
                 else if(n==1)new AlertDialog.Builder(this).setTitle("Документы").setMessage("Паспорт и водительское удостоверение").setPositiveButton("Назад",(dd,k)->showInventory()).show();
@@ -1080,6 +1083,7 @@ public final class MainActivity extends Activity {
     private int lastCustodyKey=0;
     private boolean pendingAutoWeather=false;
     private String interactionLabel(){
+        if(nearChiefKeys())return "ПОДНЯТЬ КЛЮЧИ";
         switch((int)gameState[49]){
             case 1:return "В МАГАЗИН";case 2:return "В ПОДЪЕЗД";case 3:return "В КВАРТИРУ";
             case 4:return "ВЫЙТИ";case 5:return "СОХРАНИТЬ";case 6:return "ПОКУПКИ";case 7:return "В МАГАЗИН";
@@ -1091,6 +1095,7 @@ public final class MainActivity extends Activity {
     }
     private void interact(){
         hud.reset();
+        if(nearChiefKeys()){inventoryChange("chief_key",1);saveMessage="Получена связка ключей начальника";saveMessageTime=4;return;}
         int action=(int)gameState[49];
         if(action==23){new AlertDialog.Builder(this).setTitle("ЛУКОЙЛ • Выберите колонку").setItems(new String[]{"Колонка 1","Колонка 2"},(d,pump)->new AlertDialog.Builder(this).setTitle("Количество топлива • 70 ₽/л").setItems(new String[]{"5 л — 350 ₽","10 л — 700 ₽","15 л — 1050 ₽"},(dd,k)->{if(gameState[47]<(k+1)*350){saveMessage="Недостаточно денег";saveMessageTime=4;}else actionFlags=(pump*3+k+1)<<17;}).show()).show();return;}
         if(action==4 && gameState[48]==5 && gameState[89]>.5f){
@@ -1266,7 +1271,7 @@ public final class MainActivity extends Activity {
             txt(c,third?"3-е":"1-е",x-dp(95),dp(38),16,Color.WHITE,Paint.Align.CENTER);
             round(c,w/2-dp(48),dp(58),w/2+dp(48),dp(85),dp(7),rearId!=-1?0xdd63856c:0xcc233c34);
             txt(c,"НАЗАД",w/2,dp(77),11,Color.WHITE,Paint.Align.CENTER);
-            if(gameState[49]>0){
+            if(gameState[49]>0||nearChiefKeys()){
                 round(c,w/2-dp(72),dp(91),w/2+dp(72),dp(131),dp(9),0xcc293c33);
                 txt(c,interactionLabel(),w/2,dp(117),12,Color.WHITE,Paint.Align.CENTER);
             }
@@ -1442,7 +1447,7 @@ public final class MainActivity extends Activity {
                 if(y<dp(70)&&x>w-dp(75)){menu();return true;}
                 if(x>=dp(16)&&x<=dp(144)&&y>=dp(92)&&y<=dp(220)){showMap();return true;}
                 if(Math.abs(x-w/2)<dp(48)&&y>=dp(58)&&y<=dp(85)){rearId=id;return true;}
-                if(gameState[49]>0&&Math.abs(x-w/2)<dp(76)&&y>=dp(91)&&y<=dp(131)){interact();return true;}
+                if((gameState[49]>0||nearChiefKeys())&&Math.abs(x-w/2)<dp(76)&&y>=dp(91)&&y<=dp(131)){interact();return true;}
                 if(gameState[25]>.5f&&y>=dp(91)&&y<=dp(131)&&Math.abs(x-w/2)<dp(62)){fuelId=id;refueling=true;return true;}
                 if(carMode&&(int)gameState[28]>=6&&Math.abs(x-(w-dp(206)))<dp(35)&&Math.abs(y-dp(118))<dp(35)){actionFlags|=2097152;invalidate();return true;}
                 if(carMode&&Math.abs(x-(w-dp(128)))<dp(35)&&Math.abs(y-dp(118))<dp(35)){if(hornId==-1){hornId=id;startHorn();}invalidate();return true;}
