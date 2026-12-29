@@ -592,15 +592,15 @@ public final class MainActivity extends Activity {
         int policePhase=(int)gameState[23];
         boolean walking=policePhase==2||policePhase==4;
         boolean visible=policePhase!=1 && gameState[64]>-900;
-        float ox=gameState[64],oz=gameState[65];
-        float stride=officerTracked?(float)Math.hypot(ox-officerLastX,oz-officerLastZ):0;
-        officerLastX=ox;officerLastZ=oz;officerTracked=visible;
+        float officerPosX=gameState[64],officerPosZ=gameState[65];
+        float stride=officerTracked?(float)Math.hypot(officerPosX-officerLastX,officerPosZ-officerLastZ):0;
+        officerLastX=officerPosX;officerLastZ=officerPosZ;officerTracked=visible;
         if(walking && stride<1)officerGait=(officerGait+stride*8f)%8f;
-        translateNode(tm,inspectorEntity,ox,visible&&officerWalker==0?0:-100,oz);
+        translateNode(tm,inspectorEntity,officerPosX,visible&&officerWalker==0?0:-100,officerPosZ);
         if(officerWalker!=0){
             setFrame(tm,5,walking&&stride>.002f?(int)officerGait:8);
             Matrix.setIdentityM(tempMatrix,0);
-            Matrix.translateM(tempMatrix,0,ox,visible?0:-100,oz);
+            Matrix.translateM(tempMatrix,0,officerPosX,visible?0:-100,officerPosZ);
             Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(gameState[66]),0,1,0);
             tm.setTransform(tm.getInstance(officerWalker),tempMatrix);
         }
@@ -939,8 +939,8 @@ public final class MainActivity extends Activity {
         dialog.show();dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(gameState[47]>=500);
     }
     private void showVersionHistory(){
-        new AlertDialog.Builder(this).setTitle("ДВОР 01 — версия 0.5.1")
-            .setMessage("0.5.1 — История версий\n• Добавлен журнал обновлений в настройках. Лицензии сохранены внутри журнала.\n\n0.5.0 — ДПС, автомобили и интерфейс\n• Проверка документов, отказ — две звезды, взятка 500 ₽.\n• Патрулирование 80/20, реакция на ДТП, скрытие инспектора при движении.\n• Конфискация оружия на уровне стрельбы, штраф 1000 ₽ при выходе из участка.\n• Габариты и стоп-сигналы, коррекция пересвета.\n• Меню с вкладками, большая карта, масштабирование, метки и упрощённый маршрут, пауза симуляции.\n• Детали камеры, лампа, лавка, окно дежурного.\n• Разделение обычной проверки и ареста, повреждения второй машины, отскок и смещение при ДТП.\n• Коррекция ночной видимости и устранение ошибочного уменьшения/проваливания персонажа.\n• Различия пропорций NPC, локальные деформации кузова, детализированное оружие, отдача, перезарядка и звук.\n• Гаражи, покраска за 100 ₽, минутный отсчёт розыска, задержание на 10 секунд.\n• Полноценные анимации, физика ДТП и визуальная конфискация ещё требуют доработки.\n\n0.4.1 — Управление и освещение\n• Плавный руль, крен и клевок кузова, сцепление ручника, сглаживание движений героя и дверей, настройка ночного света.\n\n0.4.0 — Расширение района\n• Квартиры, сохранения, магазины, пешеходы, обратная связь при вождении.\n• Исправления интерфейса автомобиля, освещения, оплаты топлива и дверей.\n• Текстурированные модели автомобилей и людей, PBR-материалы.\n\n0.2.0 — Городские механики\n• Погода, вождение, патрули, взаимодействия в городе.\n• Калибровка расхода топлива, безопасный запуск персонажа, дневное освещение, инспектор, работающие светофоры и детали фасадов.\n\n0.1–0.1.1 — Первые сборки\n• Российский двор, камеры и управление, нативный движок Filament.\n• Тестовый автомобиль, кнопки HUD, небо HDR, растительность, отражения и модели.\n• Исправления HUD, сборочной среды, фонового освещения и диагностики запуска; совместимый OpenGL ES и безопасное восстановление.")
+        new AlertDialog.Builder(this).setTitle("ДВОР 01 — версия 0.5.2")
+            .setMessage("0.5.2 — Коллизии и инспектор\n• Исправлено направление поворота колёс, расчёт приземления на автомобиль, добавлены границы пешеходов.\n• Синхронизация шагов инспектора с движением, единая модель при ходьбе и остановке.\n• Изменена ближняя плоскость камеры для уменьшения полос на текстурах.\n• Исправлен конфликт переменных при компиляции.\n\n0.5.1 — История версий\n• Добавлен журнал обновлений в настройках. Лицензии сохранены внутри журнала.\n\n0.5.0 — ДПС, автомобили и интерфейс\n• Проверка документов, отказ — две звезды, взятка 500 ₽.\n• Патрулирование 80/20, реакция на ДТП, скрытие инспектора при движении.\n• Конфискация оружия на уровне стрельбы, штраф 1000 ₽ при выходе из участка.\n• Габариты и стоп-сигналы, коррекция пересвета.\n• Меню с вкладками, большая карта, масштабирование, метки и упрощённый маршрут, пауза симуляции.\n• Детали камеры, лампа, лавка, окно дежурного.\n• Разделение обычной проверки и ареста, повреждения второй машины, отскок и смещение при ДТП.\n• Коррекция ночной видимости и устранение ошибочного уменьшения/проваливания персонажа.\n• Различия пропорций NPC, локальные деформации кузова, детализированное оружие, отдача, перезарядка и звук.\n• Гаражи, покраска за 100 ₽, минутный отсчёт розыска, задержание на 10 секунд.\n• Полноценные анимации, физика ДТП и визуальная конфискация ещё требуют доработки.\n\n0.4.1 — Управление и освещение\n• Плавный руль, крен и клевок кузова, сцепление ручника, сглаживание движений героя и дверей, настройка ночного света.\n\n0.4.0 — Расширение района\n• Квартиры, сохранения, магазины, пешеходы, обратная связь при вождении.\n• Исправления интерфейса автомобиля, освещения, оплаты топлива и дверей.\n• Текстурированные модели автомобилей и людей, PBR-материалы.\n\n0.2.0 — Городские механики\n• Погода, вождение, патрули, взаимодействия в городе.\n• Калибровка расхода топлива, безопасный запуск персонажа, дневное освещение, инспектор, работающие светофоры и детали фасадов.\n\n0.1–0.1.1 — Первые сборки\n• Российский двор, камеры и управление, нативный движок Filament.\n• Тестовый автомобиль, кнопки HUD, небо HDR, растительность, отражения и модели.\n• Исправления HUD, сборочной среды, фонового освещения и диагностики запуска; совместимый OpenGL ES и безопасное восстановление.")
             .setNeutralButton("Лицензии",(d,w)->new AlertDialog.Builder(this).setMessage(credits).setPositiveButton("Назад",(a,b)->showVersionHistory()).show())
             .setPositiveButton("Закрыть",null).show();
     }
@@ -951,13 +951,13 @@ public final class MainActivity extends Activity {
         android.widget.LinearLayout root=new android.widget.LinearLayout(this);
         root.setOrientation(1);root.setPadding(18,12,18,12);root.setBackgroundColor(0xe9101113);
         android.widget.TextView header=new android.widget.TextView(this);
-        header.setText("ДВОР 01                                      0.5.1   /   ПАУЗА");header.setTextColor(Color.WHITE);header.setTextSize(25);header.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));header.setPadding(12,4,12,10);root.addView(header);
+        header.setText("ДВОР 01                                      0.5.2   /   ПАУЗА");header.setTextColor(Color.WHITE);header.setTextSize(25);header.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));header.setPadding(12,4,12,10);root.addView(header);
         android.widget.LinearLayout tabs=new android.widget.LinearLayout(this);root.addView(tabs);
         android.widget.LinearLayout body=new android.widget.LinearLayout(this);body.setOrientation(1);root.addView(body,new android.widget.LinearLayout.LayoutParams(-1,0,1));
         String[] sections={"КАРТА","ГРАФИКА","МИР","НАСТРОЙКИ"};
         Runnable[] actions={()->{dialog.dismiss();hud.showMap();},()->{
             body.removeAllViews();menuItem(body,"Производительность",()->setQuality(0));menuItem(body,"Высокое качество",()->setQuality(1));
-        },()->{body.removeAllViews();menuItem(body,"Погода",()->new AlertDialog.Builder(this).setItems(new String[]{"Авто","Ясно","Дождь","Снег","Туман"},(d,w)->weatherChoice=w).show());menuItem(body,"Время суток",()->new AlertDialog.Builder(this).setItems(new String[]{"Авто","День","Ночь"},(d,w)->timeChoice=w).show());},()->{body.removeAllViews();menuItem(body,"История версий • 0.5.1",()->showVersionHistory());}};
+        },()->{body.removeAllViews();menuItem(body,"Погода",()->new AlertDialog.Builder(this).setItems(new String[]{"Авто","Ясно","Дождь","Снег","Туман"},(d,w)->weatherChoice=w).show());menuItem(body,"Время суток",()->new AlertDialog.Builder(this).setItems(new String[]{"Авто","День","Ночь"},(d,w)->timeChoice=w).show());},()->{body.removeAllViews();menuItem(body,"История версий • 0.5.2",()->showVersionHistory());}};
         final android.widget.Button[] tabButtons=new android.widget.Button[sections.length];
         for(int i=0;i<sections.length;i++){final int k=i;android.widget.Button v=new android.widget.Button(this);v.setText(sections[i]);v.setTextColor(Color.WHITE);tabButtons[i]=v;v.setBackgroundColor(i==1?0xffeeeeee:0xff28292b);v.setTextColor(i==1?Color.BLACK:Color.WHITE);tabs.addView(v,new android.widget.LinearLayout.LayoutParams(0,-2,1));v.setOnClickListener(w->{for(int j=0;j<tabButtons.length;j++){tabButtons[j].setBackgroundColor(j==k?0xffeeeeee:0xff28292b);tabButtons[j].setTextColor(j==k?Color.BLACK:Color.WHITE);}actions[k].run();});}
         menuItem(root,"ПРОДОЛЖИТЬ",dialog::dismiss);actions[1].run();
