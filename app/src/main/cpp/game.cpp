@@ -63,7 +63,7 @@ struct Game {
     int interior=0;float returnX=0,returnZ=0,health=100,brakeLevel=0;
     float damage[7]{},impact=0;
     float evasion=0,cellTime=0,gateLift=0,officerX=-7.65f,officerZ=6.1f,officerYaw=0;
-    BodyID gateBody; bool hasGate=false;
+    BodyID gateBody,yardGateBody; bool hasGate=false,hasYardGate=false; float yardGateLift=0;
     int paint[7]{};
     float noseDamage[7]{},tailDamage[7]{},pushVX[6]{},pushVZ[6]{};
     float impactCooldown=0;
@@ -167,6 +167,7 @@ struct Game {
             bool vehicle=std::abs(boxes[i]+9.4f)<.01f && std::abs(boxes[i+2]-6.f)<.01f;
             for(const auto &car:cars)if(std::abs(boxes[i]-car.x)<.01f && std::abs(boxes[i+2]-car.z)<.01f)vehicle=true;
             if(!vehicle && boxes[i+1]+boxes[i+4]*.5f>.35f && boxes[i+1]-boxes[i+4]*.5f<1.6f && std::abs(boxes[i])<80)policeObstacles.push_back({boxes[i],boxes[i+2],boxes[i+3]*.5f,boxes[i+5]*.5f});
+            if(boxes[i]==-31 && boxes[i+2]==54 && boxes[i+3]>4){yardGateBody=id;hasYardGate=true;}
             if(boxes[i]==30 && boxes[i+2]==42 && boxes[i+4]>3){gateBody=id;hasGate=true;}
             for(int k=0;k<carCount;k++)if(std::abs(boxes[i]-cars[k].x)<.01f && std::abs(boxes[i+2]-cars[k].z)<.01f && boxes[i+3]>1.5f && boxes[i+5]>3.f){
                 cars[k].body=id;cars[k].exists=true;
@@ -632,6 +633,10 @@ struct Game {
         if(hasGate && nextGate!=gateLift)
             physics.GetBodyInterface().SetPositionAndRotation(gateBody,RVec3(30,1.52f+nextGate,42),Quat::sIdentity(),EActivation::DontActivate);
         gateLift=nextGate;
+        bool authorized=!(inCar&&activeCar==6)&&std::hypot(policeX+31,policeZ-54)<6;
+        authorized=authorized||(officerVisible()&&std::hypot(officerX+31,officerZ-54)<2.5f);
+        yardGateLift+=std::clamp((authorized?2.8f:0.f)-yardGateLift,-dt*2.f,dt*2.f);
+        if(hasYardGate)physics.GetBodyInterface().SetPositionAndRotation(yardGateBody,RVec3(-31,1.05f+yardGateLift,54),Quat::sIdentity(),EActivation::DontActivate);
         if(enter && interior==0)toggleVehicle();
         if((flags&16) && policeState!=3)interact();
         if((flags&32) && (interior==3||interior==4) && money>=150){money-=150;health=std::min(100.f,health+25);}
@@ -704,7 +709,7 @@ struct Game {
         out[23]=static_cast<float>(policeState);out[24]=jumpY;out[25]=atPump()?1.f:0.f;
         out[26]=crouch&&!inCar?1.f:0.f;out[27]=worldTime;
         out[86]=weaponConfiscated?1.f:0.f;out[87]=float(pendingFine);out[88]=float(stopReason);
-        out[89]=fineDue?1.f:0.f;out[135]=communityWork?1.f:0.f;out[136]=float(trashMask);out[137]=float(prepaidFuel[0]);out[138]=float(prepaidFuel[1]);out[139]=engineRunning?1.f:0.f;out[140]=starterTime;out[141]=playerBeacon?1.f:0.f;
+        out[89]=fineDue?1.f:0.f;out[135]=communityWork?1.f:0.f;out[136]=float(trashMask);out[137]=float(prepaidFuel[0]);out[138]=float(prepaidFuel[1]);out[139]=engineRunning?1.f:0.f;out[140]=starterTime;out[141]=playerBeacon?1.f:0.f;out[142]=yardGateLift;
         for(size_t i=0;i<poles.size();i++){
             out[90+i*3]=poles[i].angle;out[91+i*3]=poles[i].dx;out[92+i*3]=poles[i].dz;
         }
@@ -736,9 +741,9 @@ extern "C" JNIEXPORT jlong JNICALL Java_ru_district_game_MainActivity_nativeCrea
     return reinterpret_cast<jlong>(new Game(boxes));
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeStep(JNIEnv* env,jclass,jlong ptr,jfloat dt,jfloat side,jfloat forward,jfloat dx,jfloat dy,jboolean sprint,jboolean third,jboolean enter,jint flags,jfloatArray output){
-    if(!ptr)return;float result[142]{};
+    if(!ptr)return;float result[143]{};
     reinterpret_cast<Game*>(ptr)->step(dt,side,forward,dx,dy,sprint,third,enter,flags,result);
-    env->SetFloatArrayRegion(output,0,std::min<jsize>(142,env->GetArrayLength(output)),result);
+    env->SetFloatArrayRegion(output,0,std::min<jsize>(143,env->GetArrayLength(output)),result);
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong ptr){
     delete reinterpret_cast<Game*>(ptr);
