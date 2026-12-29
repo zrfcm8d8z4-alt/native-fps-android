@@ -483,6 +483,20 @@ for idx in range(1,6):
         for yy in (.28,1.6,2.9):
             box('CellGate',steel,xx,yy,0,2.25,.06,.10)
         box(group,woodfloor,xx-2,.46,-3,2.4,.24,.68)
+        for dx in (-2.9,-1.1):
+            box(group,steel,xx+dx,.20,-3,.07,.40,.55)
+        bulb=mat('Warm custody bulb',(1,.72,.24),.32,emissive=(2.8,1.5,.35))
+        cyl(group,black,xx,2.85,-2,.018,.60)
+        cyl(group,steel,xx,2.53,-2,.055,.10)
+        cyl(group,bulb,xx,2.43,-2,.075,.13)
+        box(group,steel,xx,1.6,4.72,3.2,1.25,.12)
+        box(group,black,xx,1.85,4.63,2.85,.78,.08)
+        box(group,woodfloor,xx,1.30,4.48,3.25,.12,.55)
+        box(group,steel,xx+3.5,1.1,4.65,1.1,2.2,.12)
+        box(group,steel,xx+3.15,1.0,4.55,.14,.05,.10)
+        box(group,steel,xx+3.7,.45,-3.8,.65,.9,.65)
+        for yy in (.12,.24,.36):
+            box(group,steel,xx-4.7,yy,-2,.08,.04,4.5)
         face_panel(group,sign('ДЕЖУРНАЯ ЧАСТЬ',(35,60,95)),xx,2.5,4.85,3,.42,-1)
     else:
         for dx in (-3,3):
