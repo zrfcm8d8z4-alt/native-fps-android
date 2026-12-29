@@ -299,7 +299,7 @@ public final class MainActivity extends Activity {
     private float arrestAnim=0;
     private boolean arrestPending=false;
     private long nativeGame;
-    private final float[] gameState = new float[164], tempMatrix = new float[16];
+    private final float[] gameState = new float[182], tempMatrix = new float[16];
     private FrameLayout root;
     private SurfaceView surface;
     private Hud hud;
@@ -640,7 +640,7 @@ public final class MainActivity extends Activity {
                 {
                     lm.setSpotLightCone(l,mode==2?.16f:.24f,mode==2?.34f:.52f);
                     int car=(int)gameState[28];
-                    boolean damaged=vehicleDamage(car,1)>(side<0?.48f:.72f);
+                    boolean damaged=car>=0&&car<9&&gameState[164+car*2+(side<0?0:1)]>(side<0?.48f:.72f);
                     lm.setIntensity(l,mode==0||damaged?0f:mode==2?2200000f:1200000f);
                 }
             }
@@ -650,7 +650,7 @@ public final class MainActivity extends Activity {
             float a=gameState[22];int l=lm.getInstance(policeHeadlight);
             lm.setPosition(l,gameState[20]+(float)Math.sin(a)*2.62f,.74f,gameState[21]-(float)Math.cos(a)*2.62f);
             lm.setDirection(l,(float)Math.sin(a),-.16f,-(float)Math.cos(a));
-            lm.setIntensity(l,(!(hud.carMode&&(int)gameState[28]==6)&&vehicleDamage(6,1)<.72f&&(gameState[23]>.5f||nightVisible))?286000f:0f);
+            lm.setIntensity(l,(!(hud.carMode&&(int)gameState[28]==6)&&(gameState[176]<.48f||gameState[177]<.72f)&&(gameState[23]>.5f||nightVisible))?286000f:0f);
             boolean playerPolice=gameState[15]>.5f&&(int)gameState[28]>=6;
             boolean flash=playerPolice?gameState[141]>.5f:gameState[23]>.5f;
             float beaconX=playerPolice?gameState[12]:gameState[20],beaconZ=playerPolice?gameState[13]:gameState[21];
