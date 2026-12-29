@@ -74,6 +74,15 @@ public final class MainActivity extends Activity {
     private boolean flashlight=false, wetVisible=false;
     private int flashlightEntity,headlightEntity,headlightRightEntity,policeHeadlight,beaconRed,beaconBlue,inspectorEntity,redMesh,blueMesh;
     private android.media.MediaPlayer ambience;
+    private float masterVolume(){return getPreferences(0).getInt("volume_master",100)/100f;}
+    private float voiceVolume(){return masterVolume()*getPreferences(0).getInt("volume_voice",50)/100f;}
+    private float weatherVolume(){return masterVolume()*getPreferences(0).getInt("volume_weather",70)/100f;}
+    private void showSoundSettings(){
+        android.widget.LinearLayout panel=new android.widget.LinearLayout(this);panel.setOrientation(1);panel.setPadding(24,16,24,16);
+        String[] names={"Общая громкость","Голоса NPC","Звуки погоды"};String[] keys={"volume_master","volume_voice","volume_weather"};int[] defaults={100,50,70};
+        for(int i=0;i<3;i++){final String key=keys[i],name=names[i];int v=getPreferences(0).getInt(key,defaults[i]);android.widget.TextView label=new android.widget.TextView(this);label.setText(name+" • "+v+"%");panel.addView(label);android.widget.SeekBar bar=new android.widget.SeekBar(this);bar.setMax(100);bar.setProgress(v);panel.addView(bar);bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(android.widget.SeekBar b,int p,boolean u){getPreferences(0).edit().putInt(key,p).apply();label.setText(name+" • "+p+"%");if(ambience!=null)ambience.setVolume(.45f*weatherVolume(),.45f*weatherVolume());if(hornTrack!=null)hornTrack.setVolume(masterVolume());if(starterTrack!=null)starterTrack.setVolume(masterVolume());}public void onStartTrackingTouch(android.widget.SeekBar b){}public void onStopTrackingTouch(android.widget.SeekBar b){}});}
+        new AlertDialog.Builder(this).setTitle("Звук").setView(panel).setPositiveButton("Закрыть",null).show();
+    }
     private boolean resumed=false;
     private int walkClip=0, idleClip=-1;
     private float idleTime,policeNoticeAge=0;
@@ -98,7 +107,7 @@ public final class MainActivity extends Activity {
                     pcm[i]=(short)(9500*env*(.48*Math.sin(phase)+.22*Math.sin(phase*2)+.18*pulse*Math.sin(phase*3)+.12*(noise.nextDouble()*2-1)));
                 }
                 starterTrack=new android.media.AudioTrack(android.media.AudioManager.STREAM_MUSIC,rate,android.media.AudioFormat.CHANNEL_OUT_MONO,android.media.AudioFormat.ENCODING_PCM_16BIT,n*2,android.media.AudioTrack.MODE_STATIC);
-                if(starterTrack.getState()==android.media.AudioTrack.STATE_INITIALIZED){starterTrack.write(pcm,0,n);starterTrack.play();}
+                if(starterTrack.getState()==android.media.AudioTrack.STATE_INITIALIZED){starterTrack.write(pcm,0,n);starterTrack.setVolume(masterVolume());starterTrack.play();}
             }catch(Exception e){android.util.Log.w("District","Starter audio",e);}
         }
         if(!active&&starterWasActive&&starterTrack!=null){starterTrack.release();starterTrack=null;}
@@ -135,7 +144,7 @@ public final class MainActivity extends Activity {
         if(npcVoiceReady&&npcVoice!=null){
             npcVoice.setPitch(.87f+speaker*.09f);
             npcVoice.setSpeechRate(.96f);
-            npcVoice.speak(line,android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"npc-"+speaker);
+            android.os.Bundle params=new android.os.Bundle();params.putFloat(android.speech.tts.TextToSpeech.Engine.KEY_PARAM_VOLUME,voiceVolume());if(voiceVolume()>0)npcVoice.speak(line,android.speech.tts.TextToSpeech.QUEUE_FLUSH,params,"npc-"+speaker);
         }
     }
     private void updateNpcTalk(float dt){
@@ -230,7 +239,7 @@ public final class MainActivity extends Activity {
                 .setBufferSizeInBytes(n*2).setTransferMode(android.media.AudioTrack.MODE_STATIC).build();
             int written=hornTrack.write(pcm,0,n);
             if(written<=0)throw new IllegalStateException("Horn PCM write "+written);
-            hornTrack.setVolume(1f);
+            hornTrack.setVolume(masterVolume());
             hornTrack.setLoopPoints(0,written,-1);
             hornTrack.play();
         }catch(Exception e){android.util.Log.w("District","Horn playback",e);if(hornTrack!=null){hornTrack.release();hornTrack=null;}}
@@ -466,7 +475,7 @@ public final class MainActivity extends Activity {
             try(android.content.res.AssetFileDescriptor fd=getAssets().openFd("city_ambience.wav")){
                 ambience=new android.media.MediaPlayer();
                 ambience.setDataSource(fd.getFileDescriptor(),fd.getStartOffset(),fd.getLength());
-                ambience.setLooping(true);ambience.setVolume(.45f,.45f);ambience.prepare();
+                ambience.setLooping(true);ambience.setVolume(.45f*weatherVolume(),.45f*weatherVolume());ambience.prepare();
                 if(resumed)ambience.start();
             }catch(Exception e){
                 if(ambience!=null){ambience.release();ambience=null;}
@@ -895,7 +904,7 @@ public final class MainActivity extends Activity {
         if(vehicleTransition<=0&&fireHeld&&gameState[48]==0&&gameState[23]!=3&&weapon>0&&!hud.carMode&&reloadRemaining<=0&&fireCooldown<=0&&magazine>0){
             magazine--;fireCooldown=weapon==2?.12f:.28f;muzzleTime=.06f;npcFear=12;
             recoil=1;
-            if(shotPool!=null&&shotSounds[weapon]!=0)shotPool.play(shotSounds[weapon],1f,1f,1,0,.96f+(float)Math.random()*.08f);
+            if(shotPool!=null&&shotSounds[weapon]!=0)shotPool.play(shotSounds[weapon],masterVolume(),masterVolume(),1,0,.96f+(float)Math.random()*.08f);
             nativeShoot(nativeGame);hud.lookY-=weapon==2?2:4;
         }
         TransformManager tm=engine.getTransformManager();
@@ -1111,6 +1120,7 @@ public final class MainActivity extends Activity {
             }
         }catch(Exception e){android.util.Log.w("District","Invalid apartment save",e);}
     }
+    private String policeNotice(){if(arrestPending)return "ПОЛИЦИЯ • НЕ СОПРОТИВЛЯЙТЕСЬ";if(gameState[23]==3)return "ПОЛИЦИЯ • ПРЕДЪЯВИТЕ ДОКУМЕНТЫ";if(gameState[19]>0)return "ПОЛИЦИЯ • НЕМЕДЛЕННО ОСТАНОВИТЕСЬ!";return hud.carMode?"ДПС • ОСТАНОВИТЕСЬ У ОБОЧИНЫ":"ПОЛИЦИЯ • ОСТАНОВИТЕСЬ";}
     private int lastCustodyKey=0;
     private boolean pendingAutoWeather=false;
     private String interactionLabel(){
@@ -1218,7 +1228,7 @@ public final class MainActivity extends Activity {
         String[] sections={"КАРТА","ГРАФИКА","МИР","НАСТРОЙКИ"};
         Runnable[] actions={()->{dialog.dismiss();hud.showMap();},()->{
             body.removeAllViews();menuItem(body,"Производительность",()->setQuality(0));menuItem(body,"Высокое качество",()->setQuality(1));
-        },()->{body.removeAllViews();menuItem(body,"Погода",()->new AlertDialog.Builder(this).setItems(new String[]{"Авто","Ясно","Дождь","Снег","Туман"},(d,w)->weatherChoice=w).show());menuItem(body,"Время суток",()->new AlertDialog.Builder(this).setItems(new String[]{"Авто","День","Ночь"},(d,w)->timeChoice=w).show());},()->{body.removeAllViews();menuItem(body,"История версий • 0.6.5",()->showVersionHistory());}};
+        },()->{body.removeAllViews();menuItem(body,"Погода",()->new AlertDialog.Builder(this).setItems(new String[]{"Авто","Ясно","Дождь","Снег","Туман"},(d,w)->weatherChoice=w).show());menuItem(body,"Время суток",()->new AlertDialog.Builder(this).setItems(new String[]{"Авто","День","Ночь"},(d,w)->timeChoice=w).show());},()->{body.removeAllViews();menuItem(body,"Звук",()->showSoundSettings());menuItem(body,"История версий • 0.6.5",()->showVersionHistory());}};
         final android.widget.Button[] tabButtons=new android.widget.Button[sections.length];
         for(int i=0;i<sections.length;i++){final int k=i;android.widget.Button v=new android.widget.Button(this);v.setText(sections[i]);v.setTextColor(Color.WHITE);tabButtons[i]=v;v.setBackgroundColor(i==1?0xffeeeeee:0xff28292b);v.setTextColor(i==1?Color.BLACK:Color.WHITE);tabs.addView(v,new android.widget.LinearLayout.LayoutParams(0,-2,1));v.setOnClickListener(w->{for(int j=0;j<tabButtons.length;j++){tabButtons[j].setBackgroundColor(j==k?0xffeeeeee:0xff28292b);tabButtons[j].setTextColor(j==k?Color.BLACK:Color.WHITE);}actions[k].run();});}
         menuItem(root,"ПРОДОЛЖИТЬ",dialog::dismiss);actions[1].run();
@@ -1295,10 +1305,10 @@ public final class MainActivity extends Activity {
             if(gameState[23]>.5f){
                 if(policeNoticeAge<3){
                     round(c,w/2-dp(155),dp(112),w/2+dp(155),dp(150),dp(8),0xd52b3540);
-                    txt(c,"ДПС • ОСТАНОВИТЕСЬ У ОБОЧИНЫ",w/2,dp(137),12,Color.WHITE,Paint.Align.CENTER);
+                    txt(c,policeNotice(),w/2,dp(137),12,Color.WHITE,Paint.Align.CENTER);
                 }else{
                     round(c,dp(16),dp(222),dp(190),dp(248),dp(6),0xc52b3540);
-                    txt(c,"ДПС • остановитесь",dp(25),dp(239),10,Color.WHITE,Paint.Align.LEFT);
+                    txt(c,policeNotice(),dp(25),dp(239),10,Color.WHITE,Paint.Align.LEFT);
                 }
             }
             float bx=w-dp(231),by=dp(33);
