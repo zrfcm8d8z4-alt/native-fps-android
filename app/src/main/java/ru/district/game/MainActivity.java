@@ -845,17 +845,27 @@ public final class MainActivity extends Activity {
             .setCancelable(false).create();
         dialog.show();dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(gameState[47]>=500);
     }
+    private boolean overlayOpen=false;
     private void menu(){
-        hud.reset();
-        String[] opts={"Производительность","Высокое качество","Погода","Время суток","Сведения и лицензии","Продолжить"};
-        new AlertDialog.Builder(this).setTitle("ДВОР 01 • Настройки").setItems(opts,(dialog,which)->{
-            if(which<2){setQuality(which);immersive();}
-            if(which==2)new AlertDialog.Builder(this).setTitle("Погода").setItems(
-                new String[]{"Авто","Ясно","Дождь","Снег","Туман"},(d,w)->{weatherChoice=w;immersive();}).show();
-            if(which==3)new AlertDialog.Builder(this).setTitle("Время суток").setItems(
-                new String[]{"Авто","День","Ночь"},(d,w)->{timeChoice=w;immersive();}).show();
-            if(which==4)new AlertDialog.Builder(this).setTitle("Прототип 0.2").setMessage("Нативная игра • OpenGL ES / Filament\nJolt Physics / Recast\n\n"+credits).setPositiveButton("Назад",null).show();
-        }).show();
+        hud.reset();fireHeld=false;
+        final android.app.Dialog dialog=new android.app.Dialog(this);
+        android.widget.LinearLayout root=new android.widget.LinearLayout(this);
+        root.setOrientation(1);root.setPadding(18,12,18,12);root.setBackgroundColor(0xe51a1d21);
+        android.widget.TextView header=new android.widget.TextView(this);
+        header.setText("ДВОР 01    /    ПАУЗА");header.setTextColor(Color.WHITE);header.setTextSize(22);root.addView(header);
+        android.widget.LinearLayout tabs=new android.widget.LinearLayout(this);root.addView(tabs);
+        android.widget.LinearLayout body=new android.widget.LinearLayout(this);body.setOrientation(1);root.addView(body,new android.widget.LinearLayout.LayoutParams(-1,0,1));
+        String[] sections={"КАРТА","ГРАФИКА","МИР","ИГРА"};
+        Runnable[] actions={()->{dialog.dismiss();hud.showMap();},()->{
+            body.removeAllViews();menuItem(body,"Производительность",()->setQuality(0));menuItem(body,"Высокое качество",()->setQuality(1));
+        },()->{body.removeAllViews();menuItem(body,"Погода",()->new AlertDialog.Builder(this).setItems(new String[]{"Авто","Ясно","Дождь","Снег","Туман"},(d,w)->weatherChoice=w).show());menuItem(body,"Время суток",()->new AlertDialog.Builder(this).setItems(new String[]{"Авто","День","Ночь"},(d,w)->timeChoice=w).show());},()->{body.removeAllViews();menuItem(body,"Сведения и лицензии",()->new AlertDialog.Builder(this).setMessage(credits).setPositiveButton("Назад",null).show());}};
+        for(int i=0;i<sections.length;i++){final int k=i;android.widget.Button v=new android.widget.Button(this);v.setText(sections[i]);v.setTextColor(Color.WHITE);v.setBackgroundColor(0xff354957);tabs.addView(v,new android.widget.LinearLayout.LayoutParams(0,-2,1));v.setOnClickListener(w->actions[k].run());}
+        menuItem(root,"ПРОДОЛЖИТЬ",dialog::dismiss);actions[1].run();
+        dialog.setContentView(root);dialog.setOnDismissListener(d->{overlayOpen=false;immersive();});overlayOpen=true;dialog.show();
+        if(dialog.getWindow()!=null){dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);dialog.getWindow().setLayout(-1,-1);}
+    }
+    private void menuItem(android.widget.LinearLayout root,String title,Runnable action){
+        android.widget.TextView v=new android.widget.TextView(this);v.setText(title);v.setTextColor(Color.WHITE);v.setTextSize(17);v.setPadding(20,12,20,12);v.setBackgroundColor(0x99404750);android.widget.LinearLayout.LayoutParams p=new android.widget.LinearLayout.LayoutParams(-1,-2);p.topMargin=3;root.addView(v,p);v.setOnClickListener(w->action.run());
     }
     private final class Hud extends android.view.View{
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);final RectF rect=new RectF();
