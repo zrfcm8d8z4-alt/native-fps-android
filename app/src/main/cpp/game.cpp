@@ -40,6 +40,8 @@ struct Game {
     PhysicsSystem physics;
     std::vector<BodyID> bodies;
     std::vector<std::array<float,4>> policeObstacles;
+    std::vector<std::array<float,5>> walkSurfaces;
+    float groundHeight(float px,float pz)const{float h=0;for(const auto &b:walkSurfaces)if(std::abs(px-b[0])<=b[2]&&std::abs(pz-b[1])<=b[3])h=std::max(h,b[4]);return h;}
     std::array<district::Pole,17> poles=district::streetPoles();
     std::array<BodyID,17> poleBodies;
     float x=0, z=28, yaw=0, pitch=-0.08f, heading=0, walk=0, speed=0;
@@ -141,7 +143,7 @@ struct Game {
     float npcPositions[8]{}; bool npcReady=false;
     bool officerVisible()const{return policeState!=1 && officerX>-900;}
     float supportHeight()const{
-        float surface=0;
+        float surface=groundHeight(x,z);
         for(int i=0;i<=carCount;i++){
             if(i<carCount && !cars[i].exists)continue;
             float cx=i==carCount?policeX:cars[i].x,cz=i==carCount?policeZ:cars[i].z,a=i==carCount?policeYaw:cars[i].yaw;
@@ -169,7 +171,8 @@ struct Game {
             for(auto &c:yardCars)if(std::abs(boxes[i]-c.x)<.01f&&std::abs(boxes[i+2]-c.z)<.01f&&boxes[i+5]>3){c.body=id;c.exists=true;}
             bool vehicle=std::abs(boxes[i]+9.4f)<.01f && std::abs(boxes[i+2]-6.f)<.01f;
             for(const auto &car:cars)if(std::abs(boxes[i]-car.x)<.01f && std::abs(boxes[i+2]-car.z)<.01f)vehicle=true;
-            if(!vehicle && boxes[i+1]+boxes[i+4]*.5f>.35f && boxes[i+1]-boxes[i+4]*.5f<1.6f && std::abs(boxes[i])<80)policeObstacles.push_back({boxes[i],boxes[i+2],boxes[i+3]*.5f,boxes[i+5]*.5f});
+            if(!vehicle && boxes[i+1]+boxes[i+4]*.5f>0 && boxes[i+1]+boxes[i+4]*.5f<=.65f && boxes[i+1]-boxes[i+4]*.5f<.45f)walkSurfaces.push_back({boxes[i],boxes[i+2],boxes[i+3]*.5f,boxes[i+5]*.5f,boxes[i+1]+boxes[i+4]*.5f});
+            if(!vehicle && boxes[i+1]+boxes[i+4]*.5f>.65f && boxes[i+1]-boxes[i+4]*.5f<1.6f && std::abs(boxes[i])<80)policeObstacles.push_back({boxes[i],boxes[i+2],boxes[i+3]*.5f,boxes[i+5]*.5f});
             if(boxes[i]==-61 && boxes[i+2]==54 && boxes[i+3]>4){yardGateBody=id;hasYardGate=true;}
             if(boxes[i]==30 && boxes[i+2]==42 && boxes[i+4]>3){gateBody=id;hasGate=true;}
             for(int k=0;k<carCount;k++)if(std::abs(boxes[i]-cars[k].x)<.01f && std::abs(boxes[i+2]-cars[k].z)<.01f && boxes[i+3]>1.5f && boxes[i+5]>3.f){
