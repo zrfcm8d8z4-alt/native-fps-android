@@ -618,6 +618,7 @@ struct Game {
     }
     void step(float dt,float side,float forward,float lookX,float lookY,bool sprint,bool third,bool enter,int flags,float* out){
         uniformAccess=(flags&16777216)!=0;
+        bool staffDoorOpen=(flags&33554432)!=0, lockerDoorOpen=(flags&67108864)!=0;
         dt=std::clamp(dt,0.f,.05f);
         worldTime+=dt;
         updatePoles(dt);
@@ -676,14 +677,18 @@ struct Game {
             float vx=footVX,vz=footVZ;
             float oldX=x,oldZ=z;
             float dx=vx*dt,dz=vz*dt;
-            float minX=interior?90+interior*20-4.7f:-69.f,maxX=interior?90+interior*20+4.7f:69.f;
+            float minX=interior==5?180.35f:interior?90+interior*20-4.7f:-69.f,maxX=interior?90+interior*20+4.7f:69.f;
             x=std::clamp(x+dx*travel(dx,0),minX,maxX);
             z=std::clamp(z+dz*travel(0,dz),interior?-4.7f:-69.f,interior?4.7f:69.f);
             if(interior==5 && (cellTime>0 || std::abs(x-190)>1.0f)){
                 if(oldZ<0 && z>-.28f)z=-.28f;
                 if(oldZ>0 && z<.28f)z=.28f;
             }
-            if(interior==5 && z>3.30f)z=3.30f;
+            if(interior==5){
+                if(!staffDoorOpen && oldX>185 && oldZ<=3.45f && z>3.45f)z=3.45f;
+                if(!staffDoorOpen && oldX>185 && oldZ>=4.05f && z<4.05f)z=4.05f;
+                if(!lockerDoorOpen && ((oldX>=185.32f && x<185.32f)||(oldX<=184.68f && x>184.68f)))x=oldX;
+            }
             float surface=supportHeight();jumpY=std::max(surface,jumpY+jumpV*dt);if(jumpY<=surface)jumpV=0;
             speed=dt>0?std::hypot(x-oldX,z-oldZ)/dt:0;
             if(speed>.05f){heading+=std::remainder(std::atan2(vx,-vz)-heading,6.2831853f)*(1.f-std::exp(-14.f*dt));walk+=dt*speed*3.1f;}
