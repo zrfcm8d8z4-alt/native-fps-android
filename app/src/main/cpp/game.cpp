@@ -383,7 +383,19 @@ struct Game {
         if(std::hypot(dx,dz)>.001f)officerYaw=std::atan2(dx,-dz);
     }
     void policeStep(float dt) {
-        if(inCar&&activeCar==6){policeX=carX;policeZ=carZ;policeYaw=carYaw;return;}
+        if(inCar&&activeCar==6){
+            policeX=carX;policeZ=carZ;policeYaw=carYaw;
+            float tx=carX-1.65f*std::cos(carYaw),tz=carZ-1.65f*std::sin(carYaw);
+            float dx=tx-officerX,dz=tz-officerZ,d=std::hypot(dx,dz);
+            float oldX=officerX,oldZ=officerZ;
+            if(d>.05f){float stride=std::min(d,3.2f*dt);officerX+=dx/d*stride;officerZ+=dz/d*stride;officerYaw=std::atan2(dx,-dz);}
+            officerAvoidPatrol(oldX,oldZ);
+            if(std::hypot(tx-officerX,tz-officerZ)<1.0f&&std::abs(carVelocity)<.55f){
+                stopTimer+=dt;
+                if(stopTimer>.85f){toggleVehicle();if(!inCar){policeState=3;footVX=footVZ=0;stopTimer=0;}}
+            }else stopTimer=0;
+            return;
+        }
         violationCooldown=std::max(0.f,violationCooldown-dt);
         cellTime=std::max(0.f,cellTime-dt);
         if(evasion>0){evasion=std::max(0.f,evasion-dt);if(evasion==0)clearCase();return;}
