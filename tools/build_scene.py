@@ -41,7 +41,11 @@ def remote_tex(asset,key):
     if not args.download:return None
     try:
         if asset not in metadata:metadata[asset]=poly_info(asset)
-        item=metadata[asset].get(key,{})['1k']
+        maps=metadata[asset]
+        aliases={'diff':['diffuse','Diffuse','diff','Color','col'],'nor_gl':['nor_gl','Normal','normal'],'arm':['arm','ARM','AO_Rough_Metal']}[key]
+        item=next((maps[k].get('1k') for k in aliases if k in maps and maps[k].get('1k')),None)
+        if not item:
+            print('Map unavailable',asset,key,'available:',list(maps));return None
         f=item.get('jpg') or item.get('png')
         if not f:return None
         img=Image.open(io.BytesIO(get_url(f['url']))).convert('RGB')
@@ -107,6 +111,7 @@ window_glint=mat('Glass light reflection',(.31,.38,.42),.34,.1)
 roof=mat('Bitumen roof',(.105,.11,.105),.93)
 bark=mat('Bark',(.18,.12,.075),.95,texture=grains((147,119,89),'concrete'))
 foliage=[mat('Leaves '+str(i),col,.91) for i,col in enumerate([(.115,.23,.065),(.19,.29,.085),(.22,.35,.095),(.13,.28,.10),(.29,.38,.13)])]
+for material in foliage:g['materials'][material]['doubleSided']=True
 red=mat('Tail lamp',(.6,.026,.012),.25,0,emissive=(.04,0,0))
 headlamp=mat('Head light',(.74,.79,.80),.18,.1,emissive=(.10,.10,.08))
 chrome=mat('Trim',(.60,.62,.62),.2,.92)
@@ -133,7 +138,7 @@ def tri(group,material,points,uvs=None,normal=None):
     if normal is None:
         a=[points[1][i]-points[0][i] for i in range(3)];b=[points[2][i]-points[0][i] for i in range(3)]
         v=(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]);l=math.sqrt(sum(i*i for i in v)) or 1;normal=tuple(i/l for i in v)
-    p.extend(points[0]+points[1]+points[2]); n.extend(normal*3); u.extend(sum(uvs or [(0,0),(1,0),(1,1)],()));idx.extend([k,k+1,k+2])
+    p.extend(points[0]+points[1]+points[2]); n.extend(sum(normal,()) if isinstance(normal[0],tuple) else normal*3); u.extend(sum(uvs or [(0,0),(1,0),(1,1)],()));idx.extend([k,k+1,k+2])
 def quad(group,m,a,b,c,d,uv=(1,1),norm=None):
     sx,sy=uv
     tri(group,m,[a,b,c],[(0,sy),(sx,sy),(sx,0)],norm)
@@ -146,7 +151,7 @@ def box(group,m,x,y,z,w,h,d,repeat=1,solid=False):
     quad(group,m,A,B,C,E,(w/repeat,h/repeat))
     quad(group,m,a,A,E,e,(d/repeat,h/repeat))
     quad(group,m,B,b,c,C,(d/repeat,h/repeat))
-    quad(group,m,e,E,C,c,(w/repeat,d/repeat))
+    quad(group,m,e,E,C,c,(d/repeat,w/repeat))
     quad(group,m,a,b,B,A,(w/repeat,d/repeat))
     if solid:colliders.append((x,y,z,w,h,d))
 def cyl(group,m,x,y,z,r,h,segments=16,axis='y'):
@@ -166,12 +171,18 @@ def ellipsoid(group,m,x,y,z,rx,ry,rz,seg=12,rings=8):
     def p(i,j):
         a=i*math.pi/rings;t=j*2*math.pi/seg
         return (x+rx*math.sin(a)*math.cos(t),y+ry*math.cos(a),z+rz*math.sin(a)*math.sin(t))
+    def normal(v):
+        n=((v[0]-x)/rx**2,(v[1]-y)/ry**2,(v[2]-z)/rz**2)
+        l=math.sqrt(sum(i*i for i in n)) or 1
+        return tuple(i/l for i in n)
+    def smooth(a,b,c):
+        tri(group,m,[a,b,c],normal=(normal(a),normal(b),normal(c)))
     for i in range(rings):
         for j in range(seg):
             a,b,c,d=p(i,j),p(i+1,j),p(i+1,j+1),p(i,j+1)
-            if i==0:tri(group,m,[a,c,b])
-            elif i==rings-1:tri(group,m,[a,d,b])
-            else:quad(group,m,a,d,c,b)
+            if i==0:smooth(a,c,b)
+            elif i==rings-1:smooth(a,d,b)
+            else:smooth(a,d,c);smooth(a,c,b)
 def face_panel(group,m,x,y,z,w,h,side):
     if side==1:quad(group,m,(x-w/2,y-h/2,z),(x+w/2,y-h/2,z),(x+w/2,y+h/2,z),(x-w/2,y+h/2,z))
     else:quad(group,m,(x+w/2,y-h/2,z),(x-w/2,y-h/2,z),(x-w/2,y+h/2,z),(x+w/2,y+h/2,z))
@@ -245,7 +256,7 @@ def building(group,x,z,w,d,floors,style=0):
                 box(group,random.choice(window_mats),xx+signX*.05,yy,zz,.04,1.28,1.16)
                 box(group,white,xx+signX*.08,yy,zz,.04,1.28,.05)
             box(group,basewall,xx,f*2.85+.85,z,.09,.075,d,2)
-for i,(x,z,w,d,f,s) in enumerate([(-26,23,24,12,5,0),(27,22,25,11,5,1),(-27,-34,24,12,6,0),(26,-34,23,13,5,0),(-32,-1,16,10,3,1)]):
+for i,(x,z,w,d,f,s) in enumerate([(-26,23,24,12,5,0),(27,22,25,11,5,1),(-27,-34,24,12,6,0),(26,-34,23,13,5,0),(-32,-1,16,10,3,1),(0,-45,18,6,5,0)]):
     building('Block'+str(i),x,z,w,d,f,s)
 # One-storey local shop, recessed storefront and canopy.
 box('Shop',brick,25,2.1,-1,16,4.2,8,2,True)
@@ -260,13 +271,31 @@ box('Shop',chrome,25,1.38,3.24,.06,2.5,.08)
 face_panel('Shop',market_sign,25,3.5,3.15,7.2,1.05,1)
 box('Shop',pavement,25,.07,4.0,17,.14,2.3,1)
 box('Shop',roof,25,2.94,3.65,7.6,.12,1.45)
-# Tree trunks and irregular, volumetric summer crowns.
-for i,(x,z) in enumerate([(12,31),(-12,33),(12,23),(-12,22),(12,12),(-13,10),(15,-4),(-13,-3),(15,-24),(-15,-27),(13,42),(-13,44),(40,12),(-42,10),(40,-23),(-41,-22)]):
-    group='Trees'+str(i//4);ht=random.uniform(4.5,6.6)
-    cyl(group,bark,x,ht*.31,z,.20,ht*.62,10)
+# Organic trees: branched trunks and thousands of two-sided, shaped leaves.
+def branch(group,a,b,r0,r1,steps=9):
+    vec=tuple(b[i]-a[i] for i in range(3));l=math.sqrt(sum(v*v for v in vec));axis=tuple(v/l for v in vec)
+    cross=lambda v,w:(v[1]*w[2]-v[2]*w[1],v[2]*w[0]-v[0]*w[2],v[0]*w[1]-v[1]*w[0])
+    u=cross(axis,(0,0,1));ul=math.sqrt(sum(v*v for v in u));u=tuple(v/ul for v in u);v=cross(axis,u)
+    def p(i,base,r):
+        t=i*2*math.pi/steps;return tuple(base[k]+r*(u[k]*math.cos(t)+v[k]*math.sin(t)) for k in range(3))
+    for i in range(steps):quad(group,bark,p(i,a,r0),p(i+1,a,r0),p(i+1,b,r1),p(i,b,r1))
+def leaf(group,center,scale,m):
+    x,y,z=center;a=random.uniform(0,math.tau);b=random.uniform(-1,1)
+    ux,uy,uz=math.cos(a),b*.5,math.sin(a);vx,vy,vz=-math.sin(a),random.uniform(-.45,.45),math.cos(a)
+    A=(x-ux*scale,y-uy*scale,z-uz*scale);B=(x+vx*scale*.56,y+vy*scale*.56,z+vz*scale*.56)
+    C=(x+ux*scale,y+uy*scale,z+uz*scale);D=(x-vx*scale*.56,y-vy*scale*.56,z-vz*scale*.56);M=(x,y+scale*.23,z)
+    tri(group,m,[A,B,M]);tri(group,m,[B,C,M]);tri(group,m,[C,D,M]);tri(group,m,[D,A,M])
+for i,(x,z) in enumerate([(12,31),(-12,33),(12,23),(-12,22),(12,12),(-13,10),(15,-4),(-13,-3),(15,-24),(-15,-27),(13,42),(-13,44),(40,12),(-42,10),(40,-23),(-41,-22),(-13,-42),(13,-42)]):
+    group='Trees'+str(i//3);ht=random.uniform(4.7,6.6)
+    branch(group,(x,0,z),(x+.10,ht*.90,z-.08),.21,.035,12)
     colliders.append((x,1.25,z,.55,2.5,.55))
-    for j in range(8):
-        t=j*2.4;rad=random.uniform(.25,1.1);ellipsoid(group,random.choice(foliage),x+math.cos(t)*rad,ht*.65+random.uniform(-.5,1.1),z+math.sin(t)*rad,random.uniform(1.0,1.55),random.uniform(.9,1.45),random.uniform(1.0,1.55),10,6)
+    for j in range(13):
+        t=j*2.399;rad=random.uniform(.7,1.9);cx=x+math.cos(t)*rad;cz=z+math.sin(t)*rad;cy=ht*.72+random.uniform(-.65,.85)
+        branch(group,(x,ht*random.uniform(.32,.54),z),(cx,cy,cz),.08,.015,8)
+        for k in range(118):
+            theta=random.uniform(0,math.tau);u=random.uniform(-1,1);rho=random.random()**.34;rr=math.sqrt(1-u*u)*rho
+            center=(cx+math.cos(theta)*rr*1.10,cy+u*rho*.87,cz+math.sin(theta)*rr*1.10)
+            leaf(group,center,random.uniform(.085,.18),random.choice(foliage))
 # Metal street lighting, crossing signs, bollards.
 for s in [-1,1]:
     for z in [-39,-20,9,30,44]:
@@ -329,21 +358,21 @@ def car(group,x,z,color):
     face_panel(group,plate,x,.53,z+2.26,.43,.12,1)
     face_panel(group,plate,x,.40,z-2.315,.43,.12,-1)
     colliders.append((x,.68,z,2.05,1.36,4.55))
-for k,(x,z) in enumerate([(9.4,32),(-9.4,26),(9.4,18),(-9.4,12),(9.4,-1),(-9.4,39)]):car('Cars'+str(k//2),x,z,k)
+for k,(x,z) in enumerate([(9.4,32),(-9.4,26),(9.4,18),(-9.4,12),(9.4,-1),(-9.4,39)]):car('CarFallback'+str(k),x,z,k)
 # Humanoid placeholder with separate limb pivots for native walk cycle.
-box('Torso',cloth,0,1.27,0,.46,.54,.24)
+ellipsoid('Torso',cloth,0,1.25,0,.245,.31,.145,24,16)
 ellipsoid('Torso',cloth,0,1.44,0,.27,.15,.15,12,6)
-box('Torso',jeans,0,.99,0,.38,.22,.24)
+ellipsoid('Torso',jeans,0,.98,0,.205,.165,.135,18,10)
 cyl('Torso',skin,0,1.58,0,.075,.17,10)
 ellipsoid('Torso',skin,0,1.72,-.015,.113,.155,.112,14,9)
 ellipsoid('Torso',hair,0,1.82,.017,.117,.075,.115,14,6)
 ellipsoid('Torso',skin,0,1.704,-.122,.027,.035,.038,8,5)
 for s,n in [(-1,'Left'),(1,'Right')]:
     ellipsoid('Torso',skin,s*.112,1.71,0,.022,.035,.025,8,5)
-    box('Arm'+n,cloth,0,-.21,0,.155,.41,.17)
+    ellipsoid('Arm'+n,cloth,0,-.20,0,.086,.23,.09,18,10)
     ellipsoid('Arm'+n,skin,0,-.47,-.015,.076,.10,.075,10,6)
-    box('Leg'+n,jeans,0,-.35,0,.17,.68,.185)
-    box('Leg'+n,shoe,0,-.78,-.056,.182,.13,.29)
+    ellipsoid('Leg'+n,jeans,0,-.36,0,.093,.37,.103,18,12)
+    ellipsoid('Leg'+n,shoe,0,-.76,-.07,.108,.095,.17,16,10)
 def node(name,mesh=None,translation=None,children=None,scene=False):
     v={'name':name}
     if mesh is not None:v['mesh']=mesh
@@ -432,6 +461,41 @@ def append_polyhaven_model(asset_id,position):
 if args.download:
     try:append_polyhaven_model('street_lamp_01',[7.15,.12,6.5])
     except Exception as e:print('Optional lamp unavailable:',str(e)[:160])
+# Load independently packaged CC0 human and parked vehicle models.
+def optional_model(file,slug,label):
+    url='https://www.innerscene.com/api/library/'+slug+'/download'
+    try:
+        data=get_url(url)
+        magic,version,size=struct.unpack_from('<4sII',data)
+        if magic!=b'glTF' or version!=2 or size!=len(data):raise ValueError('Not a valid binary glTF')
+        n,t=struct.unpack_from('<I4s',data,12)
+        if t!=b'JSON':raise ValueError('Missing JSON chunk')
+        doc=json.loads(data[20:20+n])
+        if not doc.get('meshes'):raise ValueError('No meshes')
+        if any('uri' in v and not v['uri'].startswith('data:') for v in doc.get('buffers',[])+doc.get('images',[])):raise ValueError('External references')
+        (out/file).write_bytes(data)
+        return 'CC0 '+label+': https://www.innerscene.com/tools/library/3d-parts/'+slug
+    except Exception as e:
+        print('Optional '+label+' unavailable:',str(e)[:160]);return None
+if args.download:
+    from concurrent.futures import ThreadPoolExecutor
+    specs=[('player.glb','jog-sam-3d-person-animated-c738263f','Innerscene MakeHuman animated civilian'),
+           ('silver.glb','four-door-saloon-car-silver-with-interior-0ee4e4ad','Innerscene silver sedan'),
+           ('red.glb','square-cut-large-saloon-car-dark-red-with-interior-4c9c28f5','Innerscene dark-red sedan')]
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        for credit in pool.map(lambda spec:optional_model(*spec),specs):
+            if credit:credits.append(credit);print('Imported',credit)
+# Real photograph-based sky for Filament cmgen (optional).
+if args.download:
+    try:
+        sky_asset='kloofendal_38d_partly_cloudy_puresky'
+        files=poly_info(sky_asset)
+        f=next((group['1k']['hdr'] for group in files.values() if isinstance(group,dict) and '1k' in group and 'hdr' in group['1k']),None)
+        if f is None:raise ValueError('HDRI map not listed')
+        (cache/'sky.hdr').write_bytes(get_url(f['url']))
+        credits.append('CC0 HDRI: https://polyhaven.com/a/'+sky_asset+' — Greg Zaal, Jarod Guest')
+        print('Downloaded photographic sky')
+    except Exception as e:print('Optional sky unavailable:',str(e)[:160])
 # Write binary glTF and native collision data.
 while len(blob)%4:blob.append(0)
 g['buffers'][0]['byteLength']=len(blob)

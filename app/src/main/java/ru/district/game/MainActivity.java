@@ -13,6 +13,8 @@ import com.google.android.filament.*;
 import com.google.android.filament.Camera;
 import com.google.android.filament.android.UiHelper;
 import com.google.android.filament.gltfio.*;
+import com.google.android.filament.utils.KTX1Loader;
+import com.google.android.filament.utils.Utils;
 import java.io.*;
 import java.nio.*;
 import java.nio.charset.StandardCharsets;
@@ -35,7 +37,11 @@ public final class MainActivity extends Activity {
     private AssetLoader assetLoader;
     private ResourceLoader resourceLoader;
     private UbershaderProvider materialProvider;
-    private FilamentAsset asset;
+    private FilamentAsset asset, detailedPlayer;
+    private final ArrayList<FilamentAsset> extraAssets=new ArrayList<>();
+    private Animator playerAnimator;
+    private float[] playerCenter,playerHalf;
+    private float playerScale=1f;
     private IndirectLight ibl;
     private Skybox sky;
     private int cameraEntity, sunEntity;
@@ -103,6 +109,16 @@ public final class MainActivity extends Activity {
             scene.setIndirectLight(ibl);
             sky=new Skybox.Builder().color(.33f,.54f,.79f,1f).build(engine);
             scene.setSkybox(sky);
+            try {
+                byte[] lightData=read("sky_ibl.ktx"), skyData=read("sky_skybox.ktx");
+                Utils.INSTANCE.init();
+                IndirectLight photo=KTX1Loader.INSTANCE.createIndirectLight(engine,ByteBuffer.wrap(lightData),new KTX1Loader.Options());
+                Skybox photographicSky=KTX1Loader.INSTANCE.createSkybox(engine,ByteBuffer.wrap(skyData),new KTX1Loader.Options());
+                photo.setIntensity(26000f);
+                scene.setIndirectLight(photo);scene.setSkybox(photographicSky);
+                engine.destroyIndirectLight(ibl);engine.destroySkybox(sky);
+                ibl=photo;sky=photographicSky;
+            } catch(Exception e) {android.util.Log.i("District","Photographic sky not bundled; using analytic lighting");}
             setQuality(quality);
             materialProvider=new UbershaderProvider(engine);
             assetLoader=new AssetLoader(engine,materialProvider,EntityManager.get());
@@ -116,6 +132,16 @@ public final class MainActivity extends Activity {
             legLeft=asset.getFirstEntityByName("LegLeft");legRight=asset.getFirstEntityByName("LegRight");
             armLeft=asset.getFirstEntityByName("ArmLeft");armRight=asset.getFirstEntityByName("ArmRight");
             asset.releaseSourceData();
+            // The licensed, detailed models are optional when their publisher cannot be reached during CI.
+            detailedPlayer=loadExtra("player.glb");
+            if(detailedPlayer!=null){
+                playerCenter=detailedPlayer.getBoundingBox().getCenter().clone();
+                playerHalf=detailedPlayer.getBoundingBox().getHalfExtent().clone();
+                if(playerHalf[1]>.05f)playerScale=1.77f/(2*playerHalf[1]);
+                playerAnimator=detailedPlayer.getInstance().getAnimator();
+            }
+            placeParked("silver.glb","CarFallback0",9.4f,32f);
+            placeParked("red.glb","CarFallback1",-9.4f,26f);
             credits=new String(read("credits.txt"),StandardCharsets.UTF_8);
             nativeGame=nativeCreate(boxes());
             uiHelper=new UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK);
@@ -142,6 +168,31 @@ public final class MainActivity extends Activity {
             loading.setText("Не удалось запустить 3D-сцену.\n"+e.getClass().getSimpleName()+": "+e.getMessage());
         }
     }
+    private FilamentAsset loadExtra(String filename){
+        FilamentAsset extra=null;
+        try{
+            byte[] data=read(filename);
+            ByteBuffer b=ByteBuffer.allocateDirect(data.length).order(ByteOrder.nativeOrder());b.put(data).flip();
+            extra=assetLoader.createAsset(b);if(extra==null)return null;
+            resourceLoader.loadResources(extra);
+            scene.addEntities(extra.getEntities());extra.releaseSourceData();extraAssets.add(extra);
+            return extra;
+        }catch(Exception e){
+            android.util.Log.i("District","Optional model not loaded: "+filename);
+            if(extra!=null)assetLoader.destroyAsset(extra);
+            return null;
+        }
+    }
+    private void placeParked(String file,String fallback,float x,float z){
+        FilamentAsset model=loadExtra(file);if(model==null)return;
+        float[] center=model.getBoundingBox().getCenter(),half=model.getBoundingBox().getHalfExtent();
+        TransformManager tm=engine.getTransformManager();
+        Matrix.setIdentityM(tempMatrix,0);
+        Matrix.translateM(tempMatrix,0,x-center[0],.06f-center[1]+half[1],z-center[2]);
+        tm.setTransform(tm.getInstance(model.getRoot()),tempMatrix);
+        int entity=asset.getFirstEntityByName(fallback);
+        if(entity!=0){Matrix.setIdentityM(tempMatrix,0);Matrix.translateM(tempMatrix,0,0,-200,0);tm.setTransform(tm.getInstance(entity),tempMatrix);}
+    }
     private void setQuality(int value){
         quality=value;
         if(view==null)return;
@@ -158,9 +209,22 @@ public final class MainActivity extends Activity {
         TransformManager tm=engine.getTransformManager();
         if(actor!=0){
             Matrix.setIdentityM(tempMatrix,0);
-            Matrix.translateM(tempMatrix,0,gameState[0],hud.third?0f:-100f,gameState[1]);
+            Matrix.translateM(tempMatrix,0,gameState[0],hud.third&&detailedPlayer==null?0f:-100f,gameState[1]);
             Matrix.rotateM(tempMatrix,0,(float)-Math.toDegrees(gameState[2]),0,1,0);
             tm.setTransform(tm.getInstance(actor),tempMatrix);
+        }
+        if(detailedPlayer!=null){
+            Matrix.setIdentityM(tempMatrix,0);
+            Matrix.translateM(tempMatrix,0,gameState[0],hud.third?0f:-100f,gameState[1]);
+            Matrix.rotateM(tempMatrix,0,180f-(float)Math.toDegrees(gameState[2]),0,1,0);
+            Matrix.scaleM(tempMatrix,0,playerScale,playerScale,playerScale);
+            Matrix.translateM(tempMatrix,0,-playerCenter[0],-playerCenter[1]+playerHalf[1],-playerCenter[2]);
+            tm.setTransform(tm.getInstance(detailedPlayer.getRoot()),tempMatrix);
+            if(playerAnimator!=null&&playerAnimator.getAnimationCount()>0){
+                float duration=playerAnimator.getAnimationDuration(0);
+                if(duration>.01f){float t=(gameState[3]/3.1f/2.8f)%duration;playerAnimator.applyAnimation(0,t);playerAnimator.updateBoneMatrices();}
+            }
+            return;
         }
         float walk=gameState[4]>.1f?(float)Math.sin(gameState[3])*Math.min(29f,gameState[4]*10f):0f;
         limb(tm,legLeft,-.105f,.87f,walk);limb(tm,legRight,.105f,.87f,-walk);
@@ -198,6 +262,7 @@ public final class MainActivity extends Activity {
         if(engine!=null){
             try{
                 if(uiHelper!=null)uiHelper.detach();
+                for(FilamentAsset extra:extraAssets){scene.removeEntities(extra.getEntities());assetLoader.destroyAsset(extra);}
                 if(asset!=null){scene.removeEntities(asset.getEntities());assetLoader.destroyAsset(asset);}
                 if(resourceLoader!=null)resourceLoader.destroy();
                 if(assetLoader!=null)assetLoader.destroy();

@@ -10,3 +10,5 @@ Landscape. Left thumb controls movement relative to camera (right = right). Drag
 
 ## Assets
 Original procedural urban geometry and character placeholder. Optional CC0 asphalt, concrete and grass textures and street props automatically pulled from Poly Haven at build time. See generated credits. All downloaded files are embedded, no app network requests. Future replacement with higher-fidelity licensed models is planned.
+
+Additional optional game-ready models (CC0, bundled offline only if the build-time download is available): Innerscene / MakeHuman animated civilian and two original unbranded sedans with interiors. See credits in settings. Vehicles remain parked in this prototype. The procedural models are fallbacks rather than promises of photographic realism.

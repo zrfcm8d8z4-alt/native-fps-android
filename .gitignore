@@ -7,3 +7,4 @@ app/src/main/assets/colliders.txt
 app/src/main/assets/credits.txt
 tools/cache/
 __pycache__/
+app/src/main/assets/*.ktx
