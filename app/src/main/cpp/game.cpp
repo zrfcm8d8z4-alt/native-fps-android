@@ -636,8 +636,8 @@ struct Game {
         if(hasGate && nextGate!=gateLift)
             physics.GetBodyInterface().SetPositionAndRotation(gateBody,RVec3(30,1.52f+nextGate,42),Quat::sIdentity(),EActivation::DontActivate);
         gateLift=nextGate;
-        bool authorized=!(inCar&&activeCar==6)&&std::hypot(policeX+61,policeZ-54)<6;
-        authorized=authorized||(officerVisible()&&std::hypot(officerX+61,officerZ-54)<2.5f);
+        bool authorized=!(inCar&&activeCar==6)&&policeState==1&&std::hypot(policeX+61,policeZ-54)<4.0f;
+        authorized=authorized||(officerVisible()&&std::hypot(officerX+61,officerZ-54)<1.6f);
         yardGateLift+=std::clamp((authorized?2.8f:0.f)-yardGateLift,-dt*2.f,dt*2.f);
         if(hasYardGate)physics.GetBodyInterface().SetPositionAndRotation(yardGateBody,RVec3(-61,1.05f+yardGateLift,54),Quat::sIdentity(),EActivation::DontActivate);
         if(enter && interior==0)toggleVehicle();
