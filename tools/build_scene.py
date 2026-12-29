@@ -87,7 +87,12 @@ def mat(name,color,rough=.8,metal=0,texture=None,normal=None,arm=None,emissive=N
     m={'name':name,'pbrMetallicRoughness':p}
     if normal is not None:m['normalTexture']={'index':normal,'scale':.65}
     if arm is not None:m['occlusionTexture']={'index':arm,'strength':.55}
-    if emissive:m['emissiveFactor']=list(emissive)
+    if emissive:
+        peak=max(1.,max(emissive))
+        m['emissiveFactor']=[v/peak for v in emissive]
+        if peak>1:
+            m['extensions']={'KHR_materials_emissive_strength':{'emissiveStrength':peak}}
+            if 'KHR_materials_emissive_strength' not in g.setdefault('extensionsUsed',[]):g['extensionsUsed'].append('KHR_materials_emissive_strength')
     g['materials'].append(m);return len(g['materials'])-1
 def surface(name,asset,color,kind):
     t=remote_tex(asset,'diff');n=remote_tex(asset,'nor_gl') if t is not None else None;a=remote_tex(asset,'arm') if t is not None else None
