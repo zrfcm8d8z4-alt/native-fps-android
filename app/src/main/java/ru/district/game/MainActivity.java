@@ -993,12 +993,12 @@ public final class MainActivity extends Activity {
         void drawMap(Canvas c,float left,float top,float size,boolean large){
             c.save();RectF bounds=new RectF(left,top,left+size,top+size);
             Path clip=new Path();clip.addRoundRect(bounds,dp(10),dp(10),Path.Direction.CW);c.clipPath(clip);
-            c.drawColor(0xff303a38);
+            c.drawColor(0xff202225);
             float scale=size/144f,cx=left+size/2,cy=top+size/2;
             c.translate(cx,cy);c.scale(scale,scale);
-            p.setStyle(Paint.Style.FILL);p.setColor(0xff49544f);
+            p.setStyle(Paint.Style.FILL);p.setColor(0xffa4a6a8);
             c.drawRect(-5,-70,5,70,p);c.drawRect(-70,-18,70,-10,p);c.drawRect(-70,47,70,55,p);
-            p.setColor(0xff69716a);
+            p.setColor(0xff505257);
             for(float[] b:new float[][]{{-38,17,-14,29},{14,16,40,28},{-39,-40,-15,-28},{15,-41,38,-27},{-40,-6,-24,4},{-9,-48,9,-42}}){
                 c.drawRect(b[0],b[1],b[2],b[3],p);
             }
@@ -1011,21 +1011,48 @@ public final class MainActivity extends Activity {
             p.setColor(0xff88a396);c.drawCircle(18,-5,2.4f,p);
             p.setColor(0xff7aafdb);c.drawCircle(27,29,2.5f,p);
             p.setColor(0xffddddad);c.drawCircle(25,4.5f,2,p);c.drawCircle(-25,58,2,p);
-            p.setColor(0xffe6be65);c.drawCircle(-9.4f,6,2,p);
+            p.setColor(0xffe6be65);c.drawCircle(gameState[20],gameState[21],2,p);
+            p.setColor(0xffc7c7c7);for(int i=0;i<6;i++)c.drawCircle(gameState[29+i*3],gameState[30+i*3],1.2f,p);
+            route(c);
             c.translate(gameState[0],gameState[1]);c.rotate((float)Math.toDegrees(gameState[2]));
             Path arrow=new Path();arrow.moveTo(0,-4);arrow.lineTo(3,3);arrow.lineTo(0,1.5f);arrow.lineTo(-3,3);arrow.close();
             p.setColor(0xfff0d283);c.drawPath(arrow,p);c.restore();
         }
+        float destinationX=Float.NaN,destinationZ=Float.NaN;
         void showMap(){
+            reset();fireHeld=false;
+            android.app.Dialog dialog=new android.app.Dialog(MainActivity.this);
+            android.widget.LinearLayout root=new android.widget.LinearLayout(MainActivity.this);root.setOrientation(0);root.setBackgroundColor(0xff17191c);
             android.view.View map=new android.view.View(MainActivity.this){
-                @Override protected void onDraw(Canvas c){
-                    float size=Math.min(getWidth(),getHeight())-dp(12);
-                    drawMap(c,(getWidth()-size)/2,(getHeight()-size)/2,size,true);
-                }
+                float zoom=1,panX=0,panY=0,lastX,lastY,startX,startY;boolean moved;
+                android.view.ScaleGestureDetector pinch=new android.view.ScaleGestureDetector(MainActivity.this,new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener(){
+                    @Override public boolean onScale(android.view.ScaleGestureDetector d){zoom=Math.max(1,Math.min(4,zoom*d.getScaleFactor()));moved=true;invalidate();return true;}
+                });
+                float size(){return Math.min(getWidth(),getHeight())*.94f*zoom;}
+                @Override protected void onDraw(Canvas c){c.drawColor(0xff17191c);float size=size();drawMap(c,(getWidth()-size)/2+panX,(getHeight()-size)/2+panY,size,true);}
+                @Override public boolean onTouchEvent(MotionEvent e){pinch.onTouchEvent(e);float x=e.getX(),y=e.getY();switch(e.getActionMasked()){
+                    case MotionEvent.ACTION_DOWN:startX=lastX=x;startY=lastY=y;moved=false;return true;
+                    case MotionEvent.ACTION_MOVE:if(!pinch.isInProgress()&&e.getPointerCount()==1){if(Math.hypot(x-startX,y-startY)>8)moved=true;if(moved){panX+=x-lastX;panY+=y-lastY;}}lastX=x;lastY=y;invalidate();return true;
+                    case MotionEvent.ACTION_UP:if(!moved){destinationX=Math.max(-70,Math.min(70,(x-getWidth()/2f-panX)*144/size()));destinationZ=Math.max(-70,Math.min(70,(y-getHeight()/2f-panY)*144/size()));invalidate();}return true;
+                }return true;}
             };
-            map.setMinimumHeight((int)dp(240));
-            new AlertDialog.Builder(MainActivity.this).setTitle("Район • Северная улица").setView(map)
-                .setPositiveButton("Закрыть",null).show();
+            root.addView(map,new android.widget.LinearLayout.LayoutParams(0,-1,1));
+            android.widget.LinearLayout legend=new android.widget.LinearLayout(MainActivity.this);legend.setOrientation(1);legend.setPadding(8,8,8,8);root.addView(legend,new android.widget.LinearLayout.LayoutParams((int)dp(160),-1));
+            String[] labels={"КАРТА РАЙОНА","◆ Дом игрока","● АЗС","■ Магазины","■ Гараж","■ Полиция","● ДПС","▲ Игрок","● Маршрут"};
+            for(String label:labels){android.widget.TextView t=new android.widget.TextView(MainActivity.this);t.setText(label);t.setTextColor(Color.WHITE);t.setTextSize(12);legend.addView(t);}
+            menuItem(legend,"Сбросить маршрут",()->{destinationX=destinationZ=Float.NaN;map.invalidate();});
+            menuItem(legend,"Закрыть",dialog::dismiss);
+            dialog.setContentView(root);overlayOpen=true;dialog.setOnDismissListener(d->{overlayOpen=false;immersive();});dialog.show();if(dialog.getWindow()!=null){dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);dialog.getWindow().setLayout(-1,-1);}
+        }
+        void route(Canvas c){
+            if(Float.isNaN(destinationX))return;
+            float x=gameState[0],z=gameState[1],tx=destinationX,tz=destinationZ;
+            if(gameState[48]>0)return;
+            float roadA=Math.abs(z+14)<Math.abs(z-51)?-14:51,roadB=Math.abs(tz+14)<Math.abs(tz-51)?-14:51;
+            Path path=new Path();path.moveTo(x,z);
+            if(Math.abs(x)<Math.abs(z-roadA)){path.lineTo(0,z);}else{path.lineTo(x,roadA);path.lineTo(0,roadA);}
+            path.lineTo(0,roadB);path.lineTo(tx,roadB);path.lineTo(tx,tz);
+            p.setColor(0xffb77cff);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.7f);p.setStrokeJoin(Paint.Join.ROUND);c.drawPath(path,p);p.setStyle(Paint.Style.FILL);c.drawCircle(tx,tz,2.4f,p);
         }
         void fuelGauge(Canvas c,float x,float y){
             float fraction=Math.max(0,Math.min(1,gameState[18]/45f));
