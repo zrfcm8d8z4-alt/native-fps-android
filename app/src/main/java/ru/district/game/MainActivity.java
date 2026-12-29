@@ -235,9 +235,9 @@ public final class MainActivity extends Activity {
     private int workshopGate,cellGate,officerWalker,dutyOfficer,actionFlags;
     private final int[] stationStaff=new int[2], trashEntities=new int[10];
     private float officerLastX,officerLastZ,officerGait; private boolean officerTracked;
-    private final int[][] panelEntities=new int[6][5];
-    private final float[][][] panelRest=new float[6][5][16];
-    private final float[] lastFront=new float[6],lastRear=new float[6];
+    private final int[][] panelEntities=new int[9][5];
+    private final float[][][] panelRest=new float[9][5][16];
+    private final float[] lastFront=new float[9],lastRear=new float[9];
     private final int[] shownPaint=new int[6];
     private final ArrayList<ArrayList<MaterialInstance>> paints=new ArrayList<>();
     private final String[] finishNames={"Вишнёвый","Морская волна","Синий","Песочный","Графит"};
@@ -397,8 +397,9 @@ public final class MainActivity extends Activity {
             }
             String[] parts={"bonnet","grille_bars","headlamp_lens_L","boot","taillamp_lens_R"};
             TransformManager transforms=engine.getTransformManager();
-            for(int i=0;i<6;i++)for(int j=0;j<parts.length;j++){
-                int e=asset.getFirstEntityByName("CarFallback"+i+"_"+parts[j]);
+            for(int i=0;i<9;i++)for(int j=0;j<parts.length;j++){
+                String prefix=i<6?"CarFallback"+i:i==6?"PoliceCar":"YardPolice"+(i-7);
+                int e=asset.getFirstEntityByName(prefix+"_"+parts[j]);
                 panelEntities[i][j]=e;
                 if(e!=0)transforms.getTransform(transforms.getInstance(e),panelRest[i][j]);
             }
@@ -801,7 +802,9 @@ public final class MainActivity extends Activity {
                 for(MaterialInstance material:paints.get(i))material.setParameter("baseColorFactor",c[0],c[1],c[2],1f);
                 shownPaint[i]=paint;
             }
-            float front=gameState[73+i],rear=gameState[79+i];
+            }
+        for(int i=0;i<9;i++){
+            float front=vehicleDamage(i,1),rear=vehicleDamage(i,2);
             if(front==lastFront[i] && rear==lastRear[i])continue;
             lastFront[i]=front;lastRear[i]=rear;
             for(int j=0;j<5;j++){
