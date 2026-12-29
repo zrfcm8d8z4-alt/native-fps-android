@@ -585,6 +585,28 @@ def array_values(index,fmt):
     offset=view.get('byteOffset',0)+ac.get('byteOffset',0)
     stride=view.get('byteStride',struct.calcsize(fmt))
     return [struct.unpack_from(fmt,blob,offset+i*stride) for i in range(ac['count'])]
+# Baked crouch poses derived from the existing idle mesh, retaining its materials.
+import copy
+idle=next((n for n in g['nodes'] if n.get('name')=='PlayerRoot_Idle' and 'mesh' in n),None)
+if idle is not None:
+    parent=next((n for n in g['nodes'] if g['nodes'].index(idle) in n.get('children',[])),None)
+    if parent is not None:
+        for step in range(1,5):
+            amount=step/4
+            model=copy.deepcopy(g['meshes'][idle['mesh']])
+            for prim in model['primitives']:
+                coords=array_values(prim['attributes']['POSITION'],'<fff')
+                p=[]
+                for x,y,z in coords:
+                    h=max(0,min(1,y/.88))
+                    bend=math.sin(math.pi*h)
+                    p.extend((x,y-.53*amount*h,z+amount*(.24*bend-.15*h)))
+                mins=[min(p[k::3]) for k in range(3)];maxs=[max(p[k::3]) for k in range(3)]
+                prim['attributes']['POSITION']=accessor(array.array('f',p).tobytes(),'VEC3',len(p)//3,5126,34962,(mins,maxs))
+            g['meshes'].append(model)
+            pose=copy.deepcopy(idle);pose['name']='PlayerRoot_Crouch'+str(step);pose['mesh']=len(g['meshes'])-1
+            g['nodes'].append(pose);parent['children'].append(len(g['nodes'])-1)
+
 def dress(label,style):
     shirt,pants=outfits[style]
     fabrics=[mat(label+' jacket',shirt,.91),mat(label+' trousers',pants,.96)]
