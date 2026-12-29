@@ -627,6 +627,10 @@ struct Game {
         if((flags&4096) && policeState==3){pendingFine=stopReason=0;wanted=std::max(wanted,4);policeState=2;stopTimer=0;violationCooldown=7;}
         if((flags&8192) && policeState==3 && wanted==0 && !pendingFine)clearCase();
         if((flags&16384) && policeState==3 && wanted==0 && pendingFine>0 && money>=pendingFine){money-=pendingFine;clearCase();}
+        if(flags&8388608){
+            bool seen=interior==5?(z>0&&std::hypot(x-190,z-4.35f)<8.f):policeWitness(x,z);
+            if(seen){wanted=std::max(wanted,3);if(policeState==0)policeState=1;}
+        }
         if(flags&32768)repairCar();
         if(flags&256)repaint((flags>>9)&7);
         if(policeState==3){side=forward=0;jump=enter=false;}
