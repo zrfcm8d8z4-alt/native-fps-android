@@ -47,7 +47,7 @@ struct Game {
     float carX=9.4f,carZ=32.f,carYaw=0,carVelocity=0,fuel=45.f,carLook=0;
     float carCenterY=.68f;
     float jumpY=0,jumpV=0,policeX=-9.4f,policeZ=6,policeYaw=0,policeWait=0,checkTimer=105,violationCooldown=0,stopTimer=0;
-    bool fineDue=false; float patrolClock=0;
+    bool weaponConfiscated=false; bool fineDue=false; float patrolClock=0;
     int wanted=0,policeState=0; double money=10000;
     double preciseFuel=45;
     bool lastJump=false; float worldTime=0;
@@ -67,9 +67,9 @@ struct Game {
     void custody(bool bribe){
         if(policeState!=3 || (bribe && money<500))return;
         if(bribe)money-=500;
-        else{
+        else if(wanted>0){
             interior=5;returnX=-46;returnZ=54.8f;x=190;z=-3;
-            fineDue=true;cellTime=10;footVX=footVZ=jumpY=jumpV=0;yaw=3.14159f;
+            weaponConfiscated=true;fineDue=true;cellTime=10;footVX=footVZ=jumpY=jumpV=0;yaw=3.14159f;
         }
         clearCase();
     }
@@ -240,7 +240,7 @@ struct Game {
             if(d<1 && (!inCar || std::abs(carVelocity)<1.2f)){
                 stopTimer+=dt;
                 if(stopTimer<.72f)return;
-                if(wanted==0){clearCase();return;}
+                if(wanted==0){policeState=3;footVX=footVZ=0;return;}
                 if(inCar)toggleVehicle();
                 if(!inCar){policeState=3;footVX=footVZ=0;}
             }else stopTimer=0;
@@ -480,7 +480,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeR
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeShoot(JNIEnv*,jclass,jlong ptr){
     if(!ptr)return;
     Game &g=*reinterpret_cast<Game*>(ptr);
-    if(g.inCar||g.interior)return;
+    if(g.inCar||g.interior||g.weaponConfiscated)return;
     g.reportViolation(2);
     float dx=std::sin(g.yaw),dz=-std::cos(g.yaw);
     float obstruction=g.ray(g.x,1.4f+g.jumpY,g.z,dx*55,0,dz*55)*55;
