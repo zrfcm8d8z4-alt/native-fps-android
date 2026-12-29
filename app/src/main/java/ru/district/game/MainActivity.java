@@ -538,7 +538,7 @@ public final class MainActivity extends Activity {
         }
         for(WheelPose w:wheels){
             System.arraycopy(w.rest,0,tempMatrix,0,16);
-            if(w.front)Matrix.rotateM(tempMatrix,0,wheelSteer[w.car],0,1,0);
+            if(w.front)Matrix.rotateM(tempMatrix,0,-wheelSteer[w.car],0,1,0);
             Matrix.rotateM(tempMatrix,0,wheelSpin[w.car],1,0,0);
             tm.setTransform(tm.getInstance(w.entity),tempMatrix);
         }
