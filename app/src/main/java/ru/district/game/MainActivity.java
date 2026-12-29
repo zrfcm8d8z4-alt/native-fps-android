@@ -77,8 +77,8 @@ public final class MainActivity extends Activity {
     private final java.util.Random weatherRandom=new java.util.Random();
     private EngineAudio engineAudio;
     private boolean interactPulse=false,purchasePulse=false;
-    private final int[] headGlows=new int[6],brakeGlows=new int[6];
-    private final boolean[] headGlowVisible=new boolean[6],brakeGlowVisible=new boolean[6];
+    private final int[] headGlows=new int[6],brakeGlows=new int[6],tailGlows=new int[6];
+    private final boolean[] headGlowVisible=new boolean[6],brakeGlowVisible=new boolean[6],tailGlowVisible=new boolean[6];
     private final ArrayList<Integer> interiorLights=new ArrayList<>();
     private boolean lastInterior=false;
     private String saveMessage="";
@@ -272,6 +272,7 @@ public final class MainActivity extends Activity {
                 driverDoors[i]=asset.getFirstEntityByName("CarFallback"+i+"_door_FL");
                 headGlows[i]=asset.getFirstEntityByName("HeadlampGlow"+i);
                 brakeGlows[i]=asset.getFirstEntityByName("BrakeGlow"+i);
+                tailGlows[i]=asset.getFirstEntityByName("TailGlow"+i);if(tailGlows[i]!=0)scene.removeEntity(tailGlows[i]);
                 if(headGlows[i]!=0)scene.removeEntity(headGlows[i]);
                 if(brakeGlows[i]!=0)scene.removeEntity(brakeGlows[i]);
                 glassEntities[i]=asset.getFirstEntityByName("CarFallback"+i+"Glass");
@@ -527,6 +528,7 @@ public final class MainActivity extends Activity {
             if(dustEntities[i]!=0)tm.setTransform(tm.getInstance(dustEntities[i]),tempMatrix);
             if(headGlows[i]!=0)tm.setTransform(tm.getInstance(headGlows[i]),tempMatrix);
             if(brakeGlows[i]!=0)tm.setTransform(tm.getInstance(brakeGlows[i]),tempMatrix);
+            if(tailGlows[i]!=0)tm.setTransform(tm.getInstance(tailGlows[i]),tempMatrix);
         }
         int doorCar=gameState[85]>0?(int)gameState[28]:transitionCar;
         if(doorCar>=0 && driverDoors[doorCar]!=0){
@@ -717,6 +719,8 @@ public final class MainActivity extends Activity {
             for(int i=0;i<6;i++){
                 boolean front=driving&&(int)gameState[28]==i&&headlight>0;
                 boolean rear=driving&&(int)gameState[28]==i&&gameState[50]>.5f;
+                boolean tail=driving&&(int)gameState[28]==i&&!rear;
+                if(tail!=tailGlowVisible[i]&&tailGlows[i]!=0){if(tail)scene.addEntity(tailGlows[i]);else scene.removeEntity(tailGlows[i]);tailGlowVisible[i]=tail;}
                 if(front!=headGlowVisible[i]&&headGlows[i]!=0){if(front)scene.addEntity(headGlows[i]);else scene.removeEntity(headGlows[i]);headGlowVisible[i]=front;}
                 if(rear!=brakeGlowVisible[i]&&brakeGlows[i]!=0){if(rear)scene.addEntity(brakeGlows[i]);else scene.removeEntity(brakeGlows[i]);brakeGlowVisible[i]=rear;}
             }
