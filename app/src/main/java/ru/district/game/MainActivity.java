@@ -852,20 +852,20 @@ public final class MainActivity extends Activity {
             }
         for(int i=0;i<9;i++){
             float front=vehicleDamage(i,1),rear=vehicleDamage(i,2);
-            if(front==lastFront[i] && rear==lastRear[i])continue;
+            // Lamp damage can change independently of body deformation.
             lastFront[i]=front;lastRear[i]=rear;
             for(int j=0;j<7;j++){
                 int e=panelEntities[i][j];if(e==0)continue;
                 System.arraycopy(panelRest[i][j],0,tempMatrix,0,16);
                 boolean frontPart=j<3||j==5;
-                float severity=frontPart?front:rear;
+                float severity=j==2?gameState[164+i*2]:j==5?gameState[165+i*2]:frontPart?front:rear;
                 severity=severity*severity*.35f+severity*.65f;
                 tempMatrix[14]+=(frontPart?-.34f:.29f)*severity;
                 tempMatrix[13]+=(j==0||j==3?.14f:-.11f)*severity;
                 Matrix.rotateM(tempMatrix,0,(j==0?-23:j==3?19:12)*severity,1,0,0);
                 Matrix.rotateM(tempMatrix,0,(j%2==0?7f:-8f)*severity,0,0,1);
                 Matrix.scaleM(tempMatrix,0,1f-.035f*severity,1f-.10f*severity,1f-.15f*severity);
-                if((j==2&&front>.48f)||(j==5&&front>.72f)||(j==4&&rear>.55f)||(j==6&&rear>.75f))Matrix.scaleM(tempMatrix,0,0f,0f,0f);
+                if((j==2&&gameState[164+i*2]>.48f)||(j==5&&gameState[165+i*2]>.72f)||(j==4&&rear>.55f)||(j==6&&rear>.75f))Matrix.scaleM(tempMatrix,0,0f,0f,0f);
                 tm.setTransform(tm.getInstance(e),tempMatrix);
             }
         }
