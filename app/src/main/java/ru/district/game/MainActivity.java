@@ -415,6 +415,12 @@ public final class MainActivity extends Activity {
                     .position(90+i*20,2.7f,0).intensity(90000f).falloff(9f).castShadows(false).build(engine,lamp);
                 scene.addEntity(lamp);interiorLights.add(lamp);
             }
+            for(float lx:new float[]{187.5f,192.5f})for(float lz:new float[]{-3f,1.5f,3.8f}){
+                int lamp=EntityManager.get().create();
+                new LightManager.Builder(LightManager.Type.POINT).color(1f,.97f,.92f)
+                    .position(lx,2.95f,lz).intensity(42000f).falloff(5.5f).castShadows(false).build(engine,lamp);
+                scene.addEntity(lamp);interiorLights.add(lamp);
+            }
             flashlightEntity=makeSpot(18f, .20f, .52f);
             headlightEntity=makeSpot(110f, .18f, .48f);
             headlightRightEntity=makeSpot(110f, .18f, .48f);
