@@ -105,9 +105,11 @@ struct Game {
         }else return;
         x=90+interior*20;z=3;jumpY=0;yaw=0;
     }
+    float npcPositions[8]{}; bool npcReady=false;
     float supportHeight()const{
         float surface=0;
         for(int i=0;i<carCount;i++){
+            if(!cars[i].exists)continue;
             float dx=x-cars[i].x,dz=z-cars[i].z,a=cars[i].yaw;
             float lx=std::cos(a)*dx+std::sin(a)*dz,lz=-std::sin(a)*dx+std::cos(a)*dz;
             if(std::abs(lx)<1 && std::abs(lz)<2.25f){
@@ -177,6 +179,16 @@ struct Game {
         for(float offset : {-rad,0.f,rad}){
             float t=ray(x-uz*offset,.85f+jumpY,z+ux*offset,ux*(len+rad),0,uz*(len+rad));
             if(t<1) f=std::min(f,std::max(0.f,(t*(len+rad)-rad-.015f)/len));
+        }
+        if(npcReady && !interior && jumpY<1.65f){
+            for(int i=0;i<4;i++){
+                float px=x-npcPositions[i*2],pz=z-npcPositions[i*2+1];
+                float dot=px*ux+pz*uz, c=px*px+pz*pz-.62f*.62f;
+                if(dot>=0)continue;
+                if(c<=0){f=0;continue;}
+                float disc=dot*dot-c;
+                if(disc>=0)f=std::min(f,std::clamp((-dot-std::sqrt(disc)-.015f)/len,0.f,1.f));
+            }
         }
         return f;
     }
@@ -381,7 +393,7 @@ struct Game {
         }
         if(jump && !lastJump && !inCar && jumpY<=supportHeight()+.02f && !crouch)jumpV=6.2f;
         lastJump=jump;
-        if(!inCar){jumpV-=12.f*dt;float surface=supportHeight();jumpY=std::max(surface,jumpY+jumpV*dt);if(jumpY<=surface)jumpV=0;}
+        if(!inCar){jumpV-=12.f*dt;}
         if(inCar){
             drive(dt,side,forward,handbrake);
             carLook=std::clamp(carLook+lookX*.0035f,-1.7f,1.7f);
@@ -403,6 +415,7 @@ struct Game {
                 if(oldZ<0 && z>-.28f)z=-.28f;
                 if(oldZ>0 && z<.28f)z=.28f;
             }
+            float surface=supportHeight();jumpY=std::max(surface,jumpY+jumpV*dt);if(jumpY<=surface)jumpV=0;
             speed=dt>0?std::hypot(x-oldX,z-oldZ)/dt:0;
             if(speed>.05f){heading+=std::remainder(std::atan2(vx,-vz)-heading,6.2831853f)*(1.f-std::exp(-14.f*dt));walk+=dt*speed*3.1f;}
             if(!third)heading=yaw;
@@ -447,6 +460,11 @@ struct Game {
         }
     }
 };
+extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativePedestrians(JNIEnv* env,jclass,jlong ptr,jfloatArray xs,jfloatArray zs){
+    if(!ptr || env->GetArrayLength(xs)<4 || env->GetArrayLength(zs)<4)return;
+    auto &g=*reinterpret_cast<Game*>(ptr);float x[4],z[4];env->GetFloatArrayRegion(xs,0,4,x);env->GetFloatArrayRegion(zs,0,4,z);
+    for(int i=0;i<4;i++){g.npcPositions[i*2]=x[i];g.npcPositions[i*2+1]=z[i];}g.npcReady=true;
+}
 static bool initialized=false;
 extern "C" JNIEXPORT jlong JNICALL Java_ru_district_game_MainActivity_nativeCreate(JNIEnv* env,jclass,jfloatArray data){
     if(!initialized){RegisterDefaultAllocator();Factory::sInstance=new Factory();RegisterTypes();initialized=true;}
