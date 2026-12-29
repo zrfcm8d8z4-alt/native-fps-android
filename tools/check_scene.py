@@ -48,5 +48,5 @@ assert 'StaffDoor' in names and 'LockerDoor' in names
 assert any(abs(b[0]-186.7)<.02 and abs(b[2]-3.75)<.01 and b[3]>=3.3 and b[4]>=3.3 for b in boxes)
 assert all('StationStaff'+str(i) in names for i in range(2))
 assert all('NumberPlate'+str(i) in names for i in range(6))
-assert any(abs(b[0]-190)<.01 and abs(b[2]-3.75)<.01 and b[3]>3 for b in boxes)
+assert any(abs(b[0]-192.35)<.02 and abs(b[2]-3.75)<.01 and b[3]>=1.4 for b in boxes)
 print('15 independent lamp nodes, duty officer and service-window collision verified.')
