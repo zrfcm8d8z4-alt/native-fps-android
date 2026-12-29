@@ -48,7 +48,7 @@ struct Game {
     static constexpr int carCount=6;
     struct ParkedCar {float x,z,yaw=0;double fuel=45;BodyID body;bool exists=false;};
     ParkedCar cars[carCount]={{9.4f,32},{-9.4f,26},{9.4f,18},{-9.4f,12},{9.4f,-1},{-9.4f,39}};
-    int activeCar=0; double policeFuel=35;
+    int activeCar=0; double policeFuel=35; bool playerBeacon=false;
     bool carInWorld=false, inCar=false;
     float carX=9.4f,carZ=32.f,carYaw=0,carVelocity=0,fuel=45.f,carLook=0;
     float carCenterY=.68f;
@@ -259,7 +259,7 @@ struct Game {
         if(!inCar){
             int index=nearestCar();if(index<0)return;
             activeCar=index;
-            if(index==6){carX=policeX;carZ=policeZ;carYaw=policeYaw;preciseFuel=policeFuel;parkedBody=policeBody;}
+            if(index==6){wanted=std::max(wanted,3);playerBeacon=false;carX=policeX;carZ=policeZ;carYaw=policeYaw;preciseFuel=policeFuel;parkedBody=policeBody;}
             else{auto &car=cars[index];carX=car.x;carZ=car.z;carYaw=car.yaw;preciseFuel=car.fuel;parkedBody=car.body;}
             engineRunning=false;starterTime=0;
             bi.RemoveBody(parkedBody);carInWorld=false;inCar=true;
@@ -273,7 +273,7 @@ struct Game {
             x=carX+dx;z=carZ+dz;yaw=carYaw;heading=yaw;inCar=false;carVelocity=0;
             bi.SetPositionAndRotation(parkedBody,RVec3(carX,carCenterY,carZ),Quat::sRotation(Vec3::sAxisY(),-carYaw),EActivation::DontActivate);
             bi.AddBody(parkedBody,EActivation::DontActivate);carInWorld=true;
-            if(activeCar==6){policeX=carX;policeZ=carZ;policeYaw=carYaw;policeFuel=preciseFuel;}else{auto &car=cars[activeCar];car.x=carX;car.z=carZ;car.yaw=carYaw;car.fuel=preciseFuel;}
+            if(activeCar==6){policeX=carX;policeZ=carZ;policeYaw=carYaw;policeFuel=preciseFuel;playerBeacon=false;policeState=2;}else{auto &car=cars[activeCar];car.x=carX;car.z=carZ;car.yaw=carYaw;car.fuel=preciseFuel;}
         }
     }
     bool atPump() const { return inCar && std::hypot(carX-18.f,carZ+5.f)<5.5f; }
@@ -628,6 +628,7 @@ struct Game {
         lastJump=jump;
         if(!inCar){jumpV-=12.f*dt;}
         if(inCar){
+            if(activeCar==6&&(flags&2097152))playerBeacon=!playerBeacon;
             if(flags&1048576){if(engineRunning){engineRunning=false;starterTime=0;}else if(starterTime<=0)starterTime=.85f;}
             if(starterTime>0){starterTime=std::max(0.f,starterTime-dt);if(starterTime==0&&preciseFuel>0)engineRunning=true;}
             drive(dt,side,forward,handbrake);
@@ -685,7 +686,7 @@ struct Game {
         out[23]=static_cast<float>(policeState);out[24]=jumpY;out[25]=atPump()?1.f:0.f;
         out[26]=crouch&&!inCar?1.f:0.f;out[27]=worldTime;
         out[86]=weaponConfiscated?1.f:0.f;out[87]=float(pendingFine);out[88]=float(stopReason);
-        out[89]=fineDue?1.f:0.f;out[135]=communityWork?1.f:0.f;out[136]=float(trashMask);out[137]=float(prepaidFuel[0]);out[138]=float(prepaidFuel[1]);out[139]=engineRunning?1.f:0.f;out[140]=starterTime;
+        out[89]=fineDue?1.f:0.f;out[135]=communityWork?1.f:0.f;out[136]=float(trashMask);out[137]=float(prepaidFuel[0]);out[138]=float(prepaidFuel[1]);out[139]=engineRunning?1.f:0.f;out[140]=starterTime;out[141]=playerBeacon?1.f:0.f;
         for(size_t i=0;i<poles.size();i++){
             out[90+i*3]=poles[i].angle;out[91+i*3]=poles[i].dx;out[92+i*3]=poles[i].dz;
         }
@@ -717,9 +718,9 @@ extern "C" JNIEXPORT jlong JNICALL Java_ru_district_game_MainActivity_nativeCrea
     return reinterpret_cast<jlong>(new Game(boxes));
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeStep(JNIEnv* env,jclass,jlong ptr,jfloat dt,jfloat side,jfloat forward,jfloat dx,jfloat dy,jboolean sprint,jboolean third,jboolean enter,jint flags,jfloatArray output){
-    if(!ptr)return;float result[141]{};
+    if(!ptr)return;float result[142]{};
     reinterpret_cast<Game*>(ptr)->step(dt,side,forward,dx,dy,sprint,third,enter,flags,result);
-    env->SetFloatArrayRegion(output,0,std::min<jsize>(141,env->GetArrayLength(output)),result);
+    env->SetFloatArrayRegion(output,0,std::min<jsize>(142,env->GetArrayLength(output)),result);
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong ptr){
     delete reinterpret_cast<Game*>(ptr);
