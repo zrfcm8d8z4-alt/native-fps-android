@@ -93,7 +93,7 @@ struct Game {
         money-=cost;damage[activeCar]=noseDamage[activeCar]=tailDamage[activeCar]=0;
     }
     void repaint(int color){
-        if(!atPainter() || color<1 || color>5 || color==paint[activeCar] || money<100)return;
+        if(!atPainter() || activeCar>=6 || color<1 || color>5 || color==paint[activeCar] || money<100)return;
         money-=100;paint[activeCar]=color;
         if(wanted>0){policeState=0;evasion=60;stopTimer=0;violationCooldown=0;checkTimer=150;}
     }
