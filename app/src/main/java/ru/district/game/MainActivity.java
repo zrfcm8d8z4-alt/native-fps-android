@@ -369,7 +369,7 @@ public final class MainActivity extends Activity {
                 @Override public void onResized(int width,int height){
                     if(width>0&&height>0){
                         view.setViewport(new Viewport(0,0,width,height));
-                        camera.setProjection(58,(double)width/height,.07,145,Camera.Fov.VERTICAL);
+                        camera.setProjection(58,(double)width/height,.18,145,Camera.Fov.VERTICAL);
                     }
                 }
             });
