@@ -399,8 +399,8 @@ public final class MainActivity extends Activity {
             float solarAngle=(timeChoice==1?.5f:t)*2f*(float)Math.PI;
             lm.setDirection(sun,(float)Math.sin(solarAngle),-.18f-.82f*daylight,.38f);
             float exposureBlend=Math.min(1,daylight*3);
-            camera.setExposure(9.2f+1.8f*exposureBlend,1f/(100f+25f*exposureBlend),100f);
-            if(ibl!=null)ibl.setIntensity((gameState[48]>0?5200f:18f+23500f*daylight)*cloud);
+            camera.setExposure(7.8f+3.2f*exposureBlend,1f/(75f+50f*exposureBlend),100f);
+            if(ibl!=null)ibl.setIntensity((gameState[48]>0?5200f:420f+23080f*daylight)*cloud);
             com.google.android.filament.View.FogOptions fog=streetFog;
             fog.enabled=gameState[48]==0;
             fog.density=weather==3?.035f:weather==1?.009f:weather==2?.014f:.003f;
@@ -602,9 +602,9 @@ public final class MainActivity extends Activity {
         if(actor!=0){
             Matrix.setIdentityM(tempMatrix,0);
             Matrix.translateM(tempMatrix,0,gameState[0],hud.third&&!hud.carMode&&detailedPlayer==null?gameState[24]+(gameState[4]>.1f?.025f*(float)Math.abs(Math.sin(gameState[3])):0f):-100f,gameState[1]);
-            Matrix.scaleM(tempMatrix,0,1f,1f-.34f*crouchBlend,1f);
+            Matrix.translateM(tempMatrix,0,0,-.12f*crouchBlend,0);
             Matrix.rotateM(tempMatrix,0,(float)-Math.toDegrees(gameState[2]),0,1,0);
-            Matrix.rotateM(tempMatrix,0,-4f*strideLean,1,0,0);
+            Matrix.rotateM(tempMatrix,0,-4f*strideLean+14f*crouchBlend,1,0,0);
             tm.setTransform(tm.getInstance(actor),tempMatrix);
         }
         if(detailedPlayer!=null){
