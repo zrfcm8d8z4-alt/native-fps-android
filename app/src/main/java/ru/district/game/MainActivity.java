@@ -58,6 +58,8 @@ public final class MainActivity extends Activity {
     private int lastHeadlight=-1,lastFlashlight=-1;
     private final int[] driverDoors=new int[6];
     private float vehicleTransition=0;
+    private float boardingStartX,boardingStartZ;
+    private static float smoothBoard(float t){t=Math.max(0f,Math.min(1f,t));return t*t*(3f-2f*t);}
     private int transitionCar=-1;
     private boolean transitionEntering=false,transitionApplied=false;
     private final ArrayList<Integer> brokenWindowEntities=new ArrayList<>();
@@ -634,8 +636,25 @@ public final class MainActivity extends Activity {
                 hideGlass(i,"glass_rear");brokenRear[i]=true;
             }
         }
+        boolean boarding=vehicleTransition>0 && transitionCar>=0;
+        float actorX=gameState[0],actorZ=gameState[1],actorY=gameState[24],actorHeading=gameState[2],bend=0;
+        if(boarding){
+            int b=29+transitionCar*3;float a=gameState[b+2];
+            float cx=gameState[b],cz=gameState[b+1];
+            float t=1f-vehicleTransition/1.6f;
+            float p=transitionEntering?t:1f-t;
+            float sx=cx-(float)Math.cos(a)*1.65f,sz=cz-(float)Math.sin(a)*1.65f;
+            float ix=cx-(float)Math.cos(a)*.38f,iz=cz-(float)Math.sin(a)*.38f;
+            float approach=smoothBoard(p/.35f),slide=smoothBoard((p-.35f)/.65f);
+            float ox=transitionEntering?boardingStartX:gameState[0],oz=transitionEntering?boardingStartZ:gameState[1];
+            if(!transitionEntering && !transitionApplied){ox=sx;oz=sz;}
+            actorX=ox+(sx-ox)*approach+(ix-sx)*slide;
+            actorZ=oz+(sz-oz)*approach+(iz-sz)*slide;
+            actorHeading=a+1.5707963f*(1f-slide);actorY=-.48f*slide;
+            bend=slide;
+        }
         float poseResponse=1f-(float)Math.exp(-11f*dt);
-        crouchBlend+=(gameState[26]-crouchBlend)*poseResponse;
+        crouchBlend+=((boarding?bend:gameState[26])-crouchBlend)*poseResponse;
         strideLean+=(Math.min(1f,gameState[4]/5.4f)-strideLean)*poseResponse;
         int pose=Math.min(3,Math.round(crouchBlend*4)-1);
         if(pose>=0&&crouchFrames[pose]==0)pose=-1;
@@ -648,16 +667,17 @@ public final class MainActivity extends Activity {
         updateWheels(tm,dt);
         if(actor!=0){
             Matrix.setIdentityM(tempMatrix,0);
-            Matrix.translateM(tempMatrix,0,gameState[0],hud.third&&!hud.carMode&&detailedPlayer==null?gameState[24]+(gameState[4]>.1f?.025f*(float)Math.abs(Math.sin(gameState[3])):0f):-100f,gameState[1]);
+            Matrix.translateM(tempMatrix,0,actorX,hud.third&&(!hud.carMode||boarding)&&detailedPlayer==null?actorY+(gameState[4]>.1f?.025f*(float)Math.abs(Math.sin(gameState[3])):0f):-100f,actorZ);
             // Preserve foot contact until articulated crouch frames are available.
-            Matrix.rotateM(tempMatrix,0,(float)-Math.toDegrees(gameState[2]),0,1,0);
-            Matrix.rotateM(tempMatrix,0,-4f*strideLean,1,0,0);
+            Matrix.rotateM(tempMatrix,0,(float)-Math.toDegrees(actorHeading),0,1,0);
+            Matrix.rotateM(tempMatrix,0,-4f*strideLean-18f*bend,1,0,0);
             tm.setTransform(tm.getInstance(actor),tempMatrix);
         }
         if(detailedPlayer!=null){
             Matrix.setIdentityM(tempMatrix,0);
-            Matrix.translateM(tempMatrix,0,gameState[0],hud.third&&!hud.carMode?0f:-100f,gameState[1]);
-            Matrix.rotateM(tempMatrix,0,180f-(float)Math.toDegrees(gameState[2]),0,1,0);
+            Matrix.translateM(tempMatrix,0,actorX,hud.third&&(!hud.carMode||boarding)?actorY:-100f,actorZ);
+            Matrix.rotateM(tempMatrix,0,180f-(float)Math.toDegrees(actorHeading),0,1,0);
+            Matrix.rotateM(tempMatrix,0,-18f*bend,1,0,0);
             Matrix.scaleM(tempMatrix,0,playerScale,playerScale,playerScale);
             Matrix.translateM(tempMatrix,0,-playerCenter[0],-playerCenter[1]+playerHalf[1],-playerCenter[2]);
             tm.setTransform(tm.getInstance(detailedPlayer.getRoot()),tempMatrix);
@@ -693,7 +713,7 @@ public final class MainActivity extends Activity {
             reloadRemaining-=dt;
             if(reloadRemaining<=0){int amount=Math.min((weapon==2?30:12)-magazine,reserveAmmo);magazine+=amount;reserveAmmo-=amount;}
         }
-        if(fireHeld&&gameState[48]==0&&gameState[23]!=3&&weapon>0&&!hud.carMode&&reloadRemaining<=0&&fireCooldown<=0&&magazine>0){
+        if(vehicleTransition<=0&&fireHeld&&gameState[48]==0&&gameState[23]!=3&&weapon>0&&!hud.carMode&&reloadRemaining<=0&&fireCooldown<=0&&magazine>0){
             magazine--;fireCooldown=weapon==2?.12f:.28f;muzzleTime=.06f;npcFear=12;
             recoil=1;
             if(shotPool!=null&&shotSounds[weapon]!=0)shotPool.play(shotSounds[weapon],1f,1f,1,0,.96f+(float)Math.random()*.08f);
@@ -703,7 +723,7 @@ public final class MainActivity extends Activity {
         for(int i=1;i<=2;i++){
             int e=i==1?pistolEntity:rifleEntity;if(e==0)continue;
             Matrix.setIdentityM(tempMatrix,0);
-            if(weapon!=i||hud.carMode)Matrix.translateM(tempMatrix,0,0,-100,0);
+            if(weapon!=i||hud.carMode||vehicleTransition>0)Matrix.translateM(tempMatrix,0,0,-100,0);
             else{
                 float dx=gameState[8]-gameState[5],dz=gameState[10]-gameState[7];
                 float a=(float)Math.atan2(dx,-dz);
@@ -744,6 +764,7 @@ public final class MainActivity extends Activity {
                 }
                 if(nearest>=0 && (!hud.carMode || gameState[16]<4.3f)){
                     transitionCar=nearest;transitionEntering=!hud.carMode;vehicleTransition=1.6f;transitionApplied=false;
+                    boardingStartX=gameState[0];boardingStartZ=gameState[1];
                 }
             }
             if(vehicleTransition>0){
