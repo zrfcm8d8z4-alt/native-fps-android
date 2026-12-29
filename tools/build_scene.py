@@ -538,6 +538,13 @@ for idx in range(1,6):
         box(group,black,xx+2.94,1.35,3.59,.18,.26,.08)
         box(group,light,xx+2.94,1.43,3.54,.08,.035,.02)
         face_panel(group,sign('СЛУЖЕБНЫЙ ВХОД',(47,57,65)),xx+3.75,2.5,3.61,1.35,.24,-1)
+        # Public exit and collectible litter in the accessible lobby.
+        box(group,bark,xx+4.86,1.1,1.6,.12,2.2,1.25)
+        box(group,steel,xx+4.75,1.05,1.22,.10,.08,.18)
+        face_panel(group,sign('ВЫХОД',(38,92,55)),xx+4.5,2.55,1.6,.7,.25,-1)
+        for i in range(10):
+            tx=186.6+(i%5)*1.5;tz=1.0 if i<5 else 2.15
+            box('Trash'+str(i),white if i%2 else stationGreen,tx,.065,tz,.22,.13,.16)
         # Desk and chair behind the open reception window.
         box(group,woodfloor,xx,.82,4.02,2.7,.12,.43)
         box(group,steel,xx,.46,4.55,.48,.10,.45)
