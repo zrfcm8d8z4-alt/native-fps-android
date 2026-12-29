@@ -137,7 +137,9 @@ struct Game {
         carX=std::clamp(carX+forwardX*distance*fraction,-45.5f,45.5f);
         carZ=std::clamp(carZ+forwardZ*distance*fraction,-45.5f,45.5f);
         if(fraction<.6f)carVelocity*=.18f;
-        fuel=std::max(0.f,fuel-(std::abs(distance*fraction)*.00011f+.00018f*dt));
+        // 8–15 L/100 km depending on throttle, plus 0.8 L/h idle.
+        const float litersPerMeter=.00008f+.00007f*std::max(0.f,throttle);
+        fuel=std::max(0.f,fuel-(std::abs(distance*fraction)*litersPerMeter+(.8f/3600.f)*dt));
         x=carX;z=carZ;heading=carYaw;speed=std::abs(carVelocity);
     }
     void step(float dt,float side,float forward,float lookX,float lookY,bool sprint,bool third,bool enter,float* out){
