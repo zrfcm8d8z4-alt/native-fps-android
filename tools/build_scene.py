@@ -429,9 +429,19 @@ police_blue=mat('Police blue stripe',(.025,.12,.55),.32)
 police_mark=sign('ДПС',(235,235,230),(15,45,130))
 for side in (-1,1):
     box('PoliceLivery',police_blue,-9.4+side*1.025,.80,6,.026,.11,2.25)
-box('PoliceLivery',black,-9.4,1.49,6,.92,.07,.22)
-ellipsoid('BeaconRedMesh',signal_colors[0],-9.65,1.59,6,.23,.105,.15,20,10)
-ellipsoid('BeaconBlueMesh',police_blue,-9.15,1.59,6,.23,.105,.15,20,10)
+box('PoliceLivery',black,-9.4,1.49,6,1.12,.07,.29)
+bar_red=mat('Red lightbar lens',(.36,.012,.02),.22)
+bar_blue=mat('Blue lightbar lens',(.012,.035,.40),.22)
+led_red=mat('Red LED strobe',(1,.015,.025),.24,emissive=(5,.025,.04))
+led_blue=mat('Blue LED strobe',(.025,.16,1),.24,emissive=(.04,.35,5))
+for side,lens,led,name in [(-1,bar_red,led_red,'BeaconRedMesh'),(1,bar_blue,led_blue,'BeaconBlueMesh')]:
+    bx=-9.4+side*.28
+    box('PoliceLivery',lens,bx,1.58,6,.53,.13,.28)
+    for k in range(5):
+        for zz in (-.146,.146):
+            box(name,led,bx+(k-2)*.095,1.58,6+zz,.073,.075,.014)
+    box(name,led,bx+side*.269,1.58,6,.014,.075,.20)
+box('PoliceLivery',white,-9.4,1.58,6,.045,.13,.28)
 face_panel('PoliceLivery',police_mark,-9.4,.74,8.27,.55,.18,1)
 # Neighboring quarter, connected to the existing main road.
 box('NewQuarter',asphalt,0,.01,51,140,.06,8,4)
