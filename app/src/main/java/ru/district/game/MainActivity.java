@@ -1189,11 +1189,11 @@ public final class MainActivity extends Activity {
             int percent=(int)Math.ceil(Math.min(1f,severity)*100f);
             int cost=percent==0?0:Math.max(300,percent*100);
             new AlertDialog.Builder(this).setTitle("Автосервис • "+Math.round(gameState[47])+" ₽")
-                .setItems(new String[]{cost==0?"Ремонт не требуется":"Ремонт • "+percent+"% повреждений • "+cost+" ₽","Покраска • 100 ₽","Закрыть"},(d,n)->{
+                .setItems(new String[]{cost==0?"Ремонт не требуется":"Ремонт • "+percent+"% повреждений • "+cost+" ₽",car>=6?"Служебная окраска":"Покраска • 100 ₽","Закрыть"},(d,n)->{
                     if(n==0&&cost>0){
                         if(gameState[47]<cost){saveMessage="Недостаточно денег";saveMessageTime=3;}
                         else new AlertDialog.Builder(this).setTitle("Ремонт за "+cost+" ₽?").setPositiveButton("Ремонт",(dd,nn)->actionFlags=32768).setNegativeButton("Отмена",null).show();
-                    }else if(n==1){
+                    }else if(n==1&&car<6){
                         if(gameState[47]<100){saveMessage="Нужно 100 ₽";saveMessageTime=3;return;}
                         new AlertDialog.Builder(this).setTitle("Покраска за 100 ₽").setItems(finishNames,(dialog,k)->{
                             if((int)gameState[67+car]==k+1){saveMessage="Этот цвет уже выбран";saveMessageTime=3;}
