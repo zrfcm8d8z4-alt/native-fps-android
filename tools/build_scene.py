@@ -595,6 +595,18 @@ for i in range(4):
     name='NPC'+str(i)
     models.instance('player-cycle',name,scale=[(1.13,.96,1.1),(.94,1.06,.96),(1.05,1,1),(.92,.93,.95)][i])
     dress(name,i)
+    # Distinct head proportions on every animation frame, preserving UVs.
+    for n in g['nodes']:
+        if not n.get('name','').startswith(name+'_') or 'mesh' not in n:continue
+        for prim in g['meshes'][n['mesh']]['primitives']:
+            coords=array_values(prim['attributes']['POSITION'],'<fff')
+            if not coords:continue
+            p=[]
+            for x,y,z in coords:
+                blend=max(0,min(1,(y-1.42)/.16))
+                p.extend((x*(1+blend*[-.10,.09,.16,-.05][i]),y,z*(1+blend*[.10,-.08,.04,.16][i])))
+            mins=[min(p[k::3]) for k in range(3)];maxs=[max(p[k::3]) for k in range(3)]
+            prim['attributes']['POSITION']=accessor(array.array('f',p).tobytes(),'VEC3',len(p)//3,5126,34962,(mins,maxs))
 models.instance('player-cycle','Mechanic',(32.1,0,37))
 dress('Mechanic',4)
 for n in g['nodes']:
