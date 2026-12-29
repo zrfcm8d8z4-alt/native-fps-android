@@ -80,6 +80,14 @@ struct Game {
         }
         clearCase();
     }
+    void repairCar(){
+        if(!atPainter())return;
+        float severity=std::max({damage[activeCar],noseDamage[activeCar],tailDamage[activeCar]});
+        if(severity<=0)return;
+        int cost=std::max(300,int(std::ceil(std::min(1.f,severity)*100))*100);
+        if(money<cost)return;
+        money-=cost;damage[activeCar]=noseDamage[activeCar]=tailDamage[activeCar]=0;
+    }
     void repaint(int color){
         if(!atPainter() || color<1 || color>5 || color==paint[activeCar] || money<100)return;
         money-=100;paint[activeCar]=color;
@@ -561,6 +569,7 @@ struct Game {
         if((flags&4096) && policeState==3){pendingFine=stopReason=0;wanted=std::max(wanted,4);policeState=2;stopTimer=0;violationCooldown=7;}
         if((flags&8192) && policeState==3 && wanted==0 && !pendingFine)clearCase();
         if((flags&16384) && policeState==3 && wanted==0 && pendingFine>0 && money>=pendingFine){money-=pendingFine;clearCase();}
+        if(flags&32768)repairCar();
         if(flags&256)repaint((flags>>9)&7);
         if(policeState==3){side=forward=0;jump=enter=false;}
         float targetGate=(!interior && ((inCar && std::hypot(x-30,z-42)<11) ||
