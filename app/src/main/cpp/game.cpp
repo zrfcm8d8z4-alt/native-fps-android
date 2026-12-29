@@ -100,7 +100,7 @@ struct Game {
         if(atPainter())return 8;
         if(interior==5){
             int p=district::stationPrompt(x,z,cellTime);if(p||cellTime>0||!communityWork||!fineDue)return p;
-            for(int i=0;i<10;i++){float tx=186.6f+(i%5)*1.5f,tz=i<5?-.6f:1.0f;if(!(trashMask&(1<<i))&&std::hypot(x-tx,z-tz)<.65f)return 13+i;}
+            for(int i=0;i<10;i++){float tx=186.6f+(i%5)*1.5f,tz=i<5?1.0f:2.15f;if(!(trashMask&(1<<i))&&std::hypot(x-tx,z-tz)<.65f)return 13+i;}
             return 0;
         }
         if(!interior && !inCar && std::hypot(x+46,z-54.8f)<2.5f)return 10;
