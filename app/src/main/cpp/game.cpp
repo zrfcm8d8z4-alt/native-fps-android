@@ -111,7 +111,7 @@ struct Game {
         if(interior==2)return z<0?5:4;
         if(interior==6)return z< -1.3f?23:z>2?4:0;
         if(interior>=3)return z<0?6:4;
-        if(std::hypot(x-18,z+9.2f)<1.5f)return 24;
+        if(std::hypot(x-22,z+15.2f)<1.5f)return 24;
         if(std::hypot(x-25,z-4.5f)<3)return 1;
         if(std::hypot(x-27,z-29)<3)return 2;
         if(std::hypot(x+25,z-58)<3)return 7;
@@ -280,7 +280,7 @@ struct Game {
             if(activeCar==6){policeX=carX;policeZ=carZ;policeYaw=carYaw;policeFuel=preciseFuel;playerBeacon=false;policeState=2;}else{auto &car=activeCar>=7?yardCars[activeCar-7]:cars[activeCar];if(activeCar>=7)playerBeacon=false;car.x=carX;car.z=carZ;car.yaw=carYaw;car.fuel=preciseFuel;}
         }
     }
-    bool atPump() const { return inCar && std::hypot(carX-18.f,carZ+5.f)<5.5f; }
+    bool atPump() const { return inCar && std::hypot(carX-22.f,carZ+11.f)<5.5f; }
     bool policeWitness(float tx,float tz)const{
         bool foot=officerVisible();
         float px=foot?officerX:policeX,pz=foot?officerZ:policeZ,a=foot?officerYaw:policeYaw;
@@ -669,7 +669,7 @@ struct Game {
         impact=0;
         if(interior==6&&prompt()==23){int order=(flags>>17)&7;if(order>=1&&order<=6){int pump=(order-1)/3;double liters=5.0*(1+(order-1)%3);if(money>=liters*70){money-=liters*70;prepaidFuel[pump]+=liters;}}}
         if((flags&8) && atPump() && std::abs(carVelocity)<.5f){
-            int pump=carX<18?0:1;
+            int pump=carX<22?0:1;
             double liters=std::max(0.0,std::min({45.0-preciseFuel,double(dt)*5,prepaidFuel[pump]}));
             preciseFuel+=liters;prepaidFuel[pump]-=liters;
         }
