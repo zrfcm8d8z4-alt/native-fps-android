@@ -13,8 +13,10 @@ int main(){
     assert(district::poleTravel(p,p.x-.3f,p.z,-1,0,.32f)==1);
     assert(district::poleTravel(p,p.x-.3f,p.z,1,0,.32f)==0);
     p.falling=true;p.angle=1.5707963f;p.dx=1;p.dz=0;
-    assert(district::poleTravel(p,p.x+3,p.z-2,0,4,.32f)<.5f);
-    assert(district::poleTravel(p,p.x+p.height,p.z-2,0,4,1.f)<.5f);
+    assert(district::poleTravel(p,p.x+3,p.z-2,0,4,.32f)==1);
+    assert(district::poleTravel(p,p.x+p.height,p.z-2,0,4,1.f)==1);
+    p.angle=.1f;
+    assert(district::poleTravel(p,p.x-2,p.z,4,0,1.f)==1);
     assert(district::poleTravel(p,p.x-2,p.z-2,0,4,.32f)==1);
     assert(district::stationPrompt(190,-3,10)==0);
     assert(district::stationPrompt(190,3,1)==0);

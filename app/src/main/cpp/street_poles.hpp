@@ -28,7 +28,8 @@ inline float circleTravel(float x,float z,float dx,float dz,float cx,float cz,fl
     return disc<0?1:std::clamp((-dot-std::sqrt(disc)-.01f)/len,0.f,1.f);
 }
 inline float poleTravel(const Pole& p,float x,float z,float dx,float dz,float radius){
-    float reach=(p.angle>1.3f?p.height:0)+radius+.12f+std::hypot(dx,dz);
+    if(p.falling)return 1.f;
+    float reach=radius+.12f+std::hypot(dx,dz);
     if(std::hypot(x-p.x,z-p.z)>reach)return 1;
     // Overlapping circles cover the fallen shaft, including its endpoint.
     int samples=p.angle>1.3f?int(std::ceil(p.height/.10f)):0;
