@@ -295,6 +295,7 @@ for bi,(bx,bz,bw,bd,bf,bs) in enumerate([(-26,23,24,12,5,0),(27,22,25,11,5,1),(-
 signal_colors=[mat('Signal red',(.65,.015,.008),.25,emissive=(.7,.01,.005)),mat('Signal amber',(.8,.35,.01),.25,emissive=(.8,.32,.01)),mat('Signal green',(.015,.65,.08),.25,emissive=(.01,.7,.08))]
 for i,(xx,zz,side) in enumerate([(5.7,-9.5,1),(-5.7,-18.5,-1)]):
     cyl('Signals',steel,xx,1.9,zz,.075,3.8,16)
+    colliders.append((xx,1.9,zz,.20,3.8,.20))
     box('Signals',black,xx,3.35,zz,.32,.95,.25)
     for j,m in enumerate(signal_colors):
         yy=3.65-j*.30
