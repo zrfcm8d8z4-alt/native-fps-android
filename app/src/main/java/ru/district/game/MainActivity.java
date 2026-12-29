@@ -1035,12 +1035,26 @@ public final class MainActivity extends Activity {
     private boolean nearLocker(){return gameState[48]==5&&Math.hypot(gameState[0]-185,gameState[2]-2.1)<1.3;}
     private boolean nearUniform(){return gameState[48]==5&&lockerOpen&&inventoryCount("inspector_uniform")==0&&Math.hypot(gameState[0]-182.5,gameState[2]-3.6)<1.5;}
     private boolean nearChiefKeys(){return gameState[48]==5&&inventoryCount("chief_key")==0&&Math.hypot(gameState[0]-185.65,gameState[2]-2.55)<1.5;}
+    private boolean changingClothes;
+    private boolean uniformWorn(){return getPreferences(0).getBoolean("uniform_worn",false);}
+    private void changeClothes(){
+        if(changingClothes||inventoryCount("inspector_uniform")==0)return;
+        changingClothes=true;hud.reset();saveMessage="Переодевание • 3 секунды";saveMessageTime=3;
+        actionFlags|=8388608;
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{
+            if(destroyed)return;
+            getPreferences(0).edit().putBoolean("uniform_worn",!uniformWorn()).commit();
+            changingClothes=false;actionFlags|=8388608;
+            saveMessage=uniformWorn()?"Форма надета":"Обычная одежда надета";saveMessageTime=3;
+        },3000);
+    }
     private void showInventory(){
         int food=inventoryCount("food");
         new AlertDialog.Builder(this).setTitle("Инвентарь")
-            .setItems(new String[]{"Продукты × "+food,"Документы",inventoryCount("chief_key")>0?"Связка ключей начальника • магнитный пропуск":"Нет ключей",inventoryCount("inspector_uniform")>0?"Форма инспектора ДПС":"Нет формы","Закрыть"},(d,n)->{
+            .setItems(new String[]{"Продукты × "+food,"Документы",inventoryCount("chief_key")>0?"Связка ключей начальника • магнитный пропуск":"Нет ключей",inventoryCount("inspector_uniform")>0?(uniformWorn()?"Обычная одежда • переодеться":"Форма инспектора ДПС • надеть"):"Нет формы","Закрыть"},(d,n)->{
                 if(n==0&&food>0)new AlertDialog.Builder(this).setTitle("Продукты × "+food)
                     .setItems(new String[]{"Выбросить один предмет","Назад"},(dd,k)->{if(k==0)inventoryChange("food",-1);showInventory();}).show();
+                else if(n==3&&inventoryCount("inspector_uniform")>0)changeClothes();
                 else if(n==1)new AlertDialog.Builder(this).setTitle("Документы").setMessage("Паспорт и водительское удостоверение").setPositiveButton("Назад",(dd,k)->showInventory()).show();
             }).show();
     }
