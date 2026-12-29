@@ -186,6 +186,14 @@ public final class MainActivity extends Activity {
             tm.setTransform(tm.getInstance(e),tempMatrix);
         }
     }
+    private boolean npcCarClear(float x,float z){
+        for(int i=0;i<9;i++){
+            int k=i<6?29+i*3:i==6?20:143+(i-7)*3;
+            float dx=x-gameState[k],dz=z-gameState[k+1],yaw=gameState[k+2];
+            if(Math.abs(dx*Math.cos(yaw)+dz*Math.sin(yaw))<1.48 && Math.abs(dx*Math.sin(yaw)-dz*Math.cos(yaw))<2.75)return false;
+        }
+        return true;
+    }
     private void updatePedestrians(float dt){
         updateNpcTalk(dt);
         if(npcFear>0)npcFear-=dt;
@@ -196,7 +204,19 @@ public final class MainActivity extends Activity {
             float nextZ=npcZ[i]+npcDirection[i]*pace*dt;
             // Keep pedestrians on pavements and wait for traffic at the crossing.
             if(nextZ>-20&&nextZ<-8 && Math.abs(gameState[12])<6 && Math.abs(gameState[13]+14)<10 && gameState[16]>2)blocked=true;
-            if(!blocked)npcZ[i]=nextZ;
+            if(!blocked){
+                if(npcCarClear(npcX[i],nextZ))npcZ[i]=nextZ;
+                else{
+                    float step=pace*dt;
+                    float side=npcX[i]<0?-1:1;
+                    boolean moved=false;
+                    for(float sign:new float[]{side,-side}){
+                        float nx=npcX[i]+sign*step;
+                        if(Math.abs(nx)>=5.3f&&Math.abs(nx)<=8.2f&&npcCarClear(nx,npcZ[i])){npcX[i]=nx;moved=true;break;}
+                    }
+                    blocked=!moved;
+                }
+            }
             if(npcZ[i]>43||npcZ[i]<-40){npcDirection[i]*=-1;npcZ[i]=Math.max(-40,Math.min(43,npcZ[i]));}
             setFrame(tm,i+1,blocked?8:(int)(idleTime*(npcFear>0?16:9)+i*2)%8);
             int e=npcRoots[i];if(e==0)continue;
