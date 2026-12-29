@@ -769,7 +769,7 @@ public final class MainActivity extends Activity {
     }
     private void restoreGlass(int car,String part){
         int e=asset.getFirstEntityByName("CarFallback"+car+"_"+part);
-        if(e!=0&&brokenWindowEntities.remove(e))scene.addEntity(e);
+        if(e!=0&&brokenWindowEntities.remove(Integer.valueOf(e)))scene.addEntity(e);
     }
     private void hideGlass(int car,String part){
         int e=asset.getFirstEntityByName("CarFallback"+car+"_"+part);
