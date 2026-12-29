@@ -373,24 +373,30 @@ for k,(cx,cz) in enumerate([(9.4,32),(-9.4,26),(9.4,18),(-9.4,12),(9.4,-1),(-9.4
         for j in range(22):
             zz=cz+random.uniform(-1.6,1.6);yy=random.uniform(.38,.57);xx=cx+side*.946
             quad('CarDust'+str(k),dust,(xx,yy,zz),(xx,yy+.018,zz+.04),(xx,yy+.023,zz+.15),(xx,yy,zz+.12))
-# A compact filling station at the junction.
+# Russian Lukoil-style filling station.
 concrete=mat('Station concrete',(.34,.35,.33),.83,texture=grains((145,143,134),'concrete'))
-stationGreen=mat('Station fascia',(.06,.27,.19),.45,.25)
-stationSign=sign('АЗС • 95 / 92',(24,72,48))
+stationGreen=mat('Lukoil red fascia',(.72,.025,.045),.42,.15)
+stationSign=sign('ЛУКОЙЛ',(177,18,35))
 box('FillingStation',concrete,18,.025,-5,12,.10,10,2)
 box('FillingStation',asphalt,12,.012,-9,13,.065,5,4)
 for xx in (14,22):
     for zz in (-8,-2):
-        box('FillingStation',steel,xx,1.65,zz,.19,3.3,.19)
+        box('FillingStation',white,xx,1.65,zz,.24,3.3,.24)
 box('FillingStation',white,18,3.45,-5,10,.28,8)
 box('FillingStation',stationGreen,18,3.65,-5,10.2,.30,8.2)
 face_panel('FillingStation',stationSign,18,3.59,-.875,3.2,.34,1)
-for xx in (16,20):
+for i,xx in enumerate((16,20)):
     box('FillingStation',curb,xx,.13,-5,1.2,.22,2.1)
     box('FillingStation',white,xx,.93,-5,.72,1.55,.62)
     box('FillingStation',black,xx,1.28,-4.68,.51,.31,.035)
     box('FillingStation',stationGreen,xx,.70,-4.68,.66,.29,.035)
     box('FillingStation',rubber,xx+.43,.92,-5,.055,.9,.07)
+    face_panel('FillingStation',sign(str(i+1),(177,18,35)),xx,1.55,-4.66,.35,.25,1)
+box('FillingStation',white,12,2.0,-.8,.85,4,.32)
+box('FillingStation',stationGreen,12,3.75,-.8,.9,.5,.36)
+face_panel('FillingStation',stationSign,12,3.75,-.60,.8,.34,1)
+for i,label in enumerate(('АИ-92','АИ-95','ДТ')):
+    face_panel('FillingStation',sign(label,(30,33,36)),12,3.1-i*.48,-.62,.76,.35,1)
 # Wet patches are only visible during rain.
 wet=mat('Wet asphalt patches',(.075,.085,.09),.13,.30)
 for xx,zz,ww,dd in [(-2,-24,2.1,3.5),(2,-5,1.8,2.5),(-2,12,2.2,4),(2,25,2.6,3),(-1,37,2,2),(14,-14,3,2),(-17,-14,3,2)]:
