@@ -638,8 +638,12 @@ from import_models import ModelLibrary
 models=ModelLibrary(g,blob,base/'tools/assets')
 colors=[(.30,.34,.38),(.055,.085,.14),(.09,.10,.11),(.34,.055,.035),(.63,.64,.60),(.14,.24,.18)]
 for k,(x,z) in enumerate(car_positions):
+    pg='NumberPlate'+str(k)
+    pm=sign(['А 642 МР 77','В 381 КТ 77','Е 917 ОХ 50','К 205 АС 77','М 734 ТУ 90','Р 568 ВН 50'][k],(235,235,230),(20,23,25))
+    face_panel(pg,pm,x,.49,z-2.29,.52,.115,-1)
+    face_panel(pg,pm,x,.49,z+2.29,.52,.115,1)
     models.instance('sedan','CarFallback'+str(k),(x,0,z),rotation=(0,1,0,0),scale=(.975,1,.93),
-                    paint=colors[k],glass_label='CarFallback'+str(k)+'Glass')
+                    paint=colors[k],glass_label='CarFallback'+str(k)+'Glass',extra=[node(pg,mesh(pg,groups[pg]))])
 livery=node('PoliceLivery',mesh('PoliceLivery',groups['PoliceLivery']))
 models.instance('sedan','PoliceCar',(-9.4,0,6),rotation=(0,1,0,0),scale=(.975,1,.93),
                 paint=(.72,.74,.72),extra=[livery,
