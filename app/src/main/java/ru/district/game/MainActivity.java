@@ -105,7 +105,7 @@ public final class MainActivity extends Activity {
             scene=engine.createScene();
             cameraEntity=EntityManager.get().create();
             camera=engine.createCamera(cameraEntity);
-            camera.setExposure(16f,1f/125f,100f);
+            camera.setExposure(11f,1f/125f,100f);
             view.setScene(scene);view.setCamera(camera);
             // Real-time directional sunlight, cascade shadows, ambient sky radiance.
             stage("sun");
@@ -117,8 +117,8 @@ public final class MainActivity extends Activity {
                 .sunAngularRadius(.75f).castShadows(!safeMode).shadowOptions(shadows).build(engine,sunEntity);
             scene.addEntity(sunEntity);
             stage("ambient light");
-            float[] sh=new float[27];sh[0]=.58f;sh[1]=.66f;sh[2]=.78f;
-            ibl=new IndirectLight.Builder().irradiance(3,sh).intensity(23000f).build(engine);
+            float[] sh=new float[27];sh[0]=1.05f;sh[1]=1.10f;sh[2]=1.15f;
+            ibl=new IndirectLight.Builder().irradiance(3,sh).intensity(35000f).build(engine);
             scene.setIndirectLight(ibl);
             sky=new Skybox.Builder().color(.33f,.54f,.79f,1f).build(engine);
             scene.setSkybox(sky);
@@ -154,7 +154,7 @@ public final class MainActivity extends Activity {
             // The licensed, detailed models are optional when their publisher cannot be reached during CI.
             android.util.Log.i("District","INIT: optional player");
             stage("optional player");
-            detailedPlayer=safeMode?null:loadExtra("player.glb");
+            detailedPlayer=loadExtra("player.glb");
             if(detailedPlayer!=null){
                 playerCenter=detailedPlayer.getBoundingBox().getCenter().clone();
                 playerHalf=detailedPlayer.getBoundingBox().getHalfExtent().clone();
