@@ -706,22 +706,24 @@ extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeDestr
 extern "C" JNIEXPORT jfloatArray JNICALL Java_ru_district_game_MainActivity_nativeSnapshot(JNIEnv* env,jclass,jlong ptr){
     if(!ptr)return nullptr;
     Game &g=*reinterpret_cast<Game*>(ptr);
-    float v[58]={2,g.worldTime,float(g.money),g.health,g.returnX,g.returnZ};
+    float v[64]={3,g.worldTime,float(g.money),g.health,g.returnX,g.returnZ};
     for(int i=0;i<6;i++){int b=6+i*5;v[b]=g.cars[i].x;v[b+1]=g.cars[i].z;v[b+2]=g.cars[i].yaw;v[b+3]=float(g.cars[i].fuel);v[b+4]=g.damage[i];}
     for(int i=0;i<6;i++){v[40+i]=g.paint[i];v[46+i]=g.noseDamage[i];v[52+i]=g.tailDamage[i];}
-    jfloatArray result=env->NewFloatArray(58);env->SetFloatArrayRegion(result,0,58,v);return result;
+    v[58]=g.interior==5?1.f:0.f;v[59]=g.fineDue?1.f:0.f;v[60]=g.weaponConfiscated?1.f:0.f;v[61]=g.cellTime;v[62]=g.x;v[63]=g.z;
+    jfloatArray result=env->NewFloatArray(64);env->SetFloatArrayRegion(result,0,64,v);return result;
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeRestore(JNIEnv* env,jclass,jlong ptr,jfloatArray input){
     if(!ptr||!input)return false;
-    int size=env->GetArrayLength(input);if(size!=40&&size!=58)return false;
-    float v[58]{};env->GetFloatArrayRegion(input,0,size,v);
+    int size=env->GetArrayLength(input);if(size!=40&&size!=58&&size!=64)return false;
+    float v[64]{};env->GetFloatArrayRegion(input,0,size,v);
     for(float a:v)if(!std::isfinite(a))return false;
-    if(v[0]!=(size==40?1:2)||v[2]<0||v[2]>10000000)return false;
+    if(v[0]!=(size==40?1:size==58?2:3)||v[2]<0||v[2]>10000000)return false;
     for(int i=0;i<6;i++){int b=6+i*5;if(std::abs(v[b])>70||std::abs(v[b+1])>70||v[b+3]<0||v[b+3]>45)return false;}
     Game &g=*reinterpret_cast<Game*>(ptr);
     if(g.inCar)return false;
     g.worldTime=std::max(0.f,v[1]);g.money=v[2];g.health=std::clamp(v[3],0.f,100.f);
     g.returnX=v[4];g.returnZ=v[5];g.interior=2;g.x=130;g.z=2;g.jumpY=0;
+    if(size==64){g.weaponConfiscated=v[60]>.5f;if(v[58]>.5f){g.interior=5;g.fineDue=v[59]>.5f;g.cellTime=std::clamp(v[61],0.f,10.f);g.x=std::clamp(v[62],186.f,194.f);g.z=std::clamp(v[63],-4.f,4.f);}}
     auto &bi=g.physics.GetBodyInterface();
     for(int i=0;i<6;i++){int b=6+i*5;auto &c=g.cars[i];c.x=v[b];c.z=v[b+1];c.yaw=v[b+2];/* Keep this session's randomized fuel. */g.damage[i]=std::clamp(v[b+4],0.f,1.f);
         g.paint[i]=int(std::clamp(v[40+i],0.f,5.f));g.noseDamage[i]=std::clamp(v[46+i],0.f,1.f);g.tailDamage[i]=std::clamp(v[52+i],0.f,1.f);
