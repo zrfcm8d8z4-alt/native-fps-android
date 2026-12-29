@@ -1,0 +1,281 @@
+package ru.district.game;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.graphics.*;
+import android.opengl.Matrix;
+import android.view.*;
+import android.widget.*;
+import com.google.android.filament.*;
+import com.google.android.filament.Camera;
+import com.google.android.filament.android.UiHelper;
+import com.google.android.filament.gltfio.*;
+import java.io.*;
+import java.nio.*;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Locale;
+
+public final class MainActivity extends Activity {
+    static { System.loadLibrary("district"); }
+    private static native long nativeCreate(float[] boxes);
+    private static native void nativeStep(long handle,float dt,float x,float y,float lookX,float lookY,boolean sprint,boolean third,float[] output);
+    private static native void nativeDestroy(long handle);
+
+    private Engine engine;
+    private Renderer renderer;
+    private com.google.android.filament.View view;
+    private Scene scene;
+    private Camera camera;
+    private SwapChain swapChain;
+    private UiHelper uiHelper;
+    private AssetLoader assetLoader;
+    private ResourceLoader resourceLoader;
+    private UbershaderProvider materialProvider;
+    private FilamentAsset asset;
+    private IndirectLight ibl;
+    private Skybox sky;
+    private int cameraEntity, sunEntity;
+    private int actor, legLeft, legRight, armLeft, armRight;
+    private long nativeGame;
+    private final float[] gameState = new float[12], tempMatrix = new float[16];
+    private FrameLayout root;
+    private SurfaceView surface;
+    private Hud hud;
+    private TextView loading;
+    private boolean running=false, ready=false, destroyed=false;
+    private long prevNanos=0, statsNanos=0;
+    private int frameCount=0, fps=0, quality=1;
+    private Choreographer choreographer;
+    private String credits="";
+
+    @Override public void onCreate(Bundle bundle) {
+        super.onCreate(bundle);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        immersive();
+        choreographer=Choreographer.getInstance();
+        root=new FrameLayout(this);
+        root.setBackgroundColor(Color.rgb(13,20,24));
+        surface=new SurfaceView(this);
+        root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
+        hud=new Hud();root.addView(hud,new FrameLayout.LayoutParams(-1,-1));hud.setVisibility(android.view.View.GONE);
+        loading=new TextView(this);
+        loading.setText("ДВОР 01\n\nЗагрузка российского района…");
+        loading.setTextColor(Color.WHITE);loading.setGravity(Gravity.CENTER);loading.setTextSize(20);
+        loading.setBackgroundColor(Color.rgb(19,27,31));
+        root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
+        setContentView(root);
+        new Handler(Looper.getMainLooper()).postDelayed(this::initialize,120);
+    }
+    private byte[] read(String name) throws IOException {
+        try(InputStream s=getAssets().open(name);ByteArrayOutputStream o=new ByteArrayOutputStream()){
+            byte[] buf=new byte[32768];int n;while((n=s.read(buf))!=-1)o.write(buf,0,n);return o.toByteArray();
+        }
+    }
+    private float[] boxes() throws IOException {
+        String[] parts=new String(read("colliders.txt"),StandardCharsets.UTF_8).trim().split("\\s+");
+        float[] values=new float[parts.length];for(int i=0;i<values.length;i++)values[i]=Float.parseFloat(parts[i]);return values;
+    }
+    private void initialize(){
+        if(destroyed)return;
+        try{
+            Gltfio.init();
+            engine=Engine.create(Engine.Backend.VULKAN);
+            renderer=engine.createRenderer();
+            view=engine.createView();
+            scene=engine.createScene();
+            cameraEntity=EntityManager.get().create();
+            camera=engine.createCamera(cameraEntity);
+            camera.setExposure(16f,1f/125f,100f);
+            view.setScene(scene);view.setCamera(camera);
+            // Real-time directional sunlight, cascade shadows, ambient sky radiance.
+            sunEntity=EntityManager.get().create();
+            LightManager.ShadowOptions shadows=new LightManager.ShadowOptions();
+            shadows.mapSize=2048;shadows.shadowCascades=3;shadows.shadowFar=75;
+            new LightManager.Builder(LightManager.Type.SUN)
+                .color(1.0f,.94f,.82f).intensity(100000f).direction(.46f,-1f,.33f)
+                .sunAngularRadius(.75f).castShadows(true).shadowOptions(shadows).build(engine,sunEntity);
+            scene.addEntity(sunEntity);
+            ibl=new IndirectLight.Builder().irradiance(1,new float[]{.58f,.66f,.78f}).intensity(23000f).build(engine);
+            scene.setIndirectLight(ibl);
+            sky=new Skybox.Builder().color(.33f,.54f,.79f,1f).build(engine);
+            scene.setSkybox(sky);
+            setQuality(quality);
+            materialProvider=new UbershaderProvider(engine);
+            assetLoader=new AssetLoader(engine,materialProvider,EntityManager.get());
+            resourceLoader=new ResourceLoader(engine);
+            byte[] bytes=read("street.glb");ByteBuffer glb=ByteBuffer.allocateDirect(bytes.length).order(ByteOrder.nativeOrder());glb.put(bytes).flip();
+            asset=assetLoader.createAsset(glb);
+            if(asset==null)throw new IOException("GLB parsing failed");
+            resourceLoader.loadResources(asset);
+            scene.addEntities(asset.getEntities());
+            actor=asset.getFirstEntityByName("PlayerRoot");
+            legLeft=asset.getFirstEntityByName("LegLeft");legRight=asset.getFirstEntityByName("LegRight");
+            armLeft=asset.getFirstEntityByName("ArmLeft");armRight=asset.getFirstEntityByName("ArmRight");
+            asset.releaseSourceData();
+            credits=new String(read("credits.txt"),StandardCharsets.UTF_8);
+            nativeGame=nativeCreate(boxes());
+            uiHelper=new UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK);
+            uiHelper.setRenderCallback(new UiHelper.RendererCallback(){
+                @Override public void onNativeWindowChanged(Surface s){
+                    if(swapChain!=null)engine.destroySwapChain(swapChain);
+                    swapChain=engine.createSwapChain(s,uiHelper.getSwapChainFlags());
+                }
+                @Override public void onDetachedFromSurface(){
+                    if(swapChain!=null){engine.destroySwapChain(swapChain);engine.flushAndWait();swapChain=null;}
+                }
+                @Override public void onResized(int width,int height){
+                    if(width>0&&height>0){
+                        view.setViewport(new Viewport(0,0,width,height));
+                        camera.setProjection(58,(double)width/height,.07,145,Camera.Fov.VERTICAL);
+                    }
+                }
+            });
+            uiHelper.attachTo(surface);
+            ready=true;loading.setVisibility(android.view.View.GONE);hud.setVisibility(android.view.View.VISIBLE);
+            if(running)choreographer.postFrameCallback(frameCallback);
+        }catch(Exception e){
+            android.util.Log.e("District","Initialization",e);
+            loading.setText("Не удалось запустить 3D-сцену.\n"+e.getClass().getSimpleName()+": "+e.getMessage());
+        }
+    }
+    private void setQuality(int value){
+        quality=value;
+        if(view==null)return;
+        com.google.android.filament.View.DynamicResolutionOptions dr=new com.google.android.filament.View.DynamicResolutionOptions();
+        dr.enabled=value==0;dr.minScale=.65f;dr.maxScale=.84f;dr.quality=com.google.android.filament.View.QualityLevel.MEDIUM;
+        view.setDynamicResolutionOptions(dr);
+        view.setAntiAliasing(com.google.android.filament.View.AntiAliasing.FXAA);
+        com.google.android.filament.View.AmbientOcclusionOptions ao=new com.google.android.filament.View.AmbientOcclusionOptions();
+        ao.enabled=value>0;ao.radius=.65f;ao.intensity=1.15f;ao.quality=com.google.android.filament.View.QualityLevel.MEDIUM;
+        view.setAmbientOcclusionOptions(ao);
+        view.setPostProcessingEnabled(true);
+    }
+    private void updateActor(){
+        TransformManager tm=engine.getTransformManager();
+        if(actor!=0){
+            Matrix.setIdentityM(tempMatrix,0);
+            Matrix.translateM(tempMatrix,0,gameState[0],hud.third?0f:-100f,gameState[1]);
+            Matrix.rotateM(tempMatrix,0,(float)-Math.toDegrees(gameState[2]),0,1,0);
+            tm.setTransform(tm.getInstance(actor),tempMatrix);
+        }
+        float walk=gameState[4]>.1f?(float)Math.sin(gameState[3])*Math.min(29f,gameState[4]*10f):0f;
+        limb(tm,legLeft,-.105f,.87f,walk);limb(tm,legRight,.105f,.87f,-walk);
+        limb(tm,armLeft,-.30f,1.44f,-walk*.65f);limb(tm,armRight,.30f,1.44f,walk*.65f);
+    }
+    private void limb(TransformManager tm,int entity,float x,float y,float angle){
+        if(entity==0)return;
+        Matrix.setIdentityM(tempMatrix,0);Matrix.translateM(tempMatrix,0,x,y,0);
+        Matrix.rotateM(tempMatrix,0,angle,1,0,0);tm.setTransform(tm.getInstance(entity),tempMatrix);
+    }
+    private final Choreographer.FrameCallback frameCallback=new Choreographer.FrameCallback(){
+        @Override public void doFrame(long now){
+            if(!running||!ready||destroyed)return;
+            choreographer.postFrameCallback(this);
+            float dt=prevNanos==0?1f/60f:Math.min(.05f,(now-prevNanos)*1e-9f);prevNanos=now;
+            nativeStep(nativeGame,dt,hud.moveX,hud.moveY,hud.lookX,hud.lookY,hud.sprinting,hud.third,gameState);
+            hud.lookX=0;hud.lookY=0;
+            updateActor();
+            camera.lookAt(gameState[5],gameState[6],gameState[7],gameState[8],gameState[9],gameState[10],0,1,0);
+            if(swapChain!=null && uiHelper.isReadyToRender()){
+                if(renderer.beginFrame(swapChain,now)){renderer.render(view);renderer.endFrame();frameCount++;}
+            }
+            if(statsNanos==0)statsNanos=now;
+            if(now-statsNanos>1000000000L){fps=(int)(frameCount*1e9/(now-statsNanos));frameCount=0;statsNanos=now;}
+            hud.invalidate();
+        }
+    };
+    @Override public void onResume(){super.onResume();immersive();running=true;prevNanos=0;statsNanos=0;frameCount=0;if(ready)choreographer.postFrameCallback(frameCallback);}
+    @Override public void onPause(){running=false;if(choreographer!=null)choreographer.removeFrameCallback(frameCallback);if(hud!=null)hud.reset();super.onPause();}
+    @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);if(has)immersive();}
+    private void immersive(){getWindow().getDecorView().setSystemUiVisibility(5894|android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE|android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);}
+    @Override public void onDestroy(){
+        destroyed=true;running=false;if(choreographer!=null)choreographer.removeFrameCallback(frameCallback);
+        if(nativeGame!=0){nativeDestroy(nativeGame);nativeGame=0;}
+        if(engine!=null){
+            try{
+                if(uiHelper!=null)uiHelper.detach();
+                if(asset!=null){scene.removeEntities(asset.getEntities());assetLoader.destroyAsset(asset);}
+                if(resourceLoader!=null)resourceLoader.destroy();
+                if(assetLoader!=null)assetLoader.destroy();
+                if(materialProvider!=null){materialProvider.destroyMaterials();materialProvider.destroy();}
+                if(scene!=null){scene.setSkybox(null);scene.setIndirectLight(null);}
+                if(sky!=null)engine.destroySkybox(sky);
+                if(ibl!=null)engine.destroyIndirectLight(ibl);
+                if(view!=null)engine.destroyView(view);
+                if(renderer!=null)engine.destroyRenderer(renderer);
+                if(scene!=null)engine.destroyScene(scene);
+                if(cameraEntity!=0){engine.destroyCameraComponent(cameraEntity);EntityManager.get().destroy(cameraEntity);}
+                if(sunEntity!=0){engine.destroyEntity(sunEntity);EntityManager.get().destroy(sunEntity);}
+                engine.destroy();
+            }catch(Exception e){android.util.Log.w("District","Cleanup",e);}
+        }
+        super.onDestroy();
+    }
+    private void menu(){
+        hud.reset();
+        String[] opts={"Производительность","Высокое качество","Сведения и лицензии","Продолжить"};
+        new AlertDialog.Builder(this).setTitle("ДВОР 01 • Настройки").setItems(opts,(dialog,which)->{
+            if(which<2){setQuality(which);immersive();}
+            if(which==2)new AlertDialog.Builder(this).setTitle("Прототип 0.1.0").setMessage("Нативная игра • Vulkan / Filament\nJolt Physics / Recast\n\n"+credits).setPositiveButton("Назад",null).show();
+        }).show();
+    }
+    private final class Hud extends android.view.View{
+        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);final RectF rect=new RectF();
+        final float density=getResources().getDisplayMetrics().density;
+        int moveId=-1,lookId=-1,sprintId=-1;float moveX,moveY,lookX,lookY,px,py,joyX,joyY;
+        boolean third=true,sprinting=false;
+        float dp(float v){return v*density;}
+        Hud(){super(MainActivity.this);setClickable(true);setFocusable(true);}
+        void reset(){moveId=lookId=sprintId=-1;moveX=moveY=lookX=lookY=0;sprinting=false;invalidate();}
+        void round(Canvas c,float l,float t,float r,float b,float radius,int color){p.setColor(color);rect.set(l,t,r,b);c.drawRoundRect(rect,radius,radius,p);}
+        void txt(Canvas c,String s,float x,float y,float size,int color,Paint.Align a){p.setColor(color);p.setTextSize(dp(size));p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));p.setTextAlign(a);c.drawText(s,x,y,p);}
+        @Override protected void onDraw(Canvas c){
+            super.onDraw(c);float w=getWidth(),h=getHeight(),rad=dp(49);
+            float baseX=dp(83),baseY=h-dp(82);
+            if(moveId!=-1){baseX=joyX;baseY=joyY;}
+            p.setStyle(Paint.Style.FILL);p.setColor(0x30222b30);c.drawCircle(baseX,baseY,rad,c);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1.5f));p.setColor(0x88dde7e5);c.drawCircle(baseX,baseY,rad,c);
+            p.setStyle(Paint.Style.FILL);p.setColor(0xbbe1e9e9);c.drawCircle(baseX+moveX*rad*.70f,baseY-moveY*rad*.70f,dp(22),p);
+            round(c,dp(16),dp(13),dp(147),dp(59),dp(9),0xBB182024);
+            txt(c,"ДВОР 01",dp(27),dp(33),15,0xFFF0F2EF,Paint.Align.LEFT);
+            txt(c,"VULKAN • "+fps+" FPS",dp(27),dp(49),9,0xFFBCD2C7,Paint.Align.LEFT);
+            float x=w-dp(16); round(c,x-dp(55),dp(13),x,dp(54),dp(8),0xBB182024);
+            txt(c,"≡",x-dp(27.5f),dp(41),23,Color.WHITE,Paint.Align.CENTER);
+            round(c,x-dp(126),dp(13),x-dp(64),dp(54),dp(8),0xBB182024);
+            txt(c,third?"3-е":"1-е",x-dp(95),dp(38),16,Color.WHITE,Paint.Align.CENTER);
+            float sx=w-dp(76),sy=h-dp(69);
+            p.setColor(sprinting?0xD4779D79:0x9B182024);c.drawCircle(sx,sy,dp(33),p);
+            txt(c,"БЕГ",sx,sy+dp(5),11,Color.WHITE,Paint.Align.CENTER);
+            p.setColor(0xaaffffff);c.drawCircle(w/2,h/2,dp(1.7f),p);
+        }
+        void updateMove(float x,float y){
+            float rx=(x-joyX)/dp(48),ry=(joyY-y)/dp(48),len=(float)Math.hypot(rx,ry);
+            if(len>1){rx/=len;ry/=len;}if(len<.08f){rx=ry=0;}moveX=rx;moveY=ry;
+        }
+        @Override public boolean onTouchEvent(android.view.MotionEvent e){
+            int action=e.getActionMasked(),i=e.getActionIndex(),id=e.getPointerId(i);
+            float x=e.getX(i),y=e.getY(i),w=getWidth(),h=getHeight();
+            if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN){
+                if(y<dp(70)&&x>w-dp(75)){menu();return true;}
+                if(y<dp(70)&&x>w-dp(150)){third=!third;performClick();return true;}
+                if(x>w-dp(119)&&y>h-dp(120)){sprintId=id;sprinting=true;return true;}
+                if(x<w*.44f&&y>h*.25f&&moveId==-1){
+                    moveId=id;joyX=x;joyY=y;updateMove(x,y);
+                }else if(lookId==-1){lookId=id;px=x;py=y;}
+            }else if(action==MotionEvent.ACTION_MOVE){
+                int a=e.findPointerIndex(moveId);if(a>=0)updateMove(e.getX(a),e.getY(a));
+                a=e.findPointerIndex(lookId);if(a>=0){float nx=e.getX(a),ny=e.getY(a);lookX+=(nx-px)/density;lookY+=(ny-py)/density;px=nx;py=ny;}
+            }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP){
+                if(id==moveId){moveId=-1;moveX=moveY=0;}if(id==lookId)lookId=-1;
+                if(id==sprintId){sprintId=-1;sprinting=false;}
+                performClick();
+            }else if(action==MotionEvent.ACTION_CANCEL)reset();
+            invalidate();return true;
+        }
+        @Override public boolean performClick(){super.performClick();return true;}
+    }
+}

@@ -1,0 +1,9 @@
+.gradle/
+**/build/
+**/.cxx/
+local.properties
+app/src/main/assets/*.glb
+app/src/main/assets/colliders.txt
+app/src/main/assets/credits.txt
+tools/cache/
+__pycache__/

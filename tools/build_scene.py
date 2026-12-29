@@ -1,0 +1,444 @@
+#!/usr/bin/env python3
+"""Offline GLB generator for an original Russian residential block. No game assets copied."""
+import argparse, array, hashlib, io, json, math, os, random, struct, urllib.request
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
+P=argparse.ArgumentParser(); P.add_argument('--download',action='store_true'); args=P.parse_args()
+random.seed(1729)
+base=Path(__file__).resolve().parents[1]
+out=base/'app/src/main/assets';out.mkdir(parents=True,exist_ok=True)
+cache=base/'tools/cache';cache.mkdir(parents=True,exist_ok=True)
+g={'asset':{'version':'2.0','generator':'District original procedural scene'},'scene':0,'scenes':[{'nodes':[]}],'nodes':[],'meshes':[],'materials':[],'accessors':[],'bufferViews':[],'buffers':[{}],'images':[],'textures':[],'samplers':[{'magFilter':9729,'minFilter':9987,'wrapS':10497,'wrapT':10497}]}
+blob=bytearray(); groups={}; colliders=[]; credits=['DISTRICT — Original procedural environment and models.']
+def append(data,target=None,stride=None):
+    while len(blob)%4:blob.append(0)
+    v={'buffer':0,'byteOffset':len(blob),'byteLength':len(data)}
+    if target:v['target']=target
+    if stride:v['byteStride']=stride
+    blob.extend(data);g['bufferViews'].append(v);return len(g['bufferViews'])-1
+def accessor(data,typ,n,component,target=None,limits=None):
+    v=append(data,target);a={'bufferView':v,'componentType':component,'count':n,'type':typ}
+    if limits:a['min'],a['max']=limits
+    g['accessors'].append(a);return len(g['accessors'])-1
+def tex(data,mime='image/jpeg'):
+    bv=append(data);g['images'].append({'bufferView':bv,'mimeType':mime})
+    g['textures'].append({'source':len(g['images'])-1,'sampler':0});return len(g['textures'])-1
+def jpg(img):
+    f=io.BytesIO();img.convert('RGB').save(f,'JPEG',quality=90);return f.getvalue()
+def get_url(url):
+    name=hashlib.sha256(url.encode()).hexdigest()
+    f=cache/name
+    if not f.exists():
+        req=urllib.request.Request(url,headers={'User-Agent':'DistrictPrototype/0.1 (CC0 asset import for Android game)'})
+        with urllib.request.urlopen(req,timeout=18) as r:
+            data=r.read(30*1024*1024+1)
+        if len(data)>30*1024*1024:raise ValueError('Asset exceeds cap')
+        f.write_bytes(data)
+    return f.read_bytes()
+def poly_info(asset):
+    return json.loads(get_url('https://api.polyhaven.com/files/'+asset))
+def remote_tex(asset,key):
+    if not args.download:return None
+    try:
+        if asset not in metadata:metadata[asset]=poly_info(asset)
+        item=metadata[asset].get(key,{})['1k']
+        f=item.get('jpg') or item.get('png')
+        if not f:return None
+        img=Image.open(io.BytesIO(get_url(f['url']))).convert('RGB')
+        return tex(jpg(img))
+    except Exception as e:
+        print('Optional material',asset,key, str(e)[:120]);return None
+metadata={}
+def grains(color,kind):
+    size=512;rng=random.Random(100+sum(color));img=Image.new('RGB',(size,size))
+    p=img.load();coarse=Image.new('L',(32,32));coarse.putdata([rng.randrange(90,165) for _ in range(1024)])
+    coarse=coarse.resize((size,size),Image.Resampling.BICUBIC)
+    c=coarse.load()
+    for y in range(size):
+        for x in range(size):
+            delta=(c[x,y]-128)*.45+rng.gauss(0,9 if kind=='asphalt' else 5)
+            p[x,y]=tuple(max(0,min(255,int(v+delta))) for v in color)
+    d=ImageDraw.Draw(img)
+    if kind=='asphalt':
+        for i in range(40):
+            x,y=rng.randint(0,511),rng.randint(0,511)
+            pts=[(x,y)]
+            for j in range(5):x+=rng.randint(-18,20);y+=rng.randint(3,28);pts.append((x,y))
+            d.line(pts, fill=(57,57,54),width=rng.choice([1,1,2]))
+    if kind=='paving':
+        for y in range(0,512,64):
+            d.line((0,y,512,y),fill=(83,83,79),width=2)
+            for x in range(-64,512,128):
+                xx=x+(64 if (y//64)%2 else 0);d.line((xx,y,xx,y+64),fill=(81,81,76),width=2)
+    if kind=='brick':
+        for y in range(0,512,43):
+            d.line((0,y,512,y),fill=(131,118,104),width=3)
+            for x in range(-80,512,128):
+                xx=x+(64 if y//43%2 else 0);d.line((xx,y,xx,y+43), fill=(127,113,102),width=3)
+    return tex(jpg(img))
+def mat(name,color,rough=.8,metal=0,texture=None,normal=None,arm=None,emissive=None):
+    p={'baseColorFactor':list(color)+[1],'metallicFactor':metal,'roughnessFactor':rough}
+    if texture is not None:p['baseColorTexture']={'index':texture}
+    if arm is not None:p['metallicRoughnessTexture']={'index':arm}
+    m={'name':name,'pbrMetallicRoughness':p}
+    if normal is not None:m['normalTexture']={'index':normal,'scale':.65}
+    if arm is not None:m['occlusionTexture']={'index':arm,'strength':.55}
+    if emissive:m['emissiveFactor']=list(emissive)
+    g['materials'].append(m);return len(g['materials'])-1
+def surface(name,asset,color,kind):
+    t=remote_tex(asset,'diff');n=remote_tex(asset,'nor_gl') if t is not None else None;a=remote_tex(asset,'arm') if t is not None else None
+    if t is None:t=grains(color,kind)
+    else:credits.append('CC0 Poly Haven: https://polyhaven.com/a/'+asset)
+    return mat(name,(.85,.85,.85),1,0,t,n,a)
+asphalt=surface('Weathered asphalt','asphalt_02',(101,100,98),'asphalt')
+wall=surface('Painted precast concrete','concrete_wall_001',(190,187,172),'concrete')
+basewall=mat('Weathered foundation',(.39,.38,.35),.95,texture=grains((168,162,150),'concrete'))
+brick=mat('Warm brick',(.86,.74,.66),.95,texture=grains((169,103,75),'brick'))
+pavement=mat('Sidewalk pavers',(.90,.90,.88),.95,texture=grains((173,169,159),'paving'))
+soil=mat('Grass and soil',(.64,.74,.52),1,texture=grains((107,129,73),'grass'))
+white=mat('Road paint / frames',(.81,.8,.71),.84)
+yellow=mat('Crosswalk ochre',(.87,.64,.10),.85)
+curb=mat('Concrete edging',(.50,.49,.45),.9)
+black=mat('Dark steel',(.035,.043,.046),.5,.4)
+rubber=mat('Rubber',(.026,.029,.03),.97)
+steel=mat('Galvanized metal',(.34,.38,.39),.42,.65)
+window_mats=[mat('Glass '+str(i),c,.22,.15) for i,c in enumerate([(.095,.135,.17),(.13,.19,.225),(.19,.235,.25),(.095,.12,.14),(.24,.22,.19)])]
+window_glint=mat('Glass light reflection',(.31,.38,.42),.34,.1)
+roof=mat('Bitumen roof',(.105,.11,.105),.93)
+bark=mat('Bark',(.18,.12,.075),.95,texture=grains((147,119,89),'concrete'))
+foliage=[mat('Leaves '+str(i),col,.91) for i,col in enumerate([(.115,.23,.065),(.19,.29,.085),(.22,.35,.095),(.13,.28,.10),(.29,.38,.13)])]
+red=mat('Tail lamp',(.6,.026,.012),.25,0,emissive=(.04,0,0))
+headlamp=mat('Head light',(.74,.79,.80),.18,.1,emissive=(.10,.10,.08))
+chrome=mat('Trim',(.60,.62,.62),.2,.92)
+cloth=mat('Dark blue jacket',(.065,.105,.15),.9,texture=grains((170,175,184),'concrete'))
+jeans=mat('Dark denim',(.09,.12,.17),.95)
+skin=mat('Skin',(.55,.35,.235),.7)
+hair=mat('Hair',(.06,.046,.032),.88)
+shoe=mat('Shoes',(.05,.051,.056),.85)
+light=mat('Lamp glass',(.88,.9,.82),.25,emissive=(.1,.1,.07))
+def sign(text,bg,fg=(240,240,230)):
+    img=Image.new('RGB',(1024,256),bg); d=ImageDraw.Draw(img); 
+    try: font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',94)
+    except: font=ImageFont.load_default()
+    box=d.textbbox((0,0),text,font=font);d.text(((1024-box[2])/2,(256-box[3])/2),text,fill=fg,font=font)
+    return mat('Sign '+text,(1,1,1),.7,texture=tex(jpg(img)))
+market_sign=sign('ПРОДУКТЫ',(33,77,47))
+address_sign=sign('УЛ. СЕВЕРНАЯ • 8',(31,59,103))
+plate=sign('А 642 МР 77',(220,220,212),(28,33,35))
+cross_sign=sign('▲',(20,73,170))
+def bucket(group,material):
+    return groups.setdefault(group,{}).setdefault(material,([],[],[],[]))
+def tri(group,material,points,uvs=None,normal=None):
+    p,n,u,idx=bucket(group,material);k=len(p)//3
+    if normal is None:
+        a=[points[1][i]-points[0][i] for i in range(3)];b=[points[2][i]-points[0][i] for i in range(3)]
+        v=(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]);l=math.sqrt(sum(i*i for i in v)) or 1;normal=tuple(i/l for i in v)
+    p.extend(points[0]+points[1]+points[2]); n.extend(normal*3); u.extend(sum(uvs or [(0,0),(1,0),(1,1)],()));idx.extend([k,k+1,k+2])
+def quad(group,m,a,b,c,d,uv=(1,1),norm=None):
+    sx,sy=uv
+    tri(group,m,[a,b,c],[(0,sy),(sx,sy),(sx,0)],norm)
+    tri(group,m,[a,c,d],[(0,sy),(sx,0),(0,0)],norm)
+def box(group,m,x,y,z,w,h,d,repeat=1,solid=False):
+    x0,x1=x-w/2,x+w/2;y0,y1=y-h/2,y+h/2;z0,z1=z-d/2,z+d/2
+    a=(x0,y0,z0);b=(x1,y0,z0);c=(x1,y1,z0);e=(x0,y1,z0)
+    A=(x0,y0,z1);B=(x1,y0,z1);C=(x1,y1,z1);E=(x0,y1,z1)
+    quad(group,m,b,a,e,c,(w/repeat,h/repeat))
+    quad(group,m,A,B,C,E,(w/repeat,h/repeat))
+    quad(group,m,a,A,E,e,(d/repeat,h/repeat))
+    quad(group,m,B,b,c,C,(d/repeat,h/repeat))
+    quad(group,m,e,E,C,c,(w/repeat,d/repeat))
+    quad(group,m,a,b,B,A,(w/repeat,d/repeat))
+    if solid:colliders.append((x,y,z,w,h,d))
+def cyl(group,m,x,y,z,r,h,segments=16,axis='y'):
+    def pt(i,end):
+        t=i*2*math.pi/segments; a=r*math.cos(t);b=r*math.sin(t)
+        if axis=='x':return (x+end*h/2,y+a,z+b)
+        return (x+a,y+end*h/2,z+b)
+    for i in range(segments):
+        a,b,c,d=pt(i,-1),pt(i+1,-1),pt(i+1,1),pt(i,1)
+        if axis=='x':
+            quad(group,m,a,b,c,d)
+            tri(group,m,[(x-h/2,y,z),b,a]);tri(group,m,[(x+h/2,y,z),d,c])
+        else:
+            quad(group,m,b,a,d,c)
+            tri(group,m,[(x,y-h/2,z),a,b]);tri(group,m,[(x,y+h/2,z),c,d])
+def ellipsoid(group,m,x,y,z,rx,ry,rz,seg=12,rings=8):
+    def p(i,j):
+        a=i*math.pi/rings;t=j*2*math.pi/seg
+        return (x+rx*math.sin(a)*math.cos(t),y+ry*math.cos(a),z+rz*math.sin(a)*math.sin(t))
+    for i in range(rings):
+        for j in range(seg):
+            a,b,c,d=p(i,j),p(i+1,j),p(i+1,j+1),p(i,j+1)
+            if i==0:tri(group,m,[a,c,b])
+            elif i==rings-1:tri(group,m,[a,d,b])
+            else:quad(group,m,a,d,c,b)
+def face_panel(group,m,x,y,z,w,h,side):
+    if side==1:quad(group,m,(x-w/2,y-h/2,z),(x+w/2,y-h/2,z),(x+w/2,y+h/2,z),(x-w/2,y+h/2,z))
+    else:quad(group,m,(x+w/2,y-h/2,z),(x-w/2,y-h/2,z),(x-w/2,y+h/2,z),(x+w/2,y+h/2,z))
+# Road, courtyards, sidewalk and markings
+box('Ground',soil,0,-.17,0,100,.32,100,3)
+box('Road',asphalt,0,.005,0,10,.06,100,5)
+box('Road',asphalt,0,.009,-14,100,.06,8,5)
+for s in (-1,1):
+    box('Road',pavement,s*6.2,.053,0,2.4,.15,100,1.3)
+    box('Road',curb,s*5.10,.08,0,.18,.18,100,1)
+    box('Road',asphalt,s*9.6,.02,17,4.2,.065,42,4)
+    for z in range(-48,49,6):box('Road',white,s*7.7,.064,z,.10,.006,2.5)
+for z in range(-47,48,7):
+    if abs(z+14)>7 and abs(z-1)>4:box('Road',white,0,.042,z,.095,.006,3.8)
+for x in range(-46,46,6):
+    if abs(x)>7:box('Road',white,x,.045,-14,3.5,.006,.10)
+for z in (-8,2):
+    for i in range(15):
+        box('Road',white if i%2==0 else yellow,-4.55+i*.65,.044,z,.37,.008,2.7)
+for z in (-32,-5,19,40):
+    for s in (-1,1):
+        box('Path',pavement,s*14,.03,z,14,.075,1.7,1.3)
+# Panel apartment buildings. Front and back detailed, entrances, balconies, beams and air conditioners.
+def building(group,x,z,w,d,floors,style=0):
+    h=floors*2.85+.80
+    box(group,wall if style!=1 else brick,x,h/2,z,w,h,d,2,True)
+    box(group,basewall,x,.46,z,w+.10,.9,d+.10,1.4)
+    box(group,roof,x,h+.13,z,w+.38,.30,d+.38,2)
+    for signZ in [-1,1]:
+        zz=z+signZ*(d/2+.035)
+        for floor in range(floors):
+            yy=1.95+floor*2.85
+            box(group,basewall,x, floor*2.85+.85,zz,w+.08,.075,.09,2)
+            count=int(w/2.5)
+            for j in range(count):
+                xx=x-w/2+1.35+j*(w-2.7)/max(1,count-1)
+                if floor==0 and j in [count//2]:continue
+                box(group,basewall,xx,yy,zz,1.46,1.60,.07)
+                box(group,white,xx,yy,zz+signZ*.055,1.34,1.48,.055)
+                face_panel(group,random.choice(window_mats),xx,yy,zz+signZ*.09,1.21,1.35,signZ)
+                box(group,white,xx,yy,zz+signZ*.102,.055,1.35,.04)
+                box(group,white,xx,yy+.29,zz+signZ*.103,1.2,.05,.04)
+                box(group,curb,xx,yy-.79,zz+signZ*.12,1.50,.095,.31,1)
+                if (j+floor)%5==0:
+                    face_panel(group,window_glint,xx+.25,yy+.33,zz+signZ*.112,.18,.52,signZ)
+                if floor>0 and j%4==1:
+                    bz=zz+signZ*.68
+                    box(group,curb,xx,yy-.92,bz,1.88,.17,1.15,1)
+                    box(group,basewall,xx,yy-.45,bz+signZ*.58,1.86,.70,.09,1)
+                    box(group,steel,xx,yy-.13,bz+signZ*.58,1.94,.075,.07)
+                    for dx in [-.91,.91]:box(group,steel,xx+dx,yy-.44,bz,.055,.86,1.17)
+                if floor>0 and (j*7+floor)%11==0:
+                    box(group,white,xx+.82,yy-.52,zz+signZ*.16,.58,.42,.3)
+                    for i in range(5):box(group,black,xx+.82,yy-.66+i*.06,zz+signZ*.34,.45,.025,.02)
+        doorx=x;doorz=zz+signZ*.10
+        box(group,black,doorx,1.13,doorz,1.72,2.26,.12)
+        box(group,steel,doorx,1.15,doorz+signZ*.08,1.53,2.12,.08)
+        box(group,black,doorx,1.23,doorz+signZ*.15,.66,.82,.04)
+        box(group,chrome,doorx+.55,1.03,doorz+signZ*.17,.08,.23,.04)
+        box(group,curb,doorx,.30,doorz+signZ*.55,2.5,.30,1.1)
+        box(group,curb,doorx,.12,doorz+signZ*1.1,2.6,.24,.8)
+        box(group,roof,doorx,2.6,doorz+signZ*.72,2.55,.14,1.5)
+        if signZ==1:face_panel(group,address_sign,doorx+2.35,2.18,doorz+.05,1.80,.42,1)
+    # End facades, narrow window strips and panel seams.
+    for signX in [-1,1]:
+        xx=x+signX*(w/2+.055)
+        for f in range(floors):
+            yy=1.95+f*2.85
+            for zz in [z-d*.26,z+d*.26]:
+                box(group,white,xx,yy,zz,.07,1.42,1.28)
+                box(group,random.choice(window_mats),xx+signX*.05,yy,zz,.04,1.28,1.16)
+                box(group,white,xx+signX*.08,yy,zz,.04,1.28,.05)
+            box(group,basewall,xx,f*2.85+.85,z,.09,.075,d,2)
+for i,(x,z,w,d,f,s) in enumerate([(-26,23,24,12,5,0),(27,22,25,11,5,1),(-27,-34,24,12,6,0),(26,-34,23,13,5,0),(-32,-1,16,10,3,1)]):
+    building('Block'+str(i),x,z,w,d,f,s)
+# One-storey local shop, recessed storefront and canopy.
+box('Shop',brick,25,2.1,-1,16,4.2,8,2,True)
+box('Shop',roof,25,4.25,-1,16.3,.25,8.4)
+for xx in [19.3,22.0,28.0,30.7]:
+    box('Shop',black,xx,1.7,3.06,2.30,2.5,.11)
+    face_panel('Shop',window_mats[1],xx,1.7,3.14,2.13,2.36,1)
+    box('Shop',steel,xx,1.7,3.19,.06,2.36,.06)
+box('Shop',black,25,1.35,3.11,2.55,2.7,.12)
+face_panel('Shop',window_mats[2],25,1.38,3.195,2.35,2.5,1)
+box('Shop',chrome,25,1.38,3.24,.06,2.5,.08)
+face_panel('Shop',market_sign,25,3.5,3.15,7.2,1.05,1)
+box('Shop',pavement,25,.07,4.0,17,.14,2.3,1)
+box('Shop',roof,25,2.94,3.65,7.6,.12,1.45)
+# Tree trunks and irregular, volumetric summer crowns.
+for i,(x,z) in enumerate([(12,31),(-12,33),(12,23),(-12,22),(12,12),(-13,10),(15,-4),(-13,-3),(15,-24),(-15,-27),(13,42),(-13,44),(40,12),(-42,10),(40,-23),(-41,-22)]):
+    group='Trees'+str(i//4);ht=random.uniform(4.5,6.6)
+    cyl(group,bark,x,ht*.31,z,.20,ht*.62,10)
+    colliders.append((x,1.25,z,.55,2.5,.55))
+    for j in range(8):
+        t=j*2.4;rad=random.uniform(.25,1.1);ellipsoid(group,random.choice(foliage),x+math.cos(t)*rad,ht*.65+random.uniform(-.5,1.1),z+math.sin(t)*rad,random.uniform(1.0,1.55),random.uniform(.9,1.45),random.uniform(1.0,1.55),10,6)
+# Metal street lighting, crossing signs, bollards.
+for s in [-1,1]:
+    for z in [-39,-20,9,30,44]:
+        x=s*5.75
+        cyl('Street furniture',steel,x,2.55,z,.075,5.1,12)
+        box('Street furniture',steel,x-s*.60,5.02,z,1.35,.11,.12)
+        box('Street furniture',black,x-s*1.25,4.99,z,.52,.16,.32)
+        box('Street furniture',light,x-s*1.25,4.89,z,.43,.045,.25)
+for s,z in [(-1,2.8),(1,-9.6)]:
+    x=s*5.6;cyl('Traffic signs',steel,x,1.4,z,.055,2.8,12)
+    box('Traffic signs',black,x,2.40,z,.62,.62,.06)
+    face_panel('Traffic signs',cross_sign,x,2.40,z+.039,.56,.56,1)
+    face_panel('Traffic signs',cross_sign,x,2.40,z-.039,.56,.56,-1)
+for x,z in [(16,33),(-15,33),(17,-22),(-17,-22)]:
+    for s in [-1,1]:
+        box('Benches',steel,x+s*.8,.30,z,.09,.52,.48)
+    for j in range(4):box('Benches',bark,x,.60,z-.26+j*.17,1.9,.095,.14)
+    for j in range(3):box('Benches',bark,x,.75+j*.15,z+.39,1.9,.11,.09)
+# Detailed original sedan geometry, not an imitation of a particular protected game model.
+paint=[mat('Automotive paint '+str(i),c,.26,.38) for i,c in enumerate([(.42,.43,.44),(.10,.145,.20),(.10,.11,.12),(.39,.075,.055),(.63,.64,.60),(.22,.32,.28)])]
+def car(group,x,z,color):
+    m=paint[color];y=.0
+    # Rounded cross-sections along longitudinal axis.
+    profiles=[(-2.25,.78,.40,.74),(-2.03,.89,.28,.82),(-1.30,.94,.26,.89),(1.40,.94,.26,.89),(2.07,.87,.29,.82),(2.20,.78,.40,.76)]
+    def sec(v):
+        zz,w,low,top=v
+        return [(x-w*.83,low,z+zz),(x-w,low+.10,z+zz),(x-w,top-.14,z+zz),(x-w*.82,top,z+zz),(x+w*.82,top,z+zz),(x+w,top-.14,z+zz),(x+w,low+.10,z+zz),(x+w*.83,low,z+zz)]
+    for i in range(len(profiles)-1):
+        a,b=sec(profiles[i]),sec(profiles[i+1])
+        for j in range(8):quad(group,m,a[(j+1)%8],a[j],b[j],b[(j+1)%8])
+    first,last=sec(profiles[0]),sec(profiles[-1])
+    for j in range(1,7):tri(group,m,[first[0],first[j],first[j+1]]);tri(group,m,[last[0],last[j+1],last[j]])
+    # tapered greenhouse and roof
+    a=(x-.79,.87,z-1.22);b=(x+.79,.87,z-1.22);c=(x+.62,1.43,z-.55);d=(x-.62,1.43,z-.55)
+    quad(group,window_mats[0],b,a,d,c)
+    e=(x-.79,.87,z+1.18);f=(x+.79,.87,z+1.18);h=(x+.61,1.43,z+.49);i=(x-.61,1.43,z+.49)
+    quad(group,window_mats[0],e,f,h,i)
+    quad(group,m,d,i,h,c)
+    quad(group,window_mats[0],a,e,i,d);quad(group,window_mats[0],f,b,c,h)
+    for side in (-1,1):
+        box(group,m,x+side*.684,1.10,z+.02,.07,.49,.06)
+        box(group,m,x+side*.914,.89,z-.0,.025,.08,2.3)
+        box(group,black,x+side*.943,.49,z,.037,.08,3.3)
+        for q in [-1,1]:
+            box(group,chrome,x+side*.946,.77,z+q*.50,.05,.045,.22)
+        box(group,m,x+side*1.00,1.02,z-.68,.32,.16,.21)
+        for wz in (-1.36,1.36):
+            cyl(group,rubber,x+side*.89,.35,z+wz,.35,.24,24,'x')
+            cyl(group,chrome,x+side*1.025,.35,z+wz,.244,.035,20,'x')
+            cyl(group,black,x+side*1.048,.35,z+wz,.107,.035,16,'x')
+            for j in range(5):
+                t=j*2*math.pi/5
+                ellipsoid(group,steel,x+side*1.055,.35+math.sin(t)*.145,z+wz+math.cos(t)*.145,.021,.065,.065,6,4)
+    for a0 in [-.61,.61]:
+        box(group,headlamp,x+a0,.68,z-2.22,.47,.18,.10)
+        box(group,red,x+a0,.69,z+2.16,.47,.19,.10)
+    box(group,black,x,.57,z-2.26,.72,.21,.08)
+    for yy in [.52,.60,.68]:box(group,chrome,x,yy,z-2.31,.69,.024,.035)
+    box(group,black,x,.38,z+2.17,1.53,.10,.085)
+    face_panel(group,plate,x,.53,z+2.26,.43,.12,1)
+    face_panel(group,plate,x,.40,z-2.315,.43,.12,-1)
+    colliders.append((x,.68,z,2.05,1.36,4.55))
+for k,(x,z) in enumerate([(9.4,32),(-9.4,26),(9.4,18),(-9.4,12),(9.4,-1),(-9.4,39)]):car('Cars'+str(k//2),x,z,k)
+# Humanoid placeholder with separate limb pivots for native walk cycle.
+box('Torso',cloth,0,1.27,0,.46,.54,.24)
+ellipsoid('Torso',cloth,0,1.44,0,.27,.15,.15,12,6)
+box('Torso',jeans,0,.99,0,.38,.22,.24)
+cyl('Torso',skin,0,1.58,0,.075,.17,10)
+ellipsoid('Torso',skin,0,1.72,-.015,.113,.155,.112,14,9)
+ellipsoid('Torso',hair,0,1.82,.017,.117,.075,.115,14,6)
+ellipsoid('Torso',skin,0,1.704,-.122,.027,.035,.038,8,5)
+for s,n in [(-1,'Left'),(1,'Right')]:
+    ellipsoid('Torso',skin,s*.112,1.71,0,.022,.035,.025,8,5)
+    box('Arm'+n,cloth,0,-.21,0,.155,.41,.17)
+    ellipsoid('Arm'+n,skin,0,-.47,-.015,.076,.10,.075,10,6)
+    box('Leg'+n,jeans,0,-.35,0,.17,.68,.185)
+    box('Leg'+n,shoe,0,-.78,-.056,.182,.13,.29)
+def node(name,mesh=None,translation=None,children=None,scene=False):
+    v={'name':name}
+    if mesh is not None:v['mesh']=mesh
+    if translation:v['translation']=translation
+    if children:v['children']=children
+    g['nodes'].append(v);idx=len(g['nodes'])-1
+    if scene:g['scenes'][0]['nodes'].append(idx)
+    return idx
+def mesh(name,gm):
+    prim=[]
+    for material,(p,n,u,idx) in gm.items():
+        mins=[min(p[i::3]) for i in range(3)];maxs=[max(p[i::3]) for i in range(3)]
+        ac=accessor(array.array('f',p).tobytes(),'VEC3',len(p)//3,5126,34962,(mins,maxs))
+        no=accessor(array.array('f',n).tobytes(),'VEC3',len(n)//3,5126,34962)
+        uv=accessor(array.array('f',u).tobytes(),'VEC2',len(u)//2,5126,34962)
+        ix=accessor(array.array('I',idx).tobytes(),'SCALAR',len(idx),5125,34963)
+        prim.append({'attributes':{'POSITION':ac,'NORMAL':no,'TEXCOORD_0':uv},'indices':ix,'material':material,'mode':4})
+    g['meshes'].append({'name':name,'primitives':prim});return len(g['meshes'])-1
+for name,gm in groups.items():
+    if name not in ['Torso','ArmLeft','ArmRight','LegLeft','LegRight']:node(name,mesh(name,gm),scene=True)
+parts=[node('Torso',mesh('Torso',groups['Torso']))]
+for n,s in [('Left',-1),('Right',1)]:
+    parts.append(node('Arm'+n,mesh('Arm'+n,groups['Arm'+n]),[s*.30,1.44,0]))
+    parts.append(node('Leg'+n,mesh('Leg'+n,groups['Leg'+n]),[s*.105,.87,0]))
+node('PlayerRoot',translation=[0,0,28],children=parts,scene=True)
+# Optional actual CC0 street lamp from Poly Haven, embedded with all dependencies.
+def append_polyhaven_model(asset_id,position):
+    info=poly_info(asset_id);level=info['gltf']['1k'];entry=level.get('gltf') or level.get('glTF')
+    if not entry:raise ValueError('No glTF entry')
+    from urllib.parse import urljoin,unquote
+    src=json.loads(get_url(entry['url'])); inc=entry.get('include',{})
+    def dep(uri):
+        u=inc.get(uri) or inc.get(unquote(uri))
+        return get_url(u['url'] if isinstance(u,dict) and 'url' in u else urljoin(entry['url'],uri))
+    # Resolve all external bytes before mutating the destination.
+    buffers=[dep(b['uri']) for b in src.get('buffers',[])]
+    images=[dep(i['uri']) if 'uri' in i else None for i in src.get('images',[])]
+    if src.get('skins') or src.get('animations'):raise ValueError('Expected static prop')
+    if src.get('extensionsRequired'):raise ValueError('Unsupported requiring extensions')
+    keys=['bufferViews','accessors','images','samplers','textures','materials','meshes','nodes'];off={k:len(g[k]) for k in keys}
+    bo=[]
+    for b in buffers:
+        while len(blob)%4:blob.append(0)
+        bo.append(len(blob));blob.extend(b)
+    for v in src.get('bufferViews',[]):
+        v=dict(v);v['byteOffset']=v.get('byteOffset',0)+bo[v['buffer']];v['buffer']=0;g['bufferViews'].append(v)
+    for a in src.get('accessors',[]):
+        a=dict(a)
+        if 'bufferView' in a:a['bufferView']+=off['bufferViews']
+        if 'sparse' in a:
+            for k in ['indices','values']:a['sparse'][k]['bufferView']+=off['bufferViews']
+        g['accessors'].append(a)
+    for i,data in zip(src.get('images',[]),images):
+        i=dict(i)
+        if data is not None:
+            uri=i.pop('uri');i['bufferView']=append(data);i['mimeType']=i.get('mimeType','image/png' if uri.lower().endswith('.png') else 'image/jpeg')
+        else:i['bufferView']+=off['bufferViews']
+        g['images'].append(i)
+    g['samplers'].extend(src.get('samplers',[]))
+    for t in src.get('textures',[]):
+        if 'sampler' in t:t['sampler']+=off['samplers']
+        if 'source' in t:t['source']+=off['images']
+        g['textures'].append(t)
+    def remap_textures(obj):
+        if isinstance(obj,dict):
+            for k,v in obj.items():
+                if k.lower().endswith('texture') and isinstance(v,dict) and 'index' in v:v['index']+=off['textures']
+                else:remap_textures(v)
+        elif isinstance(obj,list):
+            for item in obj:remap_textures(item)
+    for m in src.get('materials',[]):remap_textures(m);g['materials'].append(m)
+    for m in src.get('meshes',[]):
+        for p in m['primitives']:
+            if 'indices' in p:p['indices']+=off['accessors']
+            if 'material' in p:p['material']+=off['materials']
+            p['attributes']={k:v+off['accessors'] for k,v in p['attributes'].items()}
+        g['meshes'].append(m)
+    for n in src.get('nodes',[]):
+        if 'mesh' in n:n['mesh']+=off['meshes']
+        if 'children' in n:n['children']=[k+off['nodes'] for k in n['children']]
+        g['nodes'].append(n)
+    roots=[i+off['nodes'] for i in src['scenes'][src.get('scene',0)]['nodes']]
+    node('PolyHaven street lamp',translation=position,children=roots,scene=True)
+    if src.get('extensionsUsed'):g['extensionsUsed']=list(set(g.get('extensionsUsed',[])+src['extensionsUsed']))
+    credits.append('CC0 model: https://polyhaven.com/a/'+asset_id+' — Josh Dean')
+if args.download:
+    try:append_polyhaven_model('street_lamp_01',[7.15,.12,6.5])
+    except Exception as e:print('Optional lamp unavailable:',str(e)[:160])
+# Write binary glTF and native collision data.
+while len(blob)%4:blob.append(0)
+g['buffers'][0]['byteLength']=len(blob)
+j=json.dumps(g,separators=(',',':'),ensure_ascii=False).encode()
+j+=b' '*(-len(j)%4)
+data=struct.pack('<4sII',b'glTF',2,12+8+len(j)+8+len(blob))+struct.pack('<I4s',len(j),b'JSON')+j+struct.pack('<I4s',len(blob),b'BIN\0')+blob
+(out/'street.glb').write_bytes(data)
+(out/'colliders.txt').write_text('\n'.join(' '.join(str(round(v,4)) for v in row) for row in colliders))
+(out/'credits.txt').write_text('\n'.join(credits))
+print(f'Generated {len(data)/1048576:.1f} MiB scene, {len(g["meshes"])} meshes, {len(g["materials"])} materials, {len(colliders)} colliders')

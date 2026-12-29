@@ -1,0 +1,14 @@
+from pathlib import Path
+import struct,json
+p=Path(__file__).resolve().parents[1]/'app/src/main/assets'
+b=(p/'street.glb').read_bytes()
+magic,version,size=struct.unpack_from('<4sII',b);assert magic==b'glTF' and version==2 and size==len(b)
+n,t=struct.unpack_from('<I4s',b,12);assert t==b'JSON'
+j=json.loads(b[20:20+n]);bn,bt=struct.unpack_from('<I4s',b,20+n);assert bt==b'BIN\0' and bn==j['buffers'][0]['byteLength']
+assert all(v.get('byteOffset',0)+v['byteLength']<=bn for v in j['bufferViews'])
+names={x.get('name') for x in j['nodes']}
+assert {'PlayerRoot','Torso','ArmLeft','ArmRight','LegLeft','LegRight'}.issubset(names)
+assert len(j['meshes'])>=20
+coll=[float(s) for s in (p/'colliders.txt').read_text().split()]
+assert len(coll)%6==0 and len(coll)>50 and (p/'credits.txt').exists()
+print('GLB headers, resource ranges, actor nodes and collision inputs valid.')
