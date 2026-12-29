@@ -383,6 +383,12 @@ struct Game {
         if(std::hypot(dx,dz)>.001f)officerYaw=std::atan2(dx,-dz);
     }
     void policeStep(float dt) {
+        float px=inCar?carX:x,pz=inCar?carZ:z;
+        if(!interior&&px>-38.4f&&px<-23.6f&&pz>54.15f&&pz<67.9f){
+            float dx=px+34.8f,dz=pz-55.8f;
+            bool guardSees=std::hypot(dx,dz)<15.f&&ray(-34.8f,1.65f,55.8f,dx,0,dz)>.92f;
+            if(guardSees||policeWitness(px,pz)){wanted=std::max(wanted,2);if(policeState==0)policeState=1;}
+        }
         if(inCar&&activeCar==6){
             policeX=carX;policeZ=carZ;policeYaw=carYaw;
             float tx=carX-1.65f*std::cos(carYaw),tz=carZ-1.65f*std::sin(carYaw);
