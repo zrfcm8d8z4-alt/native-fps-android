@@ -476,6 +476,7 @@ struct Game {
         float forwardX=std::sin(motionYaw),forwardZ=-std::cos(motionYaw),distance=carVelocity*dt;
         float len=std::abs(distance),direction=distance>=0?1.f:-1.f;
         float fraction=1.f;
+        bool officerContact=false;
         // Sweep the complete car footprint so narrow poles cannot slip between rays.
         for(size_t i=0;i<poles.size();i++){
             auto &p=poles[i];
@@ -509,24 +510,27 @@ struct Game {
             float dx=officerX-carX,dz=officerZ-carZ;
             float ahead=(dx*forwardX+dz*forwardZ)*direction;
             float lateral=std::abs(dx*forwardZ-dz*forwardX);
-            if(ahead>0 && lateral<1.28f)fraction=std::min(fraction,std::clamp((ahead-2.65f)/len,0.f,1.f));
+            if(ahead>0 && lateral<1.28f && ahead<=2.65f+len){officerContact=true;fraction=std::min(fraction,std::clamp((ahead-2.65f)/len,0.f,1.f));}
         }
         float oldZ=carZ;
         carX=std::clamp(carX+forwardX*distance*fraction,-68.5f,68.5f);
         carZ=std::clamp(carZ+forwardZ*distance*fraction,-68.5f,68.5f);
         if(fraction<.6f){
             impact=std::abs(carVelocity);
-            if(impact>2.f)trafficFine(2,500);
-            damage[activeCar]=std::min(1.f,damage[activeCar]+std::max(0.f,impact-2.f)*.035f);
+            if(officerContact && impact>.5f)reportViolation(impact>5.f?2:1);
+            else if(impact>1.f && std::hypot(policeX-carX,policeZ-carZ)<5.0f && ((policeX-carX)*forwardX+(policeZ-carZ)*forwardZ)*direction>0){
+                if(!pendingFine && !wanted && policeState!=3){pendingFine=500;stopReason=2;if(policeState==0)policeState=1;stopTimer=0;}
+            }else if(impact>2.f)trafficFine(2,500);
+            damage[activeCar]=std::min(1.f,damage[activeCar]+std::max(0.f,impact-2.f)*.018f);
             float &end=distance>=0?noseDamage[activeCar]:tailDamage[activeCar];
-            end=std::min(1.f,end+std::max(0.f,impact-1.8f)*.075f);
+            end=std::min(1.f,end+std::max(0.f,impact-1.8f)*.035f);
             for(int i=0;i<6;i++){
                 if(i==activeCar)continue;
                 float dx=cars[i].x-carX,dz=cars[i].z-carZ;
                 if(std::hypot(dx,dz)>5.1f || (dx*forwardX+dz*forwardZ)*direction<0)continue;
                 float local=dx*std::sin(cars[i].yaw)-dz*std::cos(cars[i].yaw);
                 float &otherEnd=local<0?noseDamage[i]:tailDamage[i];
-                otherEnd=std::min(1.f,otherEnd+std::max(0.f,impact-1.8f)*.065f);
+                otherEnd=std::min(1.f,otherEnd+std::max(0.f,impact-1.8f)*.032f);
                 damage[i]=std::min(1.f,damage[i]+std::max(0.f,impact-2.f)*.035f);
                 float push=std::min(.65f,impact*.035f);
                 float px=forwardX*direction*push,pz=forwardZ*direction*push;
