@@ -176,7 +176,7 @@ public final class MainActivity extends Activity {
     private float arrestAnim=0;
     private boolean arrestPending=false;
     private long nativeGame;
-    private final float[] gameState = new float[135], tempMatrix = new float[16];
+    private final float[] gameState = new float[137], tempMatrix = new float[16];
     private FrameLayout root;
     private SurfaceView surface;
     private Hud hud;
@@ -853,6 +853,9 @@ public final class MainActivity extends Activity {
             int flags=actionFlags|(hud.rearId!=-1?65536:0)|(hud.crouching?1:0)|(hud.jumpPulse?2:0)|(hud.handbrake?4:0)|(hud.refueling?8:0)|(interactPulse?16:0)|(purchasePulse?32:0);
             nativePedestrians(nativeGame,npcX,npcZ);
             nativeStep(nativeGame,dt,vehicleTransition>0?0:hud.moveX,vehicleTransition>0?0:hud.moveY,hud.lookX,hud.lookY,hud.sprinting,hud.third,switchNow,flags,gameState);
+            boolean custodyNow=gameState[48]==5;
+            int custodyKey=(custodyNow?1:0)+((int)gameState[89]<<1)+((int)gameState[135]<<2)+((int)gameState[136]<<3);
+            if(custodyKey!=lastCustodyKey){if(custodyNow||lastCustodyKey>0)persistGame();lastCustodyKey=custodyKey;}
             actionFlags=0;interactPulse=purchasePulse=false;
             if(gameState[23]==3 && !custodyDialog && !arrestPending && (flags&128)==0)showCustody();
             hud.jumpPulse=false;
@@ -896,7 +899,7 @@ public final class MainActivity extends Activity {
         }
     };
     @Override public void onResume(){super.onResume();resumed=true;if(ambience!=null)ambience.start();immersive();running=true;prevNanos=0;statsNanos=0;frameCount=0;if(ready)choreographer.postFrameCallback(frameCallback);}
-    @Override public void onPause(){resumed=false;if(engineAudio!=null)engineAudio.update(false,0,0);if(ambience!=null&&ambience.isPlaying())ambience.pause();running=false;if(choreographer!=null)choreographer.removeFrameCallback(frameCallback);if(hud!=null)hud.reset();super.onPause();}
+    @Override public void onPause(){if(nativeGame!=0&&gameState[48]==5)persistGame();resumed=false;if(engineAudio!=null)engineAudio.update(false,0,0);if(ambience!=null&&ambience.isPlaying())ambience.pause();running=false;if(choreographer!=null)choreographer.removeFrameCallback(frameCallback);if(hud!=null)hud.reset();super.onPause();}
     @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);if(has)immersive();}
     private void immersive(){getWindow().getDecorView().setSystemUiVisibility(5894|android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE|android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);}
     @Override public void onDestroy(){
@@ -930,6 +933,10 @@ public final class MainActivity extends Activity {
     }
     private void saveGame(){
         if(gameState[48]!=2)return;
+        persistGame();
+    }
+    private void persistGame(){
+        if(nativeGame==0)return;
         try{
             org.json.JSONArray values=new org.json.JSONArray();
             for(float v:nativeSnapshot(nativeGame))values.put((double)v);
@@ -965,26 +972,28 @@ public final class MainActivity extends Activity {
             }
         }catch(Exception e){android.util.Log.w("District","Invalid apartment save",e);}
     }
+    private int lastCustodyKey=0;
     private boolean pendingAutoWeather=false;
     private String interactionLabel(){
         switch((int)gameState[49]){
             case 1:return "В МАГАЗИН";case 2:return "В ПОДЪЕЗД";case 3:return "В КВАРТИРУ";
             case 4:return "ВЫЙТИ";case 5:return "СОХРАНИТЬ";case 6:return "ПОКУПКИ";case 7:return "В МАГАЗИН";
             case 8:return "АВТОСЕРВИС";case 9:return "ЗАДЕРЖАНИЕ";case 10:return "В УЧАСТОК";
-            case 12:return "СЛУЖЕБНАЯ ДВЕРЬ";case 11:return gameState[89]>.5f?"ШТРАФ • 1000 ₽":"ДЕЖУРНЫЙ";
-            default:return "";
+            case 12:return "СЛУЖЕБНАЯ ДВЕРЬ";case 11:return gameState[89]>.5f?(gameState[135]>.5f?"ДЕЖУРНЫЙ":gameState[47]<1000?"ОТРАБОТАТЬ":"ШТРАФ • 1000 ₽"):"ДЕЖУРНЫЙ";
+            default:return gameState[49]>=13&&gameState[49]<=22?"ПОДОБРАТЬ МУСОР":"";
         }
     }
     private void interact(){
         hud.reset();
         int action=(int)gameState[49];
         if(action==4 && gameState[48]==5 && gameState[89]>.5f){
-            saveMessage="Сначала оплатите штраф у дежурного в окне";saveMessageTime=4;return;
+            saveMessage="Сначала оплатите штраф или выполните общественные работы";saveMessageTime=4;return;
         }
         if(action==12){saveMessage="Доступ закрыт: нужен служебный магнитный ключ или код";saveMessageTime=4;return;}
         if(action==11){
             if(gameState[89]<.5f){saveMessage="Дежурный: задолженности нет, можете выйти";saveMessageTime=4;return;}
-            if(gameState[47]<1000){saveMessage="Для оплаты штрафа нужно 1000 ₽";saveMessageTime=4;return;}
+            if(gameState[135]>.5f && Integer.bitCount((int)gameState[136])<10){saveMessage="Соберите весь мусор: "+Integer.bitCount((int)gameState[136])+"/10";saveMessageTime=4;return;}
+            if(gameState[47]<1000 && gameState[135]<.5f){saveMessage="Общественные работы: соберите 10 предметов мусора";saveMessageTime=4;}
             interactPulse=true;return;
         }
         if(action==9){if(!custodyDialog&&!arrestPending)showCustody();return;}
@@ -1157,7 +1166,7 @@ public final class MainActivity extends Activity {
             txt(c,gameClock(),w-dp(185),dp(38),14,Color.WHITE,Paint.Align.RIGHT);
             if(arrestPending)txt(c,"ЗАДЕРЖАНИЕ • НАРУЧНИКИ",w/2,dp(100),14,Color.WHITE,Paint.Align.CENTER);
             if(gameState[48]==5 && gameState[63]>0)txt(c,"Камера откроется через "+(int)Math.ceil(gameState[63])+" с",w/2,dp(120),14,Color.WHITE,Paint.Align.CENTER);
-            if(gameState[48]==5 && gameState[63]<=0 && gameState[89]>.5f)txt(c,"Оплатите 1000 ₽ у дежурного в окне",w/2,dp(120),14,Color.WHITE,Paint.Align.CENTER);
+            if(gameState[48]==5 && gameState[63]<=0 && gameState[89]>.5f)txt(c,gameState[135]>.5f?"МУСОР: "+Integer.bitCount((int)gameState[136])+"/10": "Штраф или общественные работы",w/2,dp(151),13,Color.WHITE,Paint.Align.CENTER);
             if(saveMessageTime>0)txt(c,saveMessage,w/2,h-dp(110),13,Color.WHITE,Paint.Align.CENTER);
             if(gameState[25]>.5f){
                 round(c,w/2-dp(58),dp(91),w/2+dp(58),dp(131),dp(9),refueling?0xdd63856c:0xcc233c34);
