@@ -48,7 +48,7 @@ struct Game {
     static constexpr int carCount=6;
     struct ParkedCar {float x,z,yaw=0;double fuel=45;BodyID body;bool exists=false;};
     ParkedCar cars[carCount]={{9.4f,32},{-9.4f,26},{9.4f,18},{-9.4f,12},{9.4f,-1},{-9.4f,39}};
-    int activeCar=0;
+    int activeCar=0; double policeFuel=35;
     bool carInWorld=false, inCar=false;
     float carX=9.4f,carZ=32.f,carYaw=0,carVelocity=0,fuel=45.f,carLook=0;
     float carCenterY=.68f;
@@ -61,14 +61,14 @@ struct Game {
     double preciseFuel=45; double prepaidFuel[2]{};
     bool lastJump=false; float worldTime=0; float crouchPose=0;
     int interior=0;float returnX=0,returnZ=0,health=100,brakeLevel=0;
-    float damage[6]{},impact=0;
+    float damage[7]{},impact=0;
     float evasion=0,cellTime=0,gateLift=0,officerX=-7.65f,officerZ=6.1f,officerYaw=0;
     BodyID gateBody; bool hasGate=false;
-    int paint[6]{};
-    float noseDamage[6]{},tailDamage[6]{},pushVX[6]{},pushVZ[6]{};
+    int paint[7]{};
+    float noseDamage[7]{},tailDamage[7]{},pushVX[6]{},pushVZ[6]{};
     float impactCooldown=0;
     bool atPainter() const {
-        return inCar && std::abs(carX-30)<2.7f && std::abs(carZ-38)<2.7f && std::abs(carVelocity)<.55f;
+        return inCar && activeCar<6 && std::abs(carX-30)<2.7f && std::abs(carZ-38)<2.7f && std::abs(carVelocity)<.55f;
     }
     void clearCase(){
         pendingFine=stopReason=0;wanted=policeState=0;stopTimer=evasion=violationCooldown=0;checkTimer=150;
@@ -250,6 +250,7 @@ struct Game {
             float d=std::hypot(x-cars[i].x,z-cars[i].z);
             if(d<distance){distance=d;best=i;}
         }
+        if(hasPoliceBody&&policeState==0&&officerVisible()&&std::fmod(patrolClock,150.f)<120.f&&std::hypot(x-policeX,z-policeZ)<distance)best=6;
         return best;
     }
     bool canEnter() const { return !inCar && nearestCar()>=0; }
@@ -257,9 +258,10 @@ struct Game {
         auto &bi=physics.GetBodyInterface();
         if(!inCar){
             int index=nearestCar();if(index<0)return;
-            activeCar=index;auto &car=cars[index];
-            carX=car.x;carZ=car.z;carYaw=car.yaw;preciseFuel=car.fuel;engineRunning=false;starterTime=0;
-            parkedBody=car.body;
+            activeCar=index;
+            if(index==6){carX=policeX;carZ=policeZ;carYaw=policeYaw;preciseFuel=policeFuel;parkedBody=policeBody;}
+            else{auto &car=cars[index];carX=car.x;carZ=car.z;carYaw=car.yaw;preciseFuel=car.fuel;parkedBody=car.body;}
+            engineRunning=false;starterTime=0;
             bi.RemoveBody(parkedBody);carInWorld=false;inCar=true;
             steering=bodyRoll=bodyPitch=footVX=footVZ=0;motionYaw=carYaw;
             jumpY=jumpV=0;carLook=0;yaw=carYaw;pitch=-.09f;
@@ -271,7 +273,7 @@ struct Game {
             x=carX+dx;z=carZ+dz;yaw=carYaw;heading=yaw;inCar=false;carVelocity=0;
             bi.SetPositionAndRotation(parkedBody,RVec3(carX,carCenterY,carZ),Quat::sRotation(Vec3::sAxisY(),-carYaw),EActivation::DontActivate);
             bi.AddBody(parkedBody,EActivation::DontActivate);carInWorld=true;
-            auto &car=cars[activeCar];car.x=carX;car.z=carZ;car.yaw=carYaw;car.fuel=preciseFuel;
+            if(activeCar==6){policeX=carX;policeZ=carZ;policeYaw=carYaw;policeFuel=preciseFuel;}else{auto &car=cars[activeCar];car.x=carX;car.z=carZ;car.yaw=carYaw;car.fuel=preciseFuel;}
         }
     }
     bool atPump() const { return inCar && std::hypot(carX-18.f,carZ+5.f)<5.5f; }
@@ -381,6 +383,7 @@ struct Game {
         if(std::hypot(dx,dz)>.001f)officerYaw=std::atan2(dx,-dz);
     }
     void policeStep(float dt) {
+        if(inCar&&activeCar==6){policeX=carX;policeZ=carZ;policeYaw=carYaw;return;}
         violationCooldown=std::max(0.f,violationCooldown-dt);
         cellTime=std::max(0.f,cellTime-dt);
         if(evasion>0){evasion=std::max(0.f,evasion-dt);if(evasion==0)clearCase();return;}
@@ -542,7 +545,7 @@ struct Game {
         if(fraction<.6f){
             impact=std::abs(carVelocity);
             if(officerContact && impact>.5f)reportViolation(impact>5.f?2:1);
-            else if(impact>1.f && std::hypot(policeX-carX,policeZ-carZ)<5.0f && ((policeX-carX)*forwardX+(policeZ-carZ)*forwardZ)*direction>0){
+            else if(activeCar!=6 && impact>1.f && std::hypot(policeX-carX,policeZ-carZ)<5.0f && ((policeX-carX)*forwardX+(policeZ-carZ)*forwardZ)*direction>0){
                 if(!pendingFine && !wanted && policeState!=3){pendingFine=500;stopReason=2;if(policeState==0)policeState=1;stopTimer=0;}
             }else if(impact>2.f)trafficFine(2,500);
             if(impactCooldown<=0)damage[activeCar]=std::min(1.f,damage[activeCar]+std::max(0.f,impact-2.f)*.018f);
@@ -677,8 +680,8 @@ struct Game {
         out[8]=eyeX+std::sin(viewYaw)*fc*10;out[9]=eyeY+fy*10;out[10]=eyeZ-std::cos(viewYaw)*fc*10;
         out[11]=static_cast<float>(navPolys);
         out[12]=carX;out[13]=carZ;out[14]=carYaw;out[15]=inCar?1.f:0.f;
-        out[16]=std::abs(carVelocity)*3.6f;out[17]=canEnter()?1.f:0.f;out[18]=static_cast<float>(preciseFuel);
-        out[19]=static_cast<float>(wanted);out[20]=policeX;out[21]=policeZ;out[22]=policeYaw;
+        out[16]=std::abs(carVelocity)*3.6f;out[17]=canEnter()?(nearestCar()==6?2.f:1.f):0.f;out[18]=static_cast<float>(preciseFuel);
+        out[19]=static_cast<float>(wanted);out[20]=inCar&&activeCar==6?carX:policeX;out[21]=inCar&&activeCar==6?carZ:policeZ;out[22]=inCar&&activeCar==6?carYaw:policeYaw;
         out[23]=static_cast<float>(policeState);out[24]=jumpY;out[25]=atPump()?1.f:0.f;
         out[26]=crouch&&!inCar?1.f:0.f;out[27]=worldTime;
         out[86]=weaponConfiscated?1.f:0.f;out[87]=float(pendingFine);out[88]=float(stopReason);
