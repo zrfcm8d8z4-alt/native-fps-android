@@ -635,9 +635,13 @@ struct Game {
             // Hood camera works with both licensed car and geometry fallback.
             eyeX=carX+std::sin(carYaw)*1.15f;eyeZ=carZ-std::cos(carYaw)*1.15f;eyeY=1.42f;
         }
+        float viewYaw=yaw;
+        if(flags&65536){viewYaw=inCar?carYaw+3.14159265f:yaw+3.14159265f;fy=0;fc=1;
+            if(inCar){float bx=std::sin(carYaw)*6.6f,bz=-std::cos(carYaw)*6.6f;float t=std::clamp(ray(x,1.52f,z,bx,1.9f,bz)-.04f,.05f,1.f);eyeX=x+bx*t;eyeZ=z+bz*t;eyeY=1.52f+1.9f*t;}
+            else {eyeX=x;eyeZ=z;eyeY=1.68f-.63f*crouchPose+jumpY;}}
         out[0]=x;out[1]=z;out[2]=heading;out[3]=walk;out[4]=speed;
         out[5]=eyeX;out[6]=eyeY;out[7]=eyeZ;
-        out[8]=eyeX+sy*fc*10;out[9]=eyeY+fy*10;out[10]=eyeZ-cy*fc*10;
+        out[8]=eyeX+std::sin(viewYaw)*fc*10;out[9]=eyeY+fy*10;out[10]=eyeZ-std::cos(viewYaw)*fc*10;
         out[11]=static_cast<float>(navPolys);
         out[12]=carX;out[13]=carZ;out[14]=carYaw;out[15]=inCar?1.f:0.f;
         out[16]=std::abs(carVelocity)*3.6f;out[17]=canEnter()?1.f:0.f;out[18]=static_cast<float>(preciseFuel);
