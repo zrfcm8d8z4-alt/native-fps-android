@@ -509,6 +509,21 @@ for label,length in [('Pistol',.27),('Rifle',.72)]:
         if zz<length:box(label,rubber,0,.002,-zz,.052,.054,.013)
     box(label,black,0,.052,-length+.034,.014,.026,.015)
     box(label,steel,0,-.055,-length*.5,.014,.013,.070)
+    # Visual-only machined details, separate finishes and textured grip.
+    cyl(label,gunmetal,0,.005,-length+.012,.018,.075,20,'z')
+    cyl(label,black,0,.005,-length-.025,.013,.012,20,'z')
+    for side in (-1,1):
+        box(label,steel,side*.024,.014,-length*.48,.004,.012,length*.42)
+        for k in range(6):
+            box(label,black,side*.025,.016,-.035-k*.009,.005,.033,.004)
+        for k in range(5):
+            box(label,rubber,side*.023,-.045-k*.018,-length*.35,.006,.007,.048)
+    box(label,black,0,.045,-.045,.038,.019,.027)
+    box(label,steel,0,-.045,-length*.55,.039,.012,.075)
+    if label=='Rifle':
+        for k in range(10):
+            box(label,gunmetal,0,.043,-.19-k*.038,.057,.012,.018)
+        box(label,black,0,-.16,-.30,.058,.018,.10)
     if label=='Rifle':
         box(label,bark,0,-.01,.10,.06,.12,.25)
         box(label,black,0,-.075,-.30,.055,.16,.09)
