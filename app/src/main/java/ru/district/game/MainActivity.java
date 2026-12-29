@@ -51,6 +51,7 @@ public final class MainActivity extends Activity {
     private boolean nightVisible=false;
     private int cameraEntity, sunEntity;
     private int yardBarrier;
+    private final int[] yardVehicles=new int[2];
     private int policeCar, wetPatches, snowBanks;
     private final int[] carEntities=new int[6],glassEntities=new int[6],shardEntities=new int[6],dustEntities=new int[6];
     private final boolean[] brokenCars=new boolean[6], brokenRear=new boolean[6];
@@ -243,7 +244,7 @@ public final class MainActivity extends Activity {
     private float arrestAnim=0;
     private boolean arrestPending=false;
     private long nativeGame;
-    private final float[] gameState = new float[143], tempMatrix = new float[16];
+    private final float[] gameState = new float[149], tempMatrix = new float[16];
     private FrameLayout root;
     private SurfaceView surface;
     private Hud hud;
@@ -347,6 +348,7 @@ public final class MainActivity extends Activity {
             }
             workshopGate=asset.getFirstEntityByName("WorkshopGate");
             yardBarrier=asset.getFirstEntityByName("PoliceYardBarrier");
+            for(int i=0;i<2;i++)yardVehicles[i]=asset.getFirstEntityByName("YardPolice"+i);
             cellGate=asset.getFirstEntityByName("CellGate");
             officerWalker=asset.getFirstEntityByName("OfficerWalk");
             for(int j=0;j<9;j++)animatedFrames[5][j]=asset.getFirstEntityByName("OfficerWalk_"+(j==8?"Idle":"Walk"+j));
@@ -766,6 +768,7 @@ public final class MainActivity extends Activity {
                 tm.setTransform(tm.getInstance(e),tempMatrix);
             }
         }
+        for(int i=0;i<2;i++)if(yardVehicles[i]!=0){Matrix.setIdentityM(tempMatrix,0);Matrix.translateM(tempMatrix,0,gameState[143+i*3],0,gameState[144+i*3]);Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(gameState[145+i*3]),0,1,0);Matrix.translateM(tempMatrix,0,34-i*6,0,-64);tm.setTransform(tm.getInstance(yardVehicles[i]),tempMatrix);}
         if(policeCar!=0){
             Matrix.setIdentityM(tempMatrix,0);
             Matrix.translateM(tempMatrix,0,gameState[20],0,gameState[21]);
@@ -916,7 +919,7 @@ public final class MainActivity extends Activity {
                     if(d<distance){distance=d;nearest=i;}
                 }
                 if(!hud.carMode&&gameState[17]>1.5f)nearest=6;
-                if(nearest==6&&(!hud.carMode||gameState[16]<4.3f)){switchNow=true;hud.toggleCar=false;}
+                if(nearest>=6&&(!hud.carMode||gameState[16]<4.3f)){switchNow=true;hud.toggleCar=false;}
                 else if(nearest>=0 && (!hud.carMode || gameState[16]<4.3f)){
                     transitionCar=nearest;transitionEntering=!hud.carMode;vehicleTransition=1.6f;transitionApplied=false;
                     boardingStartX=gameState[0];boardingStartZ=gameState[1];
@@ -1261,7 +1264,7 @@ public final class MainActivity extends Activity {
             if(carMode){
                 float sy=h-dp(66);
                 driveButton(c,w-dp(128),dp(118),"ГУДОК",hornId>=0);
-                if((int)gameState[28]==6)driveButton(c,w-dp(206),dp(118),"ДПС",gameState[141]>.5f);
+                if((int)gameState[28]>=6)driveButton(c,w-dp(206),dp(118),"ДПС",gameState[141]>.5f);
                 driveButton(c,w-dp(50),dp(118),headlight==0?"СВЕТ":headlight==1?"БЛИЖ.":"ДАЛЬН.",headlight>0);
                 round(c,w-dp(84),h-dp(252),w-dp(16),h-dp(184),dp(34),gameState[139]>.5f?0xdd287449:0xdd863b38);
                 txt(c,gameState[140]>0?"ПУСК":gameState[139]>.5f?"СТОП":"СТАРТ",w-dp(50),h-dp(213),12,Color.WHITE,Paint.Align.CENTER);
@@ -1418,7 +1421,7 @@ public final class MainActivity extends Activity {
                 if(Math.abs(x-w/2)<dp(48)&&y>=dp(58)&&y<=dp(85)){rearId=id;return true;}
                 if(gameState[49]>0&&Math.abs(x-w/2)<dp(76)&&y>=dp(91)&&y<=dp(131)){interact();return true;}
                 if(gameState[25]>.5f&&y>=dp(91)&&y<=dp(131)&&Math.abs(x-w/2)<dp(62)){fuelId=id;refueling=true;return true;}
-                if(carMode&&(int)gameState[28]==6&&Math.abs(x-(w-dp(206)))<dp(35)&&Math.abs(y-dp(118))<dp(35)){actionFlags|=2097152;invalidate();return true;}
+                if(carMode&&(int)gameState[28]>=6&&Math.abs(x-(w-dp(206)))<dp(35)&&Math.abs(y-dp(118))<dp(35)){actionFlags|=2097152;invalidate();return true;}
                 if(carMode&&Math.abs(x-(w-dp(128)))<dp(35)&&Math.abs(y-dp(118))<dp(35)){if(hornId==-1){hornId=id;startHorn();}invalidate();return true;}
                 if(x>w-dp(90)&&Math.abs(y-dp(118))<dp(35)){
                     if(carMode)headlight=(headlight+1)%3;else flashlight=!flashlight;
