@@ -681,6 +681,7 @@ public final class MainActivity extends Activity {
         @Override public void doFrame(long now){
             if(!running||!ready||destroyed)return;
             choreographer.postFrameCallback(this);
+            if(overlayOpen){prevNanos=now;return;}
             float dt=prevNanos==0?1f/60f:Math.min(.05f,(now-prevNanos)*1e-9f);prevNanos=now;
             boolean switchNow=false;
             if(hud.toggleCar && vehicleTransition<=0){
