@@ -8,13 +8,13 @@ struct Pole {
     float x,z,height,angle=0,dx=0,dz=1;
     bool falling=false;
 };
-inline std::array<Pole,15> streetPoles(){
+inline std::array<Pole,17> streetPoles(){
     return {{{-5.75f,-39,5.1f},{-5.75f,-20,5.1f},{-5.75f,9,5.1f},
              {-5.75f,30,5.1f},{-5.75f,44,5.1f},
              {5.75f,-39,5.1f},{5.75f,-20,5.1f},{5.75f,9,5.1f},
              {5.75f,30,5.1f},{5.75f,44,5.1f},
              {-44,55,5.2f},{-12,55,5.2f},{12,55,5.2f},{44,55,5.2f},
-             {7.15f,6.5f,5.1f}}};
+             {7.15f,6.5f,5.1f},{5.7f,-9.5f,3.8f},{-5.7f,-18.5f,3.8f}}};
 }
 // Continuous circle sweep; an actor already touching a pole can move away.
 inline float circleTravel(float x,float z,float dx,float dz,float cx,float cz,float radius){
