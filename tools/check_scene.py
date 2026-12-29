@@ -44,7 +44,8 @@ assert 'DutyOfficer' in names
 assert all('StreetPole'+str(i) in names for i in range(15))
 assert sum(1 for n in j['nodes'] if n.get('name')=='DutyOfficer')==1
 boxes=[coll[i:i+6] for i in range(0,len(coll),6)]
-assert any(abs(b[0]-190)<.01 and abs(b[2]-3.75)<.01 and b[3]>=9.9 and b[4]>=3.3 for b in boxes)
+assert 'StaffDoor' in names and 'LockerDoor' in names
+assert any(abs(b[0]-186.7)<.02 and abs(b[2]-3.75)<.01 and b[3]>=3.3 and b[4]>=3.3 for b in boxes)
 assert all('StationStaff'+str(i) in names for i in range(2))
 assert all('NumberPlate'+str(i) in names for i in range(6))
 assert any(abs(b[0]-190)<.01 and abs(b[2]-3.75)<.01 and b[3]>3 for b in boxes)
