@@ -106,15 +106,17 @@ struct Game {
         x=90+interior*20;z=3;jumpY=0;yaw=0;
     }
     float npcPositions[8]{}; bool npcReady=false;
+    bool officerVisible()const{return policeState!=1 && officerX>-900;}
     float supportHeight()const{
         float surface=0;
-        for(int i=0;i<carCount;i++){
-            if(!cars[i].exists)continue;
-            float dx=x-cars[i].x,dz=z-cars[i].z,a=cars[i].yaw;
+        for(int i=0;i<=carCount;i++){
+            if(i<carCount && !cars[i].exists)continue;
+            float cx=i==carCount?policeX:cars[i].x,cz=i==carCount?policeZ:cars[i].z,a=i==carCount?policeYaw:cars[i].yaw;
+            float dx=x-cx,dz=z-cz;
             float lx=std::cos(a)*dx+std::sin(a)*dz,lz=-std::sin(a)*dx+std::cos(a)*dz;
-            if(std::abs(lx)<1 && std::abs(lz)<2.25f){
-                float top=std::abs(lz)<.85f?1.45f:.88f;
-                if(jumpY>=top-.08f)surface=std::max(surface,top);
+            if(std::abs(lx)<1.02f && std::abs(lz)<2.35f){
+                float top=std::abs(lz)<1.18f?1.52f:1.02f;
+                if(jumpY>=top-.16f || (jumpY>.65f && jumpV<=0))surface=std::max(surface,top);
             }
         }
         return surface;
@@ -180,9 +182,10 @@ struct Game {
             float t=ray(x-uz*offset,.85f+jumpY,z+ux*offset,ux*(len+rad),0,uz*(len+rad));
             if(t<1) f=std::min(f,std::max(0.f,(t*(len+rad)-rad-.015f)/len));
         }
-        if(npcReady && !interior && jumpY<1.65f){
-            for(int i=0;i<4;i++){
-                float px=x-npcPositions[i*2],pz=z-npcPositions[i*2+1];
+        if(!interior && jumpY<1.65f){
+            for(int i=0;i<5;i++){
+                if(i==4?!officerVisible():!npcReady)continue;
+                float px=x-(i==4?officerX:npcPositions[i*2]),pz=z-(i==4?officerZ:npcPositions[i*2+1]);
                 float dot=px*ux+pz*uz, c=px*px+pz*pz-.62f*.62f;
                 if(dot>=0)continue;
                 if(c<=0){f=0;continue;}
@@ -210,7 +213,7 @@ struct Game {
             parkedBody=car.body;
             bi.RemoveBody(parkedBody);carInWorld=false;inCar=true;
             steering=bodyRoll=bodyPitch=footVX=footVZ=0;motionYaw=carYaw;
-            carLook=0;yaw=carYaw;pitch=-.09f;
+            jumpY=jumpV=0;carLook=0;yaw=carYaw;pitch=-.09f;
         }else{
             if(std::abs(carVelocity)>1.2f)return;
             float dx=-std::cos(carYaw)*1.65f,dz=-std::sin(carYaw)*1.65f;
@@ -318,6 +321,12 @@ struct Game {
                 float hit=ray(rx,.65f,rz,forwardX*direction*(len+2.42f),0,forwardZ*direction*(len+2.42f));
                 if(hit<1)fraction=std::min(fraction,std::clamp((hit*(len+2.42f)-2.42f-.025f)/len,0.f,1.f));
             }
+        }
+        if(officerVisible() && len>.00001f){
+            float dx=officerX-carX,dz=officerZ-carZ;
+            float ahead=(dx*forwardX+dz*forwardZ)*direction;
+            float lateral=std::abs(dx*forwardZ-dz*forwardX);
+            if(ahead>0 && lateral<1.28f)fraction=std::min(fraction,std::clamp((ahead-2.65f)/len,0.f,1.f));
         }
         float oldZ=carZ;
         carX=std::clamp(carX+forwardX*distance*fraction,-68.5f,68.5f);
