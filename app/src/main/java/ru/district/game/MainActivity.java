@@ -604,9 +604,9 @@ public final class MainActivity extends Activity {
         if(actor!=0){
             Matrix.setIdentityM(tempMatrix,0);
             Matrix.translateM(tempMatrix,0,gameState[0],hud.third&&!hud.carMode&&detailedPlayer==null?gameState[24]+(gameState[4]>.1f?.025f*(float)Math.abs(Math.sin(gameState[3])):0f):-100f,gameState[1]);
-            Matrix.translateM(tempMatrix,0,0,-.12f*crouchBlend,0);
+            // Preserve foot contact until articulated crouch frames are available.
             Matrix.rotateM(tempMatrix,0,(float)-Math.toDegrees(gameState[2]),0,1,0);
-            Matrix.rotateM(tempMatrix,0,-4f*strideLean+14f*crouchBlend,1,0,0);
+            Matrix.rotateM(tempMatrix,0,-4f*strideLean,1,0,0);
             tm.setTransform(tm.getInstance(actor),tempMatrix);
         }
         if(detailedPlayer!=null){
@@ -843,6 +843,15 @@ public final class MainActivity extends Activity {
     }
     private void showCustody(){
         custodyDialog=true;hud.reset();fireHeld=false;
+        if(gameState[19]==0){
+            AlertDialog check=new AlertDialog.Builder(this).setTitle("Проверка документов")
+                .setMessage("Инспектор ДПС: предъявите водительское удостоверение и документы на автомобиль.")
+                .setPositiveButton("Предъявить",(d,w)->{actionFlags=8192;custodyDialog=false;})
+                .setNegativeButton("Отказаться",(d,w)->{actionFlags=4096;custodyDialog=false;})
+                .setNeutralButton("Взятка • 500 ₽",(d,w)->{actionFlags=64;custodyDialog=false;})
+                .setCancelable(false).create();
+            check.show();check.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(gameState[47]>=500);return;
+        }
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Вас задержали")
             .setMessage("Инспектор задержал вас. При аресте камера откроется через 10 секунд.")
             .setPositiveButton("Взятка • 500 ₽",(d,w)->{actionFlags=64;custodyDialog=false;})
