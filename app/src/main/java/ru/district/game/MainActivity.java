@@ -90,8 +90,9 @@ public final class MainActivity extends Activity {
     private void initialize(){
         if(destroyed)return;
         try{
+            android.util.Log.i("District","INIT: engine");
             Gltfio.init();
-            engine=Engine.create(Engine.Backend.VULKAN);
+            engine=Engine.create(Engine.Backend.OPENGL);
             renderer=engine.createRenderer();
             view=engine.createView();
             scene=engine.createScene();
@@ -102,7 +103,7 @@ public final class MainActivity extends Activity {
             // Real-time directional sunlight, cascade shadows, ambient sky radiance.
             sunEntity=EntityManager.get().create();
             LightManager.ShadowOptions shadows=new LightManager.ShadowOptions();
-            shadows.mapSize=2048;shadows.shadowCascades=3;shadows.shadowFar=75;
+            shadows.mapSize=2048;shadows.shadowCascades=1;shadows.shadowFar=75;
             new LightManager.Builder(LightManager.Type.SUN)
                 .color(1.0f,.94f,.82f).intensity(100000f).direction(.46f,-1f,.33f)
                 .sunAngularRadius(.75f).castShadows(true).shadowOptions(shadows).build(engine,sunEntity);
@@ -114,18 +115,20 @@ public final class MainActivity extends Activity {
             try {
                 byte[] lightData=read("assets_ibl.ktx"), skyData=read("assets_skybox.ktx");
                 Utils.INSTANCE.init();
-                IndirectLight photo=KTX1Loader.INSTANCE.createIndirectLight(engine,ByteBuffer.wrap(lightData),new KTX1Loader.Options());
-                Skybox photographicSky=KTX1Loader.INSTANCE.createSkybox(engine,ByteBuffer.wrap(skyData),new KTX1Loader.Options());
+                IndirectLight photo=KTX1Loader.INSTANCE.createIndirectLight(engine,(ByteBuffer)ByteBuffer.allocateDirect(lightData.length).put(lightData).flip(),new KTX1Loader.Options());
+                Skybox photographicSky=KTX1Loader.INSTANCE.createSkybox(engine,(ByteBuffer)ByteBuffer.allocateDirect(skyData.length).put(skyData).flip(),new KTX1Loader.Options());
                 photo.setIntensity(26000f);
                 scene.setIndirectLight(photo);scene.setSkybox(photographicSky);
                 engine.destroyIndirectLight(ibl);engine.destroySkybox(sky);
                 ibl=photo;sky=photographicSky;
             } catch(Exception e) {android.util.Log.i("District","Photographic sky not bundled; using analytic lighting");}
+            android.util.Log.i("District","INIT: lighting ready");
             setQuality(quality);
             materialProvider=new UbershaderProvider(engine);
             assetLoader=new AssetLoader(engine,materialProvider,EntityManager.get());
             resourceLoader=new ResourceLoader(engine);
             byte[] bytes=read("street.glb");ByteBuffer glb=ByteBuffer.allocateDirect(bytes.length).order(ByteOrder.nativeOrder());glb.put(bytes).flip();
+            android.util.Log.i("District","INIT: street GLB");
             asset=assetLoader.createAsset(glb);
             if(asset==null)throw new IOException("GLB parsing failed");
             resourceLoader.loadResources(asset);
@@ -136,6 +139,7 @@ public final class MainActivity extends Activity {
             armLeft=asset.getFirstEntityByName("ArmLeft");armRight=asset.getFirstEntityByName("ArmRight");
             asset.releaseSourceData();
             // The licensed, detailed models are optional when their publisher cannot be reached during CI.
+            android.util.Log.i("District","INIT: optional player");
             detailedPlayer=loadExtra("player.glb");
             if(detailedPlayer!=null){
                 playerCenter=detailedPlayer.getBoundingBox().getCenter().clone();
@@ -149,11 +153,12 @@ public final class MainActivity extends Activity {
                 }
             }
             credits=new String(read("credits.txt"),StandardCharsets.UTF_8);
+            android.util.Log.i("District","INIT: physics");
             nativeGame=nativeCreate(boxes());
             uiHelper=new UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK);
             uiHelper.setRenderCallback(new UiHelper.RendererCallback(){
                 @Override public void onNativeWindowChanged(Surface s){
-                    if(swapChain!=null)engine.destroySwapChain(swapChain);
+                    if(swapChain!=null){engine.destroySwapChain(swapChain);engine.flushAndWait();swapChain=null;}
                     swapChain=engine.createSwapChain(s,uiHelper.getSwapChainFlags());
                 }
                 @Override public void onDetachedFromSurface(){
@@ -294,7 +299,7 @@ public final class MainActivity extends Activity {
         String[] opts={"Производительность","Высокое качество","Сведения и лицензии","Продолжить"};
         new AlertDialog.Builder(this).setTitle("ДВОР 01 • Настройки").setItems(opts,(dialog,which)->{
             if(which<2){setQuality(which);immersive();}
-            if(which==2)new AlertDialog.Builder(this).setTitle("Прототип 0.1.1").setMessage("Нативная игра • Vulkan / Filament\nJolt Physics / Recast\n\n"+credits).setPositiveButton("Назад",null).show();
+            if(which==2)new AlertDialog.Builder(this).setTitle("Прототип 0.1.1").setMessage("Нативная игра • OpenGL ES / Filament\nJolt Physics / Recast\n\n"+credits).setPositiveButton("Назад",null).show();
         }).show();
     }
     private final class Hud extends android.view.View{
@@ -324,7 +329,7 @@ public final class MainActivity extends Activity {
             }
             round(c,dp(16),dp(13),dp(147),dp(59),dp(9),0xBB182024);
             txt(c,"ДВОР 01",dp(27),dp(33),15,0xFFF0F2EF,Paint.Align.LEFT);
-            txt(c,"VULKAN • "+fps+" FPS",dp(27),dp(49),9,0xFFBCD2C7,Paint.Align.LEFT);
+            txt(c,"OPENGL • "+fps+" FPS",dp(27),dp(49),9,0xFFBCD2C7,Paint.Align.LEFT);
             float x=w-dp(16); round(c,x-dp(55),dp(13),x,dp(54),dp(8),0xBB182024);
             txt(c,"≡",x-dp(27.5f),dp(41),23,Color.WHITE,Paint.Align.CENTER);
             round(c,x-dp(126),dp(13),x-dp(64),dp(54),dp(8),0xBB182024);
