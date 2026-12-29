@@ -448,8 +448,37 @@ for idx,xx in enumerate((16,23,30,37,44)):
     box(door,garagePaint,xx,1.52,42,6.42,3.04,.16,2,True)
     for yy in (.43,.95,1.47,1.99,2.51):
         box(door,steel,xx,yy,42.09,6.36,.025,.02)
-face_panel('GarageRow',sign('АВТОМАЛЯР',(42,79,61)),30,3.18,42.13,3.2,.38,1)
-box('GarageRow',steel,32.4,.75,35.8,1.2,.12,2)
+face_panel('GarageRow',sign('АВТОСЕРВИС',(42,79,61)),30,3.18,42.13,3.2,.38,1)
+# Workshop equipment kept along walls, leaving the central vehicle bay clear.
+workBlue=mat('Workshop blue steel',(.045,.15,.25),.55,.55)
+workRed=mat('Tool cabinet red',(.48,.045,.035),.48,.5)
+workRubber=mat('Workshop tire rubber',(.035,.035,.038),.95)
+workWood=mat('Workbench wood',(.32,.23,.14),.88)
+workOil=mat('Oil container',(.72,.48,.06),.72)
+group='GarageRow'
+box(group,workWood,32.55,.88,35.7,1.05,.14,2.4,1,True)
+for zz in (34.75,36.65):
+    for xx in (32.15,32.95):box(group,steel,xx,.42,zz,.09,.84,.09)
+box(group,workBlue,32.98,1.48,35.7,.09,1.0,2.4)
+for zz in (34.95,35.3,35.65,36,36.35):
+    box(group,steel,32.91,1.48,zz,.07,.38,.045)
+    box(group,steel,32.88,1.65,zz,.09,.08,.15)
+box(group,workRed,27.15,.55,35.1,.72,1.1,1.05,1,True)
+for yy in (.25,.46,.67,.88):
+    box(group,steel,27.53,yy,35.1,.04,.045,.65)
+for yy in (.35,.95,1.55,2.15):
+    box(group,workBlue,27.05,yy,37.25,.65,.08,2.0)
+    for zz in (36.65,37.25,37.85):
+        box(group,workOil,27.05,yy+.19,zz,.32,.30,.34)
+        box(group,steel,27.05,yy+.36,zz,.12,.06,.12)
+for zz in (36.3,38.2):
+    for yy in (.16,.46,.76):
+        cyl(group,workRubber,32.8,yy,zz,.38,.28)
+        cyl(group,steel,32.8,yy+.145,zz,.19,.015)
+box(group,workRed,27.35,.24,39.7,.7,.25,1.1)
+box(group,steel,27.35,.42,39.7,.48,.12,.55)
+box(group,light,30,3.22,35.4,2.2,.07,.20)
+box(group,light,30,3.22,40.0,2.2,.07,.20)
 box('GarageRow',light,30,3.25,38,1.7,.08,.28)
 building('DistrictStation',-46,61,13,9,2,0)
 face_panel('DistrictStation',sign('ПОЛИЦИЯ',(28,61,110)),-46,3.0,56.42,4.4,.58,-1)
@@ -655,14 +684,15 @@ for i in range(4):
             mins=[min(p[k::3]) for k in range(3)];maxs=[max(p[k::3]) for k in range(3)]
             prim['attributes']['POSITION']=accessor(array.array('f',p).tobytes(),'VEC3',len(p)//3,5126,34962,(mins,maxs))
 models.instance('player-cycle','Mechanic',(32.1,0,37))
-dress('Mechanic',4)
+outfits.append(((.075,.19,.29),(.075,.19,.29)))
+dress('Mechanic',len(outfits)-1)
 for n in g['nodes']:
     if n.get('name','').startswith('Mechanic_Walk'):n['scale']=[0,0,0]
 models.instance('inspector','Inspector')
 models.instance('inspector','DutyOfficer')
 models.instance('player-cycle','OfficerWalk')
 outfits.append(((.065,.11,.21),(.075,.10,.14)))
-dress('OfficerWalk',5)
+dress('OfficerWalk',len(outfits)-1)
 # Match paint primitives by name offline, including paint on the articulated doors.
 paintRows=[]
 for n in g['nodes']:
