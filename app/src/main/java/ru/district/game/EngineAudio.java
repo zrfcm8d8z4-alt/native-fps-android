@@ -5,6 +5,8 @@ import android.media.AudioTrack;
 final class EngineAudio {
     private final AudioTrack[] tracks=new AudioTrack[6];
     private int active=-1;
+    private float volume=1f;
+    void setVolume(float value){volume=Math.max(0f,Math.min(1f,value));}
     private static final int RATE=22050;
     private static final int[] BASE={46,53,60,42,66,49};
     private AudioTrack create(int car){
@@ -33,7 +35,7 @@ final class EngineAudio {
             int gear=Math.min(4,(int)(speed/18));
             float rpm=800+speed/(gear+1)*(82+car*5)+Math.max(0,throttle)*(450+car*55);
             t.setPlaybackRate((int)(RATE*Math.min(2.7f,Math.max(.7f,rpm/1400f))));
-            t.setVolume(.18f+Math.max(0,throttle)*.17f);
+            t.setVolume(volume*(.18f+Math.max(0,throttle)*.17f));
             if(active!=car){t.play();active=car;}
         }catch(Exception e){close();}
     }
