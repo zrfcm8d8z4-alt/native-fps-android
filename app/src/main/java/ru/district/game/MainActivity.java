@@ -205,14 +205,14 @@ public final class MainActivity extends Activity {
             // Keep pedestrians on pavements and wait for traffic at the crossing.
             if(nextZ>-20&&nextZ<-8 && Math.abs(gameState[12])<6 && Math.abs(gameState[13]+14)<10 && gameState[16]>2)blocked=true;
             if(!blocked){
-                if(npcCarClear(npcX[i],nextZ))npcZ[i]=nextZ;
+                if(npcWorldClear(npcX[i],nextZ)&&npcCarClear(npcX[i],nextZ))npcZ[i]=nextZ;
                 else{
                     float step=pace*dt;
                     float side=npcX[i]<0?-1:1;
                     boolean moved=false;
                     for(float sign:new float[]{side,-side}){
                         float nx=npcX[i]+sign*step;
-                        if(Math.abs(nx)>=5.3f&&Math.abs(nx)<=8.2f&&npcCarClear(nx,npcZ[i])){npcX[i]=nx;moved=true;break;}
+                        if(Math.abs(nx)>=5.3f&&Math.abs(nx)<=8.2f&&npcWorldClear(nx,npcZ[i])&&npcCarClear(nx,npcZ[i])){npcX[i]=nx;moved=true;break;}
                     }
                     blocked=!moved;
                 }
@@ -221,7 +221,7 @@ public final class MainActivity extends Activity {
             setFrame(tm,i+1,blocked?8:(int)(idleTime*(npcFear>0?16:9)+i*2)%8);
             int e=npcRoots[i];if(e==0)continue;
             Matrix.setIdentityM(tempMatrix,0);
-            Matrix.translateM(tempMatrix,0,npcX[i],0,npcZ[i]);
+            Matrix.translateM(tempMatrix,0,npcX[i],groundHeight(npcX[i],npcZ[i]),npcZ[i]);
             int partner=i==talkA?talkB:i==talkB?talkA:-1;
             float face=partner>=0?(float)Math.toDegrees(Math.atan2(npcX[partner]-npcX[i],-(npcZ[partner]-npcZ[i]))):i==talkA?(float)Math.toDegrees(Math.atan2(gameState[0]-npcX[i],-(gameState[1]-npcZ[i]))):npcDirection[i]>0?180:0;
             Matrix.rotateM(tempMatrix,0,face,0,1,0);
@@ -315,6 +315,9 @@ public final class MainActivity extends Activity {
             byte[] buf=new byte[32768];int n;while((n=s.read(buf))!=-1)o.write(buf,0,n);return o.toByteArray();
         }
     }
+    private float[] terrainBoxes;
+    private float groundHeight(float x,float z){float h=0;if(terrainBoxes!=null)for(int i=0;i+5<terrainBoxes.length;i+=6){float top=terrainBoxes[i+1]+terrainBoxes[i+4]*.5f;if(top>h&&top<=.65f&&terrainBoxes[i+1]-terrainBoxes[i+4]*.5f<.45f&&Math.abs(x-terrainBoxes[i])<=terrainBoxes[i+3]*.5f&&Math.abs(z-terrainBoxes[i+2])<=terrainBoxes[i+5]*.5f)h=top;}return h;}
+    private boolean npcWorldClear(float x,float z){if(terrainBoxes!=null)for(int i=0;i+5<terrainBoxes.length;i+=6){float top=terrainBoxes[i+1]+terrainBoxes[i+4]*.5f;if(top>.65f&&terrainBoxes[i+1]-terrainBoxes[i+4]*.5f<1.6f&&Math.abs(x-terrainBoxes[i])<terrainBoxes[i+3]*.5f+.28f&&Math.abs(z-terrainBoxes[i+2])<terrainBoxes[i+5]*.5f+.28f)return false;}return true;}
     private float[] boxes() throws IOException {
         String[] parts=new String(read("colliders.txt"),StandardCharsets.UTF_8).trim().split("\\s+");
         float[] values=new float[parts.length];for(int i=0;i<values.length;i++)values[i]=Float.parseFloat(parts[i]);return values;
@@ -496,7 +499,7 @@ public final class MainActivity extends Activity {
             }
             credits=new String(read("credits.txt"),StandardCharsets.UTF_8);
             stage("physics");
-            nativeGame=nativeCreate(boxes());
+            terrainBoxes=boxes();nativeGame=nativeCreate(terrainBoxes);
             engineAudio=new EngineAudio();
             shotPool=new android.media.SoundPool.Builder().setMaxStreams(5).setAudioAttributes(
                 new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_GAME)
@@ -809,7 +812,7 @@ public final class MainActivity extends Activity {
         if(walking && stride<1)officerGait=(officerGait+stride*8f)%8f;
         if(inspectorEntity!=0){
             Matrix.setIdentityM(tempMatrix,0);
-            Matrix.translateM(tempMatrix,0,officerPosX,visible?0:-100,officerPosZ);
+            Matrix.translateM(tempMatrix,0,officerPosX,visible?groundHeight(officerPosX,officerPosZ):-100,officerPosZ);
             Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(gameState[66]),0,1,0);
             if(walking && stride>.002f)Matrix.rotateM(tempMatrix,0,1.8f*(float)Math.sin(officerGait*.785398f),0,0,1);
             tm.setTransform(tm.getInstance(inspectorEntity),tempMatrix);
