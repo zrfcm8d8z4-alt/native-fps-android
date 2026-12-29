@@ -294,13 +294,13 @@ for bi,(bx,bz,bw,bd,bf,bs) in enumerate([(-26,23,24,12,5,0),(27,22,25,11,5,1),(-
 # Traffic signal housings with separate named lamp meshes.
 signal_colors=[mat('Signal red',(.65,.015,.008),.25,emissive=(.7,.01,.005)),mat('Signal amber',(.8,.35,.01),.25,emissive=(.8,.32,.01)),mat('Signal green',(.015,.65,.08),.25,emissive=(.01,.7,.08))]
 for i,(xx,zz,side) in enumerate([(5.7,-9.5,1),(-5.7,-18.5,-1)]):
-    cyl('Signals',steel,xx,1.9,zz,.075,3.8,16)
-    colliders.append((xx,1.9,zz,.20,3.8,.20))
-    box('Signals',black,xx,3.35,zz,.32,.95,.25)
+    cyl('SignalBody'+str(i),steel,xx,1.9,zz,.075,3.8,16)
+
+    box('SignalBody'+str(i),black,xx,3.35,zz,.32,.95,.25)
     for j,m in enumerate(signal_colors):
         yy=3.65-j*.30
         ellipsoid('SignalLamp%d_%d'%(i,j),m,xx,yy,zz+side*.14,.105,.105,.045,16,8)
-        box('Signals',black,xx,yy+.12,zz+side*.18,.26,.045,.18)
+        box('SignalBody'+str(i),black,xx,yy+.12,zz+side*.18,.26,.045,.18)
 
 # One-storey local shop, recessed storefront and canopy.
 box('Shop',brick,25,2.1,-1,16,4.2,8,2,True)
