@@ -4,6 +4,7 @@
 #include <cmath>
 #include <vector>
 #include <memory>
+#include <random>
 #include <Jolt/Jolt.h>
 #include <Jolt/RegisterTypes.h>
 #include <Jolt/Core/Factory.h>
@@ -131,6 +132,10 @@ struct Game {
         return surface;
     }
     Game(const std::vector<float>& boxes) {
+        std::mt19937 rng(std::random_device{}());
+        std::uniform_real_distribution<double> initialFuel(5.0,45.0);
+        for(auto &car:cars)car.fuel=initialFuel(rng);
+        preciseFuel=cars[0].fuel;fuel=static_cast<float>(preciseFuel);
         physics.Init(2048,0,2048,2048,broad,against,pair);
         auto &bi=physics.GetBodyInterface();
         for(size_t i=0;i+5<boxes.size();i+=6) {
@@ -636,7 +641,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeR
     g.worldTime=std::max(0.f,v[1]);g.money=v[2];g.health=std::clamp(v[3],0.f,100.f);
     g.returnX=v[4];g.returnZ=v[5];g.interior=2;g.x=130;g.z=2;g.jumpY=0;
     auto &bi=g.physics.GetBodyInterface();
-    for(int i=0;i<6;i++){int b=6+i*5;auto &c=g.cars[i];c.x=v[b];c.z=v[b+1];c.yaw=v[b+2];c.fuel=v[b+3];g.damage[i]=std::clamp(v[b+4],0.f,1.f);
+    for(int i=0;i<6;i++){int b=6+i*5;auto &c=g.cars[i];c.x=v[b];c.z=v[b+1];c.yaw=v[b+2];/* Keep this session's randomized fuel. */g.damage[i]=std::clamp(v[b+4],0.f,1.f);
         g.paint[i]=int(std::clamp(v[40+i],0.f,5.f));g.noseDamage[i]=std::clamp(v[46+i],0.f,1.f);g.tailDamage[i]=std::clamp(v[52+i],0.f,1.f);
         if(c.exists)bi.SetPositionAndRotation(c.body,RVec3(c.x,.68f,c.z),Quat::sRotation(Vec3::sAxisY(),-c.yaw),EActivation::DontActivate);}
     return true;
