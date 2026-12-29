@@ -461,30 +461,44 @@ def append_polyhaven_model(asset_id,position):
 if args.download:
     try:append_polyhaven_model('street_lamp_01',[7.15,.12,6.5])
     except Exception as e:print('Optional lamp unavailable:',str(e)[:160])
-# Load independently packaged CC0 human and parked vehicle models.
-def optional_model(file,slug,label):
-    url='https://www.innerscene.com/api/library/'+slug+'/download'
+# MIT Rocketbox avatar converted to glTF by avatar-studio.
+if args.download:
     try:
+        url='https://raw.githubusercontent.com/memoriesrohit/avatar-studio/2fd9ec82fbe1613d40ae38aadcca3f410725f740/models/ethan_casual.glb'
         data=get_url(url)
         magic,version,size=struct.unpack_from('<4sII',data)
         if magic!=b'glTF' or version!=2 or size!=len(data):raise ValueError('Not a valid binary glTF')
         n,t=struct.unpack_from('<I4s',data,12)
         if t!=b'JSON':raise ValueError('Missing JSON chunk')
         doc=json.loads(data[20:20+n])
-        if not doc.get('meshes'):raise ValueError('No meshes')
+        if not doc.get('meshes') or not doc.get('skins') or not doc.get('animations'):raise ValueError('Expected rigged animated avatar')
         if any('uri' in v and not v['uri'].startswith('data:') for v in doc.get('buffers',[])+doc.get('images',[])):raise ValueError('External references')
-        (out/file).write_bytes(data)
-        return 'CC0 '+label+': https://www.innerscene.com/tools/library/3d-parts/'+slug
-    except Exception as e:
-        print('Optional '+label+' unavailable:',str(e)[:160]);return None
-if args.download:
-    from concurrent.futures import ThreadPoolExecutor
-    specs=[('player.glb','jog-sam-3d-person-animated-c738263f','Innerscene MakeHuman animated civilian'),
-           ('silver.glb','four-door-saloon-car-silver-with-interior-0ee4e4ad','Innerscene silver sedan'),
-           ('red.glb','square-cut-large-saloon-car-dark-red-with-interior-4c9c28f5','Innerscene dark-red sedan')]
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        for credit in pool.map(lambda spec:optional_model(*spec),specs):
-            if credit:credits.append(credit);print('Imported',credit)
+        if len(data)<500000 or b'BULK DOWNLOAD' in data.upper():raise ValueError('Unexpected asset')
+        (out/'player.glb').write_bytes(data)
+        credits.append('Microsoft Rocketbox avatar (MIT), glTF conversion: Rohit Biradar / avatar-studio. https://github.com/microsoft/Microsoft-Rocketbox | https://github.com/memoriesrohit/avatar-studio')
+        credits.append("""MIT License
+
+Copyright (c) 2020 Microsoft
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.""")
+        print('Imported rigged Rocketbox avatar',len(data),'bytes:',[a.get('name') for a in doc['animations']])
+    except Exception as e:print('Optional avatar unavailable:',str(e)[:160])
 # Real photograph-based sky for Filament cmgen (optional).
 if args.download:
     try:

@@ -23,6 +23,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: Verify joystick axes
+        run: g++ -std=c++20 tools/test_controls.cpp -o /tmp/test-controls && /tmp/test-controls
       - name: Prepare offline scene
         run: |
           python3 -m pip install --break-system-packages pillow
@@ -51,7 +53,7 @@ jobs:
           unzip -l app/build/outputs/apk/debug/app-debug.apk > /tmp/apk-contents.txt
           for item in lib/arm64-v8a/libdistrict.so lib/arm64-v8a/libfilament-jni.so assets/street.glb; do grep -F "$item" /tmp/apk-contents.txt; done
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/District-0.1.0-arm64.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/District-0.1.1-arm64.apk
           sha256sum dist/*.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -65,4 +67,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="prototype-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" dist/District-0.1.0-arm64.apk --title "District 0.1.0 • build ${GITHUB_RUN_NUMBER}" --notes "ARM64 Android offline test build. Native C++20 logic, Filament Vulkan." --prerelease --target "$GITHUB_SHA"
+          gh release create "$tag" dist/District-0.1.1-arm64.apk --title "District 0.1.1 • build ${GITHUB_RUN_NUMBER}" --notes "ARM64 Android offline test build. Native C++20 logic, Filament Vulkan." --prerelease --target "$GITHUB_SHA"
