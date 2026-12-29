@@ -553,7 +553,10 @@ sofa=mat('Sofa fabric',(.16,.23,.24),.98)
 for idx in range(1,7):
     xx=90+idx*20;group='Interior'+str(idx)
     box(group,woodfloor if idx==2 else pavement,xx,-.10,0,10,.20,10,1)
-    for sx in (-1,1):box(group,interiorwall,xx+sx*5,1.7,0,.2,3.4,10,2,True)
+    for sx in (-1,1):
+        if idx==5 and sx==-1:
+            box(group,interiorwall,185,1.7,-2.75,.2,3.4,4.5,2,True)
+        else:box(group,interiorwall,xx+sx*5,1.7,0,.2,3.4,10,2,True)
     for zz in (-5,5):box(group,interiorwall,xx,1.7,zz,10,3.4,.2,2,True)
     box(group,white,xx,3.4,0,10,.15,10,2)
     if idx!=5:box(group,bark,xx,1.1,4.87,1.1,2.2,.08)
@@ -650,10 +653,10 @@ for idx in range(1,7):
             box('LockerRoom',interiorwall,182.5,1.7,zz,5,3.4,.2,solid=True)
         box('LockerRoom',interiorwall,180,1.7,2.1,.2,3.4,5,solid=True)
         box('LockerRoom',interiorwall,182.5,3.4,2.1,5,.2,5)
-        box('LockerDoor',steel,185,1.1,2.1,.12,2.2,1.1)
-        for zz,depth in ((.575,1.95),(3.625,1.95)):
+        box('LockerDoor',steel,185,1.1,2.1,.12,2.2,1.5)
+        for zz,depth in ((.475,1.75),(3.725,1.75)):
             box('LockerRoom',interiorwall,185,1.7,zz,.2,3.4,depth,solid=True)
-        box('LockerRoom',interiorwall,185,2.8,2.1,.2,1.2,1.1,solid=True)
+        box('LockerRoom',interiorwall,185,2.8,2.1,.2,1.2,1.5,solid=True)
         box('LockerRoom',black,185.08,1.35,1.43,.08,.20,.12)
         box('LockerRoom',light,185.13,1.4,1.43,.02,.04,.05)
         for zz in (.2,1.2,2.2,3.2):
