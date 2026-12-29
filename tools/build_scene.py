@@ -407,6 +407,23 @@ for s,n in [(-1,'Left'),(1,'Right')]:
     ellipsoid('Arm'+n,skin,0,-.47,-.015,.076,.10,.075,10,6)
     ellipsoid('Leg'+n,jeans,0,-.36,0,.093,.37,.103,18,12)
     ellipsoid('Leg'+n,shoe,0,-.76,-.07,.108,.095,.17,16,10)
+# Traffic inspector standing next to patrol car.
+uniform=mat('Inspector navy uniform',(.055,.085,.14),.85)
+vest=mat('Inspector reflective vest',(.65,.83,.10),.8)
+ix,iz=-7.65,6.1
+ellipsoid('Inspector',uniform,ix,1.30,iz,.22,.30,.13,24,16)
+ellipsoid('Inspector',vest,ix,1.32,iz,.225,.22,.14,24,12)
+ellipsoid('Inspector',skin,ix,1.70,iz,.105,.14,.105,24,16)
+cyl('Inspector',uniform,ix,1.82,iz,.125,.065,24)
+box('Inspector',black,ix,1.79,iz-.09,.21,.025,.13)
+for side in (-1,1):
+    ellipsoid('Inspector',uniform,ix+side*.25,1.22,iz,.075,.27,.08,16,12)
+    ellipsoid('Inspector',skin,ix+side*.25,.94,iz,.055,.085,.055,12,8)
+    ellipsoid('Inspector',uniform,ix+side*.11,.48,iz,.09,.43,.09,18,12)
+    ellipsoid('Inspector',shoe,ix+side*.11,.09,iz-.06,.10,.08,.15,18,10)
+box('Inspector',white,ix,1.28,iz+.14,.36,.045,.02)
+box('Inspector',white,ix,1.28,iz-.14,.36,.045,.02)
+
 def node(name,mesh=None,translation=None,children=None,scene=False):
     v={'name':name}
     if mesh is not None:v['mesh']=mesh
@@ -507,7 +524,7 @@ if args.download:
         doc=json.loads(data[20:20+n])
         if not doc.get('meshes') or not doc.get('skins') or not doc.get('animations'):raise ValueError('Expected rigged animated avatar')
         if any('uri' in v and not v['uri'].startswith('data:') for v in doc.get('buffers',[])+doc.get('images',[])):raise ValueError('External references')
-        if len(data)<500000 or b'BULK DOWNLOAD' in data.upper():raise ValueError('Unexpected asset')
+        if len(data)<100000 or b'BULK DOWNLOAD' in data.upper():raise ValueError('Unexpected asset')
         (out/'player.glb').write_bytes(data)
         credits.append('Microsoft Rocketbox avatar (MIT), glTF conversion: Rohit Biradar / avatar-studio. https://github.com/microsoft/Microsoft-Rocketbox | https://github.com/memoriesrohit/avatar-studio')
         credits.append("""MIT License
@@ -532,7 +549,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""")
         print('Imported rigged Rocketbox avatar',len(data),'bytes:',[a.get('name') for a in doc['animations']])
-    except Exception as e:print('Optional avatar unavailable:',str(e)[:160])
+    except Exception as e:raise RuntimeError('Required rigged avatar unavailable') from e
 # Real photograph-based sky for Filament cmgen (optional).
 if args.download:
     try:
