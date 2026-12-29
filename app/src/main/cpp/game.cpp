@@ -610,6 +610,7 @@ struct Game {
                 if(oldZ<0 && z>-.28f)z=-.28f;
                 if(oldZ>0 && z<.28f)z=.28f;
             }
+            if(interior==5 && z>3.30f)z=3.30f;
             float surface=supportHeight();jumpY=std::max(surface,jumpY+jumpV*dt);if(jumpY<=surface)jumpV=0;
             speed=dt>0?std::hypot(x-oldX,z-oldZ)/dt:0;
             if(speed>.05f){heading+=std::remainder(std::atan2(vx,-vz)-heading,6.2831853f)*(1.f-std::exp(-14.f*dt));walk+=dt*speed*3.1f;}
