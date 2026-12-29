@@ -470,9 +470,13 @@ struct Game {
     }
     void updatePushedCars(float dt){
         for(int i=0;i<6;i++){if(inCar&&i==activeCar){pushVX[i]=pushVZ[i]=0;continue;}auto &c=cars[i];float vx=pushVX[i],vz=pushVZ[i],v=std::hypot(vx,vz);if(v<.03f)continue;
-            float dx=vx*dt,dz=vz*dt;bool clear=true;for(float side:{-.85f,0.f,.85f}){float sx=c.x+std::cos(c.yaw)*side,sz=c.z+std::sin(c.yaw)*side;if(ray(sx,.65f,sz,vx/v*(2.45f+v*dt),0,vz/v*(2.45f+v*dt))<.98f)clear=false;}
+            float dx=vx*dt,dz=vz*dt;bool clear=true;
+            // Start obstacle rays just beyond the moving car's own footprint.
+            float ux=vx/v,uz=vz/v;
+            float extent=2.28f*std::abs(ux*std::sin(c.yaw)-uz*std::cos(c.yaw))+1.08f*std::abs(ux*std::cos(c.yaw)+uz*std::sin(c.yaw));
+            for(float side:{-.65f,0.f,.65f}){float sx=c.x+ux*(extent+.08f)-uz*side,sz=c.z+uz*(extent+.08f)+ux*side;if(ray(sx,.65f,sz,ux*(v*dt+.08f),0,uz*(v*dt+.08f))<.98f)clear=false;}
             if(clear){c.x=std::clamp(c.x+dx,-67.f,67.f);c.z=std::clamp(c.z+dz,-67.f,67.f);if(c.exists)physics.GetBodyInterface().SetPositionAndRotation(c.body,RVec3(c.x,.68f,c.z),Quat::sRotation(Vec3::sAxisY(),-c.yaw),EActivation::DontActivate);}
-            float decay=clear?std::exp(-2.8f*dt):0;pushVX[i]*=decay;pushVZ[i]*=decay;
+            float decay=clear?std::exp(-1.6f*dt):0;pushVX[i]*=decay;pushVZ[i]*=decay;
         }
     }
     void drive(float dt,float steer,float throttle,bool handbrake){
@@ -546,7 +550,7 @@ struct Game {
             for(int i=0;i<6;i++){
                 if(i==activeCar)continue;
                 float dx=cars[i].x-carX,dz=cars[i].z-carZ;
-                if(std::hypot(dx,dz)>5.1f || (dx*forwardX+dz*forwardZ)*direction<0)continue;
+                if(std::hypot(dx,dz)>5.4f || (dx*forwardX+dz*forwardZ)*direction<0 || std::abs(dx*forwardZ-dz*forwardX)>2.1f)continue;
                 float local=dx*std::sin(cars[i].yaw)-dz*std::cos(cars[i].yaw);
                 float &otherEnd=local<0?noseDamage[i]:tailDamage[i];
                 if(impactCooldown<=0)otherEnd=std::min(1.f,otherEnd+std::max(0.f,impact-1.8f)*.032f);
