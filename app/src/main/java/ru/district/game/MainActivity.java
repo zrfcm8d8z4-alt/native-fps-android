@@ -1100,9 +1100,9 @@ public final class MainActivity extends Activity {
         getPreferences(0).edit().putInt("inventory_"+key,next).commit();
         if(delta>0){saveMessage="Новый предмет в инвентаре";saveMessageTime=4;}
     }
-    private boolean nearLocker(){return gameState[48]==5&&Math.hypot(gameState[0]-185,gameState[2]-2.1)<1.3;}
-    private boolean nearUniform(){return gameState[48]==5&&lockerOpen&&!uniformWorn()&&inventoryCount("inspector_uniform")==0&&Math.hypot(gameState[0]-182.5,gameState[2]-3.6)<1.5;}
-    private boolean nearChiefKeys(){return gameState[48]==5&&inventoryCount("chief_key")==0&&Math.hypot(gameState[0]-185.65,gameState[2]-2.55)<1.5;}
+    private boolean nearLocker(){return gameState[48]==5&&Math.hypot(gameState[0]-185,gameState[1]-2.1)<1.8;}
+    private boolean nearUniform(){return gameState[48]==5&&lockerOpen&&!uniformWorn()&&inventoryCount("inspector_uniform")==0&&Math.hypot(gameState[0]-182.5,gameState[1]-3.6)<1.5;}
+    private boolean nearChiefKeys(){return gameState[48]==5&&inventoryCount("chief_key")==0&&Math.hypot(gameState[0]-185.65,gameState[1]-2.55)<1.5;}
     private boolean changingClothes;
     private boolean uniformWorn(){return getPreferences(0).getBoolean("uniform_worn",false);}
     private void changeClothes(){
