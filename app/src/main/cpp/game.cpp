@@ -402,7 +402,10 @@ struct Game {
     }
     void policeStep(float dt) {
         float px=inCar?carX:x,pz=inCar?carZ:z;
-        if(wanted>0&&policeState!=3&&!policeWitness(px,pz))hiddenFromPolice=std::min(120.f,hiddenFromPolice+dt);else hiddenFromPolice=0;
+        if(wanted>0&&policeState!=3&&!policeWitness(px,pz)){
+            hiddenFromPolice=std::min(70.f,hiddenFromPolice+dt);
+            if(hiddenFromPolice>=70.f){hiddenFromPolice=0;clearCase();return;}
+        }else hiddenFromPolice=0;
         if(!uniformAccess&&!interior&&px>-68.4f&&px<-53.6f&&pz>54.15f&&pz<67.9f){
             float dx=px+64.8f,dz=pz-55.8f;
             bool guardSees=std::hypot(dx,dz)<15.f&&ray(-64.8f,1.65f,55.8f,dx,0,dz)>.92f;
