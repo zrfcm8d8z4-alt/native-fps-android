@@ -48,7 +48,7 @@ struct Game {
     static constexpr int carCount=6;
     struct ParkedCar {float x,z,yaw=0;double fuel=45;BodyID body;bool exists=false;};
     ParkedCar cars[carCount]={{9.4f,32},{-9.4f,26},{9.4f,18},{-9.4f,12},{9.4f,-1},{-9.4f,39}};
-    ParkedCar yardCars[2]={{-34,64},{-28,64}};
+    ParkedCar yardCars[2]={{-64,64},{-58,64}};
     int activeCar=0; double policeFuel=35; bool playerBeacon=false;
     bool carInWorld=false, inCar=false;
     float carX=9.4f,carZ=32.f,carYaw=0,carVelocity=0,fuel=45.f,carLook=0;
@@ -169,7 +169,7 @@ struct Game {
             bool vehicle=std::abs(boxes[i]+9.4f)<.01f && std::abs(boxes[i+2]-6.f)<.01f;
             for(const auto &car:cars)if(std::abs(boxes[i]-car.x)<.01f && std::abs(boxes[i+2]-car.z)<.01f)vehicle=true;
             if(!vehicle && boxes[i+1]+boxes[i+4]*.5f>.35f && boxes[i+1]-boxes[i+4]*.5f<1.6f && std::abs(boxes[i])<80)policeObstacles.push_back({boxes[i],boxes[i+2],boxes[i+3]*.5f,boxes[i+5]*.5f});
-            if(boxes[i]==-31 && boxes[i+2]==54 && boxes[i+3]>4){yardGateBody=id;hasYardGate=true;}
+            if(boxes[i]==-61 && boxes[i+2]==54 && boxes[i+3]>4){yardGateBody=id;hasYardGate=true;}
             if(boxes[i]==30 && boxes[i+2]==42 && boxes[i+4]>3){gateBody=id;hasGate=true;}
             for(int k=0;k<carCount;k++)if(std::abs(boxes[i]-cars[k].x)<.01f && std::abs(boxes[i+2]-cars[k].z)<.01f && boxes[i+3]>1.5f && boxes[i+5]>3.f){
                 cars[k].body=id;cars[k].exists=true;
@@ -388,9 +388,9 @@ struct Game {
     }
     void policeStep(float dt) {
         float px=inCar?carX:x,pz=inCar?carZ:z;
-        if(!interior&&px>-38.4f&&px<-23.6f&&pz>54.15f&&pz<67.9f){
-            float dx=px+34.8f,dz=pz-55.8f;
-            bool guardSees=std::hypot(dx,dz)<15.f&&ray(-34.8f,1.65f,55.8f,dx,0,dz)>.92f;
+        if(!interior&&px>-68.4f&&px<-53.6f&&pz>54.15f&&pz<67.9f){
+            float dx=px+64.8f,dz=pz-55.8f;
+            bool guardSees=std::hypot(dx,dz)<15.f&&ray(-64.8f,1.65f,55.8f,dx,0,dz)>.92f;
             if(guardSees||policeWitness(px,pz)){wanted=std::max(wanted,2);if(policeState==0)policeState=1;}
         }
         if(inCar&&activeCar==6){
@@ -636,10 +636,10 @@ struct Game {
         if(hasGate && nextGate!=gateLift)
             physics.GetBodyInterface().SetPositionAndRotation(gateBody,RVec3(30,1.52f+nextGate,42),Quat::sIdentity(),EActivation::DontActivate);
         gateLift=nextGate;
-        bool authorized=!(inCar&&activeCar==6)&&std::hypot(policeX+31,policeZ-54)<6;
-        authorized=authorized||(officerVisible()&&std::hypot(officerX+31,officerZ-54)<2.5f);
+        bool authorized=!(inCar&&activeCar==6)&&std::hypot(policeX+61,policeZ-54)<6;
+        authorized=authorized||(officerVisible()&&std::hypot(officerX+61,officerZ-54)<2.5f);
         yardGateLift+=std::clamp((authorized?2.8f:0.f)-yardGateLift,-dt*2.f,dt*2.f);
-        if(hasYardGate)physics.GetBodyInterface().SetPositionAndRotation(yardGateBody,RVec3(-31,1.05f+yardGateLift,54),Quat::sIdentity(),EActivation::DontActivate);
+        if(hasYardGate)physics.GetBodyInterface().SetPositionAndRotation(yardGateBody,RVec3(-61,1.05f+yardGateLift,54),Quat::sIdentity(),EActivation::DontActivate);
         if(enter && interior==0)toggleVehicle();
         if((flags&16) && policeState!=3)interact();
         if((flags&32) && (interior==3||interior==4) && money>=150){money-=150;health=std::min(100.f,health+25);}
