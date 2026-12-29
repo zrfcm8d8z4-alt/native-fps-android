@@ -563,11 +563,14 @@ public final class MainActivity extends Activity {
             lm.setPosition(l,gameState[20]+(float)Math.sin(a)*2.62f,.74f,gameState[21]-(float)Math.cos(a)*2.62f);
             lm.setDirection(l,(float)Math.sin(a),-.16f,-(float)Math.cos(a));
             lm.setIntensity(l,gameState[23]>.5f||nightVisible?220000f:0f);
-            boolean flash=gameState[15]>.5f&&(int)gameState[28]==6?gameState[141]>.5f:gameState[23]>.5f;
+            boolean playerPolice=gameState[15]>.5f&&(int)gameState[28]>=6;
+            boolean flash=playerPolice?gameState[141]>.5f:gameState[23]>.5f;
+            float beaconX=playerPolice?gameState[12]:gameState[20],beaconZ=playerPolice?gameState[13]:gameState[21];
+            if(playerPolice)a=gameState[14];
             int red=lm.getInstance(beaconRed),blue=lm.getInstance(beaconBlue);
             float bx=(float)Math.cos(a)*.28f,bz=(float)Math.sin(a)*.28f;
-            lm.setPosition(red,gameState[20]-bx,1.65f,gameState[21]-bz);
-            lm.setPosition(blue,gameState[20]+bx,1.65f,gameState[21]+bz);
+            lm.setPosition(red,beaconX-bx,1.65f,beaconZ-bz);
+            lm.setPosition(blue,beaconX+bx,1.65f,beaconZ+bz);
             float phase=idleTime%1.2f;
             boolean redOn=flash&&(phase<.10f||(phase>=.19f&&phase<.29f));
             boolean blueOn=flash&&((phase>=.60f&&phase<.70f)||(phase>=.79f&&phase<.89f));
