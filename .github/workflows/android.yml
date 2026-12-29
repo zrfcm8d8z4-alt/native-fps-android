@@ -45,7 +45,7 @@ jobs:
           tar -xzf /tmp/filament-tools/toolkit.tgz -C /tmp/filament-tools
           cmgen="$(find /tmp/filament-tools -type f -name cmgen | head -1)"
           test -n "$cmgen"
-          "$cmgen" -f ktx -s 256 -x app/src/main/assets tools/cache/sky.hdr
+          "$cmgen" -f ktx -s 512 -x app/src/main/assets tools/cache/sky.hdr
           ls -lh app/src/main/assets/*.ktx
       - name: Build APK
         run: gradle --no-daemon :app:assembleDebug --stacktrace
