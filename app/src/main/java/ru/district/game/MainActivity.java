@@ -640,7 +640,7 @@ public final class MainActivity extends Activity {
                 {
                     lm.setSpotLightCone(l,mode==2?.16f:.24f,mode==2?.34f:.52f);
                     int car=(int)gameState[28];
-                    boolean damaged=car>=0&&car<9&&gameState[164+car*2+(side<0?0:1)]>(side<0?.48f:.72f);
+                    boolean damaged=car>=0&&car<9&&gameState[164+car*2+(side<0?0:1)]>.48f;
                     lm.setIntensity(l,mode==0||damaged?0f:mode==2?2200000f:1200000f);
                 }
             }
@@ -650,7 +650,7 @@ public final class MainActivity extends Activity {
             float a=gameState[22];int l=lm.getInstance(policeHeadlight);
             lm.setPosition(l,gameState[20]+(float)Math.sin(a)*2.62f,.74f,gameState[21]-(float)Math.cos(a)*2.62f);
             lm.setDirection(l,(float)Math.sin(a),-.16f,-(float)Math.cos(a));
-            lm.setIntensity(l,(!(hud.carMode&&(int)gameState[28]==6)&&(gameState[176]<.48f||gameState[177]<.72f)&&(gameState[23]>.5f||nightVisible))?286000f:0f);
+            lm.setIntensity(l,(!(hud.carMode&&(int)gameState[28]==6)&&(gameState[176]<.48f||gameState[177]<.48f)&&(gameState[23]>.5f||nightVisible))?286000f:0f);
             boolean playerPolice=gameState[15]>.5f&&(int)gameState[28]>=6;
             boolean flash=playerPolice?gameState[141]>.5f:gameState[23]>.5f;
             float beaconX=playerPolice?gameState[12]:gameState[20],beaconZ=playerPolice?gameState[13]:gameState[21];
@@ -865,7 +865,7 @@ public final class MainActivity extends Activity {
                 Matrix.rotateM(tempMatrix,0,(j==0?-23:j==3?19:12)*severity,1,0,0);
                 Matrix.rotateM(tempMatrix,0,(j%2==0?7f:-8f)*severity,0,0,1);
                 Matrix.scaleM(tempMatrix,0,1f-.035f*severity,1f-.10f*severity,1f-.15f*severity);
-                if((j==2&&gameState[164+i*2]>.48f)||(j==5&&gameState[165+i*2]>.72f)||(j==4&&rear>.55f)||(j==6&&rear>.75f))Matrix.scaleM(tempMatrix,0,0f,0f,0f);
+                if((j==2&&gameState[164+i*2]>.48f)||(j==5&&gameState[165+i*2]>.48f)||(j==4&&rear>.55f)||(j==6&&rear>.75f))Matrix.scaleM(tempMatrix,0,0f,0f,0f);
                 tm.setTransform(tm.getInstance(e),tempMatrix);
             }
         }
