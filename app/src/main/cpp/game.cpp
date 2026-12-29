@@ -70,6 +70,8 @@ struct Game {
     BodyID gateBody,yardGateBody; bool hasGate=false,hasYardGate=false; float yardGateLift=0; bool uniformAccess=false;
     int paint[9]{};
     float noseDamage[9]{},tailDamage[9]{},pushVX[6]{},pushVZ[6]{};
+    float lampDamage[9][2]{};
+    void damageLamps(int car,float lateral,float impact){float amount=std::max(0.f,impact-1.8f)*.035f;for(int side=0;side<2;side++)if((side==0&&lateral<=.3f)||(side==1&&lateral>=-.3f))lampDamage[car][side]=std::min(1.f,lampDamage[car][side]+amount);}
     float impactCooldown=0;
     bool atPainter() const {
         return inCar && activeCar>=0 && activeCar<9 && std::abs(carX-30)<2.7f && std::abs(carZ-38)<2.7f && std::abs(carVelocity)<.55f;
@@ -93,7 +95,7 @@ struct Game {
         if(severity<=0)return;
         int cost=std::max(300,int(std::ceil(std::min(1.f,severity)*100))*100);
         if(money<cost)return;
-        money-=cost;damage[activeCar]=noseDamage[activeCar]=tailDamage[activeCar]=0;
+        money-=cost;damage[activeCar]=noseDamage[activeCar]=tailDamage[activeCar]=0;lampDamage[activeCar][0]=lampDamage[activeCar][1]=0;
     }
     void repaint(int color){
         if(!atPainter() || activeCar>=6 || color<1 || color>5 || color==paint[activeCar] || money<100)return;
@@ -545,7 +547,7 @@ struct Game {
         motionYaw=std::remainder(motionYaw,6.2831853f);
         float forwardX=std::sin(motionYaw),forwardZ=-std::cos(motionYaw),distance=carVelocity*dt;
         float len=std::abs(distance),direction=distance>=0?1.f:-1.f;
-        float fraction=1.f;
+        float fraction=1.f;float hitLeft=1.f,hitRight=1.f;
         bool officerContact=false;
         // Sweep the complete car footprint so narrow poles cannot slip between rays.
         for(size_t i=0;i<poles.size();i++){
@@ -562,6 +564,7 @@ struct Game {
                 damage[activeCar]=std::min(1.f,damage[activeCar]+impact*.025f);
                 float &end=direction>0?noseDamage[activeCar]:tailDamage[activeCar];
                 end=std::min(1.f,end+impact*.04f);
+                if(direction>0)damageLamps(activeCar,(p.x-carX)*std::cos(carYaw)+(p.z-carZ)*std::sin(carYaw),impact);
                 carVelocity*=.45f;
                 distance=carVelocity*dt;len=std::abs(distance);
                 // Begin falling before the ordinary obstacle rays are evaluated.
@@ -573,7 +576,7 @@ struct Game {
             for(float offset : {-.90f,-.60f,-.30f,0.f,.30f,.60f,.90f}){
                 float rx=carX+std::cos(carYaw)*offset,rz=carZ+std::sin(carYaw)*offset;
                 float hit=ray(rx,.65f,rz,forwardX*direction*(len+2.42f),0,forwardZ*direction*(len+2.42f));
-                if(hit<1)fraction=std::min(fraction,std::clamp((hit*(len+2.42f)-2.42f-.025f)/len,0.f,1.f));
+                if(hit<1){float f=std::clamp((hit*(len+2.42f)-2.42f-.025f)/len,0.f,1.f);fraction=std::min(fraction,f);if(offset<=0)hitLeft=std::min(hitLeft,f);if(offset>=0)hitRight=std::min(hitRight,f);}
             }
         }
         if(officerVisible() && len>.00001f){
@@ -593,7 +596,7 @@ struct Game {
             }else if(impact>2.f)trafficFine(2,500);
             if(impactCooldown<=0)damage[activeCar]=std::min(1.f,damage[activeCar]+std::max(0.f,impact-2.f)*.018f);
             float &end=distance>=0?noseDamage[activeCar]:tailDamage[activeCar];
-            if(impactCooldown<=0)end=std::min(1.f,end+std::max(0.f,impact-1.8f)*.035f);
+            if(impactCooldown<=0){end=std::min(1.f,end+std::max(0.f,impact-1.8f)*.035f);if(direction>0){if(hitLeft<.6f&&hitLeft<=fraction+.15f)damageLamps(activeCar,-.7f,impact);if(hitRight<.6f&&hitRight<=fraction+.15f)damageLamps(activeCar,.7f,impact);}}
             for(int i=6;i<9;i++){
                 if(i==activeCar||impactCooldown>0)continue;
                 float ox=i==6?policeX:yardCars[i-7].x,oz=i==6?policeZ:yardCars[i-7].z,oa=i==6?policeYaw:yardCars[i-7].yaw;
@@ -761,6 +764,7 @@ struct Game {
             int k=i<15?90+i*3:149+(i-15)*3;out[k]=poles[i].angle;out[k+1]=poles[i].dx;out[k+2]=poles[i].dz;
         }
         for(int i=6;i<9;i++){out[155+(i-6)*3]=damage[i];out[156+(i-6)*3]=noseDamage[i];out[157+(i-6)*3]=tailDamage[i];}
+        for(int i=0;i<9;i++)for(int j=0;j<2;j++)out[164+i*2+j]=lampDamage[i][j];
         out[85]=policeState==2?std::min(1.f,stopTimer/.48f):0.f;
         out[61]=evasion>0?evasion:(hiddenFromPolice>=10.f?hiddenFromPolice:0.f);out[62]=gateLift;out[63]=cellTime;
         out[64]=officerX;out[65]=officerZ;out[66]=officerYaw;
@@ -789,9 +793,9 @@ extern "C" JNIEXPORT jlong JNICALL Java_ru_district_game_MainActivity_nativeCrea
     return reinterpret_cast<jlong>(new Game(boxes));
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeStep(JNIEnv* env,jclass,jlong ptr,jfloat dt,jfloat side,jfloat forward,jfloat dx,jfloat dy,jboolean sprint,jboolean third,jboolean enter,jint flags,jfloatArray output){
-    if(!ptr)return;float result[164]{};
+    if(!ptr)return;float result[182]{};
     reinterpret_cast<Game*>(ptr)->step(dt,side,forward,dx,dy,sprint,third,enter,flags,result);
-    env->SetFloatArrayRegion(output,0,std::min<jsize>(164,env->GetArrayLength(output)),result);
+    env->SetFloatArrayRegion(output,0,std::min<jsize>(182,env->GetArrayLength(output)),result);
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong ptr){
     delete reinterpret_cast<Game*>(ptr);
