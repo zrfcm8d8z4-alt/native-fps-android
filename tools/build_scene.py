@@ -509,11 +509,13 @@ for idx in range(1,6):
         face_panel(group,sign('ПОКУПКИ',(45,73,54)),xx,2,-4.88,2.4,.4,1)
 # Emissive light surfaces follow each driven car.
 front_on=mat('Lit headlamp',(.9,.95,1),.18,emissive=(5,5,4))
-brake_on=mat('Lit brake lamp',(.65,.005,.002),.2,emissive=(6,.03,.01))
+brake_on=mat('Lit brake lamp',(.85,.002,.001),.2,emissive=(8,.015,.008))
+tail_on=mat('Lit running tail lamp',(.48,.003,.002),.3,emissive=(.65,.006,.003))
 for k,(xx,zz) in enumerate(car_positions):
     for side in (-1,1):
         box('HeadlampGlow'+str(k),front_on,xx+side*.62,.70,zz-2.27,.42,.13,.025)
         box('BrakeGlow'+str(k),brake_on,xx+side*.69,.92,zz+2.25,.32,.11,.025)
+        box('TailGlow'+str(k),tail_on,xx+side*.69,.92,zz+2.25,.32,.11,.025)
 gunmetal=mat('Weapon steel',(.045,.05,.055),.35,.8)
 for label,length in [('Pistol',.27),('Rifle',.72)]:
     box(label,gunmetal,0,0,-length*.5,.045,.06,length)
