@@ -50,7 +50,7 @@ struct Game {
     bool weaponConfiscated=false; bool fineDue=false; float patrolClock=0;
     int wanted=0,policeState=0; double money=10000;
     double preciseFuel=45;
-    bool lastJump=false; float worldTime=0;
+    bool lastJump=false; float worldTime=0; float crouchPose=0;
     int interior=0;float returnX=0,returnZ=0,health=100,brakeLevel=0;
     float damage[6]{},impact=0;
     float evasion=0,cellTime=0,gateLift=0,officerX=-7.65f,officerZ=6.1f,officerYaw=0;
@@ -410,13 +410,14 @@ struct Game {
         pitch=std::clamp(pitch-lookY*.0035f,-.95f,.75f);
         const float sy=std::sin(yaw),cy=std::cos(yaw);
         policeStep(dt);
-        float eyeX=x,eyeY=(crouch&&!inCar?1.05f:1.68f)+jumpY,eyeZ=z;
+        crouchPose += ((crouch&&!inCar?1.f:0.f)-crouchPose)*(1.f-std::exp(-11.f*dt));
+        float eyeX=x,eyeY=1.68f-.63f*crouchPose+jumpY,eyeZ=z;
         float fy=std::sin(pitch),fc=std::cos(pitch);
         if(third) {
             float bx=-sy*(inCar?6.6f:4.6f),bz=cy*(inCar?6.6f:4.6f),by=(inCar?1.9f:1.3f)-std::sin(pitch)*1.8f;
             float fraction=ray(x,1.52f,z,bx,by,bz);
             float f=std::clamp(fraction-.04f,.05f,1.f);
-            eyeX=x+bx*f;eyeY=1.52f+by*f+jumpY-(crouch&&!inCar?.48f:0);eyeZ=z+bz*f;
+            eyeX=x+bx*f;eyeY=1.52f+by*f+jumpY-(.48f*crouchPose);eyeZ=z+bz*f;
         }else if(inCar){
             // Hood camera works with both licensed car and geometry fallback.
             eyeX=carX+std::sin(carYaw)*1.15f;eyeZ=carZ-std::cos(carYaw)*1.15f;eyeY=1.42f;
