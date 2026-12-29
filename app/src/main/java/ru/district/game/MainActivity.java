@@ -80,7 +80,7 @@ public final class MainActivity extends Activity {
     private void showSoundSettings(){
         android.widget.LinearLayout panel=new android.widget.LinearLayout(this);panel.setOrientation(1);panel.setPadding(24,16,24,16);
         String[] names={"Общая громкость","Голоса NPC","Звуки погоды"};String[] keys={"volume_master","volume_voice","volume_weather"};int[] defaults={100,50,70};
-        for(int i=0;i<3;i++){final String key=keys[i],name=names[i];int v=getPreferences(0).getInt(key,defaults[i]);android.widget.TextView label=new android.widget.TextView(this);label.setText(name+" • "+v+"%");panel.addView(label);android.widget.SeekBar bar=new android.widget.SeekBar(this);bar.setMax(100);bar.setProgress(v);panel.addView(bar);bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(android.widget.SeekBar b,int p,boolean u){getPreferences(0).edit().putInt(key,p).apply();label.setText(name+" • "+p+"%");if(ambience!=null)ambience.setVolume(.45f*weatherVolume(),.45f*weatherVolume());if(hornTrack!=null)hornTrack.setVolume(masterVolume());if(starterTrack!=null)starterTrack.setVolume(masterVolume());}public void onStartTrackingTouch(android.widget.SeekBar b){}public void onStopTrackingTouch(android.widget.SeekBar b){}});}
+        for(int i=0;i<3;i++){final String key=keys[i],name=names[i];int v=getPreferences(0).getInt(key,defaults[i]);android.widget.TextView label=new android.widget.TextView(this);label.setText(name+" • "+v+"%");panel.addView(label);android.widget.SeekBar bar=new android.widget.SeekBar(this);bar.setMax(100);bar.setProgress(v);panel.addView(bar);bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(android.widget.SeekBar b,int p,boolean u){getPreferences(0).edit().putInt(key,p).apply();label.setText(name+" • "+p+"%");if(ambience!=null)ambience.setVolume(.45f*weatherVolume(),.45f*weatherVolume());if(hornTrack!=null)hornTrack.setVolume(masterVolume()*.35f);if(starterTrack!=null)starterTrack.setVolume(masterVolume());}public void onStartTrackingTouch(android.widget.SeekBar b){}public void onStopTrackingTouch(android.widget.SeekBar b){}});}
         new AlertDialog.Builder(this).setTitle("Звук").setView(panel).setPositiveButton("Закрыть",null).show();
     }
     private boolean resumed=false;
@@ -484,19 +484,19 @@ public final class MainActivity extends Activity {
                 scene.addEntity(lamp);interiorLights.add(lamp);
             }
             int li=0;
-            for(int side:new int[]{-1,1})for(float z:new float[]{-39,-20,9,30,44})outdoorLights[li++]=makeOutdoorLight(side*4.5f,4.85f,z,18f,1f,.88f,.69f);
-            for(float x:new float[]{-44,-12,12,44})outdoorLights[li++]=makeOutdoorLight(x,5.02f,55,18f,1f,.88f,.69f);
-            outdoorLights[li++]=makeOutdoorLight(7.15f,4.95f,6.5f,16f,1f,.88f,.69f);
-            for(float x:new float[]{43.5f,50.5f})outdoorLights[li++]=makeOutdoorLight(x,3.24f,-11,11f,1f,.97f,.88f);
-            outdoorLights[li++]=makeOutdoorLight(47,3.05f,-18.4f,9f,1f,.97f,.88f);
-            outdoorLights[li++]=makeOutdoorLight(25,2.85f,4.1f,10f,1f,.91f,.76f);
-            outdoorLights[li++]=makeOutdoorLight(-25,2.75f,56.5f,9f,1f,.91f,.76f);
+            for(int side:new int[]{-1,1})for(float z:new float[]{-39,-20,9,30,44})outdoorLights[li++]=makeOutdoorLight(side*4.5f,4.74f,z,28f,1f,.88f,.69f);
+            for(float x:new float[]{-44,-12,12,44})outdoorLights[li++]=makeOutdoorLight(x,4.95f,55,28f,1f,.88f,.69f);
+            outdoorLights[li++]=makeOutdoorLight(7.15f,4.75f,6.5f,25f,1f,.88f,.69f);
+            for(float x:new float[]{43.5f,50.5f})outdoorLights[li++]=makeOutdoorLight(x,3.12f,-11,19f,1f,.97f,.88f);
+            outdoorLights[li++]=makeOutdoorLight(47,2.85f,-18.4f,17f,1f,.97f,.88f);
+            outdoorLights[li++]=makeOutdoorLight(25,2.65f,4.1f,19f,1f,.91f,.76f);
+            outdoorLights[li++]=makeOutdoorLight(-25,2.55f,56.5f,18f,1f,.91f,.76f);
             outdoorLights[li++]=makeOutdoorLight(-64.8f,2.3f,54.5f,10f,1f,.96f,.86f);
             outdoorLights[li++]=makeOutdoorLight(-46,3.1f,54.8f,12f,1f,.96f,.86f);
             outdoorLights[li++]=makeOutdoorLight(30,3.1f,42.4f,10f,1f,.89f,.72f);
             flashlightEntity=makeSpot(18f, .20f, .52f);
-            headlightEntity=makeSpot(137.5f, .18f, .48f);
-            headlightRightEntity=makeSpot(137.5f, .18f, .48f);
+            headlightEntity=makeSpot(95f, .18f, .48f);
+            headlightRightEntity=makeSpot(95f, .18f, .48f);
             policeHeadlight=makeSpot(65f,.14f,.45f);
             beaconRed=makeBeacon(1f,.02f,.01f);beaconBlue=makeBeacon(.02f,.10f,1f);
             inspectorEntity=asset.getFirstEntityByName("Inspector");
@@ -617,7 +617,7 @@ public final class MainActivity extends Activity {
             view.setFogOptions(fog);
             boolean night=daylight<.16f;
             float outdoorPower=Math.max(0f,1f-daylight*3f);
-            for(int i=0;i<outdoorLights.length;i++)if(outdoorLights[i]!=0){boolean intact=i>=15||shownPoleAngles[i]<.15f;lm.setIntensity(lm.getInstance(outdoorLights[i]),intact&&gameState[48]==0?outdoorPower*(i<15?52000f:26000f):0f);}
+            for(int i=0;i<outdoorLights.length;i++)if(outdoorLights[i]!=0){boolean intact=i>=15||shownPoleAngles[i]<.15f;lm.setIntensity(lm.getInstance(outdoorLights[i]),intact&&gameState[48]==0?outdoorPower*(i<15?420000f:220000f):0f);}
             if(night!=nightVisible&&nightSky!=null){scene.setSkybox(night?nightSky:sky);nightVisible=night;}
         }
         LightManager lm=engine.getLightManager();
@@ -636,12 +636,12 @@ public final class MainActivity extends Activity {
                 if(e==0)continue;
                 int l=lm.getInstance(e);
                 lm.setPosition(l,gameState[12]+sn*2.62f+cs*side*.68f,.78f,gameState[13]-cs*2.62f+sn*side*.68f);
-                lm.setDirection(l,sn+cs*side*.035f,mode==2?-.035f:-.075f,-cs+sn*side*.035f);
+                lm.setDirection(l,sn,mode==2?-.045f:-.12f,-cs);
                 {
                     lm.setSpotLightCone(l,mode==2?.16f:.24f,mode==2?.34f:.52f);
                     int car=(int)gameState[28];
-                    boolean damaged=vehicleDamage(car,1)>(side<0?.48f:.72f);
-                    lm.setIntensity(l,mode==0||damaged?0f:mode==2?1625000f:845000f);
+                    boolean damaged=vehicleDamage(car,1)>(side<0?.85f:.95f);
+                    lm.setIntensity(l,mode==0||damaged?0f:mode==2?2200000f:1200000f);
                 }
             }
             lastHeadlight=mode;
@@ -1113,6 +1113,7 @@ public final class MainActivity extends Activity {
                 if(renderer!=null)engine.destroyRenderer(renderer);
                 if(scene!=null)engine.destroyScene(scene);
                 if(cameraEntity!=0){engine.destroyCameraComponent(cameraEntity);EntityManager.get().destroy(cameraEntity);}
+                for(int e:outdoorLights)if(e!=0){engine.destroyEntity(e);EntityManager.get().destroy(e);}
                 for(int e:interiorLights){engine.destroyEntity(e);EntityManager.get().destroy(e);}
                 for(int e:new int[]{flashlightEntity,headlightEntity,headlightRightEntity,policeHeadlight,beaconRed,beaconBlue})if(e!=0){engine.destroyEntity(e);EntityManager.get().destroy(e);}
                 if(sunEntity!=0){engine.destroyEntity(sunEntity);EntityManager.get().destroy(sunEntity);}
