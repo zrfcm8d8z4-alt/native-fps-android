@@ -139,6 +139,29 @@ public final class MainActivity extends Activity {
     private final String[][] npcChats={{"Привет! Как дела?","Нормально, домой иду."},{"Слышал, заправку открыли?","Да, сегодня заезжал."},{"Ну что, увидимся вечером?","Давай, до встречи."},{"Холодно сегодня.","Да, пора домой."}};
     private final String[] playerChats={"Добрый день!","Привет, сосед!","Осторожнее на дороге.","Хорошего дня!"};
     private int chatIndex=0;
+    private int conversationTarget(){
+        if(gameState[48]!=0||npcFear>0||arrestPending)return -1;
+        if(gameState[23]!=1&&gameState[64]>-900&&Math.hypot(gameState[64]-gameState[0],gameState[65]-gameState[1])<3.5)return 4;
+        if(gameState[15]>.5f)return -1;
+        int target=-1;double best=3.2;
+        for(int i=0;i<4;i++){double d=Math.hypot(npcX[i]-gameState[0],npcZ[i]-gameState[1]);if(d<best){best=d;target=i;}}
+        if(talkA>=0&&talkB<0&&talkRemaining>0&&Math.hypot(npcX[talkA]-gameState[0],npcZ[talkA]-gameState[1])<6)return talkA;
+        return target;
+    }
+    private int talkButtonTop(){return gameState[49]>0||nearChiefKeys()||nearLocker()||nearUniform()||gameState[25]>.5f?136:91;}
+    private final String[] officerGreetings={"Добрый день. Инспектор ДПС. Чем могу помочь?","Гражданин, соблюдайте правила дорожного движения.","Будьте внимательны на переходах. Хорошего дня.","Так, гражданин, у вас какой-то вопрос?"};
+    private void openConversation(){
+        final int target=conversationTarget();if(target<0)return;
+        hud.reset();fireHeld=false;
+        boolean officer=target==4;
+        String[] options=officer?new String[]{"Добрый день, товарищ инспектор.","Что случилось?","Где находится участок?","Хорошей службы!"}:new String[]{"Привет! Как дела?","Что нового в районе?","Где здесь заправка?","Хорошего дня!"};
+        String[] replies=officer?new String[]{"Добрый день. Соблюдайте порядок.",gameState[19]>0?"Вы находитесь в розыске. Выполняйте законные требования.":"Пока всё спокойно. Работаем по району.","Участок на соседней улице, ориентируйтесь по карте.","Спасибо. Всего доброго."}:new String[]{"Да нормально, потихоньку. А ты как?","Да всё как обычно, машины ездят, соседи гуляют.","Посмотри на карту, заправку недавно перенесли.","Спасибо, и тебе удачи!"};
+        new AlertDialog.Builder(this).setTitle(officer?"Инспектор ДПС":"Прохожий").setItems(options,(dialog,n)->{
+            if(conversationTarget()!=target)return;
+            talkA=officer?-1:target;talkB=-1;talkStage=1;
+            sayNpc(replies[n],target);talkTimer=12;
+        }).setNegativeButton("Уйти",null).show();
+    }
     private void sayNpc(String line,int speaker){
         npcSubtitle=line;talkRemaining=2.8f;
         if(npcVoiceReady&&npcVoice!=null){
@@ -158,6 +181,7 @@ public final class MainActivity extends Activity {
             return;
         }
         talkTimer-=dt;if(talkTimer>0)return;talkTimer=2;
+        if(conversationTarget()==4&&gameState[23]==0){chatIndex=(chatIndex+1)%officerGreetings.length;talkA=talkB=-1;sayNpc(officerGreetings[chatIndex],4);return;}
         for(int i=0;i<4;i++)for(int j=i+1;j<4;j++){
             if(Math.hypot(npcX[i]-npcX[j],npcZ[i]-npcZ[j])<2.8&&Math.hypot(npcX[i]-gameState[0],npcZ[i]-gameState[1])<10){
                 talkA=i;talkB=j;talkStage=0;chatIndex=(chatIndex+1)%npcChats.length;sayNpc(npcChats[chatIndex][0],i);return;
@@ -1379,6 +1403,7 @@ public final class MainActivity extends Activity {
                 round(c,w/2-dp(72),dp(91),w/2+dp(72),dp(131),dp(9),0xcc293c33);
                 txt(c,interactionLabel(),w/2,dp(117),12,Color.WHITE,Paint.Align.CENTER);
             }
+            if(conversationTarget()>=0){int top=talkButtonTop();round(c,w/2-dp(72),dp(top),w/2+dp(72),dp(top+36),dp(8),0x99293c33);txt(c,"Поговорить",w/2,dp(top+23),12,Color.WHITE,Paint.Align.CENTER);}
             txt(c,gameClock(),w-dp(265),dp(38),14,Color.WHITE,Paint.Align.RIGHT);
             if(arrestPending)txt(c,"ЗАДЕРЖАНИЕ • НАРУЧНИКИ",w/2,dp(100),14,Color.WHITE,Paint.Align.CENTER);
             if(gameState[48]==5 && gameState[63]>0)txt(c,"Камера откроется через "+(int)Math.ceil(gameState[63])+" с",w/2,dp(120),14,Color.WHITE,Paint.Align.CENTER);
@@ -1552,6 +1577,7 @@ public final class MainActivity extends Activity {
                 if(y<dp(70)&&x>w-dp(75)){menu();return true;}
                 if(x>=dp(16)&&x<=dp(144)&&y>=dp(92)&&y<=dp(220)){showMap();return true;}
                 if(Math.abs(x-w/2)<dp(48)&&y>=dp(58)&&y<=dp(85)){rearId=id;return true;}
+                if(conversationTarget()>=0&&Math.abs(x-w/2)<dp(72)&&y>=dp(talkButtonTop())&&y<=dp(talkButtonTop()+36)){openConversation();return true;}
                 if((gameState[49]>0||nearChiefKeys()||nearLocker()||nearUniform())&&Math.abs(x-w/2)<dp(76)&&y>=dp(91)&&y<=dp(131)){interact();return true;}
                 if(gameState[25]>.5f&&y>=dp(91)&&y<=dp(131)&&Math.abs(x-w/2)<dp(62)){fuelId=id;refueling=true;return true;}
                 if(carMode&&(int)gameState[28]>=6&&Math.abs(x-(w-dp(206)))<dp(35)&&Math.abs(y-dp(118))<dp(35)){actionFlags|=2097152;invalidate();return true;}
