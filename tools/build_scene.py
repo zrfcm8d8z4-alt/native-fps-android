@@ -275,10 +275,10 @@ def building(group,x,z,w,d,floors,style=0):
                 box(group,random.choice(window_mats),xx+signX*.05,yy,zz,.04,1.28,1.16)
                 box(group,white,xx+signX*.08,yy,zz,.04,1.28,.05)
             box(group,basewall,xx,f*2.85+.85,z,.09,.075,d,2)
-for i,(x,z,w,d,f,s) in enumerate([(-26,23,24,12,5,0),(27,22,25,11,5,1),(-27,-34,24,12,6,0),(26,-34,23,13,5,0),(-32,-1,16,10,3,1),(0,-45,18,6,5,0)]):
+for i,(x,z,w,d,f,s) in enumerate([(-26,23,24,12,5,0),(27,22,25,11,5,1),(-27,-34,24,12,6,0),(26,-34,23,13,5,0),(-32,-1,16,10,3,1)]):
     building('Block'+str(i),x,z,w,d,f,s)
 # Detailed facade additions: rain pipes, entrance lighting and balcony railings.
-for bi,(bx,bz,bw,bd,bf,bs) in enumerate([(-26,23,24,12,5,0),(27,22,25,11,5,1),(-27,-34,24,12,6,0),(26,-34,23,13,5,0),(-32,-1,16,10,3,1),(0,-45,18,6,5,0)]):
+for bi,(bx,bz,bw,bd,bf,bs) in enumerate([(-26,23,24,12,5,0),(27,22,25,11,5,1),(-27,-34,24,12,6,0),(26,-34,23,13,5,0),(-32,-1,16,10,3,1)]):
     group='Block'+str(bi)
     for side in (-1,1):
         zz=bz+side*(bd/2+.18)
@@ -352,6 +352,7 @@ for s in [-1,1]:
         box(pole_group,light,x-s*1.25,4.89,z,.43,.045,.25)
 for s,z in [(-1,2.8),(1,-9.6)]:
     x=s*5.6;cyl('Traffic signs',steel,x,1.4,z,.055,2.8,12)
+    colliders.append((x,1.4,z,.18,2.8,.18))
     box('Traffic signs',black,x,2.40,z,.62,.62,.06)
     face_panel('Traffic signs',cross_sign,x,2.40,z+.039,.56,.56,1)
     face_panel('Traffic signs',cross_sign,x,2.40,z-.039,.56,.56,-1)
@@ -460,6 +461,14 @@ for xx in (-44,-12,12,44):
     box(pole_group,light,xx,5.1,55,.5,.1,.3)
 corner_sign=sign('МАГАЗИН',(45,75,60))
 face_panel('NewQuarter',corner_sign,-25,2.8,56.94,4,.65,-1)
+# Roundabout at the former northern building site.
+cyl('Roundabout',asphalt,0,.025,-45,9,.06,64)
+cyl('Roundabout',curb,0,.12,-45,3.8,.24,64)
+cyl('Roundabout',pavement,0,.25,-45,3.55,.10,64)
+colliders.append((0,.14,-45,7.2,.28,7.2))
+for k in range(24):
+    a=2*math.pi*k/24
+    box('Roundabout',white,math.cos(a)*7,.065,-45+math.sin(a)*7,.28,.009,.28)
 # Northern residential street within the existing playable boundary.
 box('NorthStreet',asphalt,0,.012,-55,128,.065,7,4)
 for xx in range(-60,61,6):
@@ -847,6 +856,17 @@ def mesh(name,gm):
         ix=accessor(array.array('I',idx).tobytes(),'SCALAR',len(idx),5125,34963)
         prim.append({'attributes':{'POSITION':ac,'NORMAL':no,'TEXCOORD_0':uv},'indices':ix,'material':material,'mode':4})
     g['meshes'].append({'name':name,'primitives':prim});return len(g['meshes'])-1
+# Separate animated trunk lids, smoke and cargo for vehicle poses.
+smokeGrey=mat('Engine smoke grey',(.48,.49,.50),1)
+smokeDark=mat('Engine smoke dark',(.12,.13,.14),1)
+for i in range(9):
+    box('TrunkLid'+str(i),steel,0,0,.48,1.68,.065,.96)
+    ellipsoid('SmokeGrey'+str(i),smokeGrey,0,0,0,.24,.22,.24,10,6)
+    ellipsoid('SmokeDark'+str(i),smokeDark,0,0,0,.24,.22,.24,10,6)
+    box('Cargo'+str(i),garagePaint,0,0,0,.48,.26,.34)
+    box('CargoFood'+str(i),workRed,0,0,0,.32,.28,.30)
+    box('CargoKeys'+str(i),chrome,0,0,0,.16,.025,.10)
+    box('CargoUniform'+str(i),police_blue,0,0,0,.50,.10,.35)
 for name,gm in groups.items():
     if name not in ('PoliceLivery','BeaconRedMesh','BeaconBlueMesh'):node(name,mesh(name,gm),scene=True)
 from import_models import ModelLibrary
@@ -1137,5 +1157,6 @@ for name,baseHz,decay in [('pistol',145,.058),('rifle',94,.083)]:
     if __import__('sys').byteorder!='little':samples.byteswap()
     with wave.open(str(out/(name+'.wav')),'wb') as f:
         f.setparams((1,2,rate,0,'NONE','not compressed'));f.writeframes(samples.tobytes())
+
 
 
