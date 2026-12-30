@@ -1157,7 +1157,7 @@ struct Game {
         out[23]=static_cast<float>(policeState);out[24]=jumpY;out[25]=atPump()?1.f:0.f;
         out[26]=crouch&&!inCar?1.f:0.f;out[27]=worldTime;
         out[86]=weaponConfiscated?1.f:0.f;out[87]=float(pendingFine);out[88]=float(stopReason);
-        out[89]=fineDue?1.f:0.f;out[135]=communityWork?1.f:0.f;out[136]=float(trashMask);out[137]=float(prepaidFuel[0]);out[138]=float(prepaidFuel[1]);out[139]=engineRunning?1.f:0.f;out[140]=starterTime;out[141]=playerBeacon?1.f:0.f;out[142]=yardGateLift;for(int k=0;k<2;k++){bool occupied=inCar&&activeCar==7+k;out[143+k*3]=occupied?carX:yardCars[k].x;out[144+k*3]=occupied?carZ:yardCars[k].z;out[145+k*3]=occupied?carYaw:yardCars[k].yaw;}
+        out[89]=fineDue?1.f:0.f;out[135]=communityWork?1.f:0.f;out[136]=float(trashMask);out[137]=float(prepaidFuel[0]);out[138]=float(prepaidFuel[1]);out[139]=engineRunning?1.f:0.f;out[140]=starterTime;out[225]=(inCar&&(preciseFuel<=0||noseDamage[activeCar]>=.85f))?1.f:0.f;out[141]=playerBeacon?1.f:0.f;out[142]=yardGateLift;for(int k=0;k<2;k++){bool occupied=inCar&&activeCar==7+k;out[143+k*3]=occupied?carX:yardCars[k].x;out[144+k*3]=occupied?carZ:yardCars[k].z;out[145+k*3]=occupied?carYaw:yardCars[k].yaw;}
         for(size_t i=0;i<poles.size();i++){
             int k=i<15?90+i*3:149+(i-15)*3;out[k]=poles[i].angle;out[k+1]=poles[i].dx;out[k+2]=poles[i].dz;
         }
@@ -1199,9 +1199,9 @@ extern "C" JNIEXPORT jlong JNICALL Java_ru_district_game_MainActivity_nativeCrea
     return reinterpret_cast<jlong>(new Game(boxes));
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeStep(JNIEnv* env,jclass,jlong ptr,jfloat dt,jfloat side,jfloat forward,jfloat dx,jfloat dy,jboolean sprint,jboolean third,jboolean enter,jint flags,jfloatArray output){
-    if(!ptr)return;float result[225]{};
+    if(!ptr)return;float result[226]{};
     reinterpret_cast<Game*>(ptr)->step(dt,side,forward,dx,dy,sprint,third,enter,flags,result);
-    env->SetFloatArrayRegion(output,0,std::min<jsize>(225,env->GetArrayLength(output)),result);
+    env->SetFloatArrayRegion(output,0,std::min<jsize>(226,env->GetArrayLength(output)),result);
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong ptr){
     delete reinterpret_cast<Game*>(ptr);
