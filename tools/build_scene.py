@@ -930,7 +930,7 @@ for i,xx in enumerate((-64,-58)):
         extras.append(node(name,mesh(name,shifted)))
     models.instance('sedan','YardPolice'+str(i),(xx,0,64),rotation=(0,1,0,0),scale=(.975,1,.93),paint=(.72,.74,.72),extra=extras)
 models.instance('inspector','YardGuard',(-64.8,0,55.8))
-models.instance('inspector','PlayerDisguise',(0,-100,0))
+models.instance('inspector','PlayerDisguise',(0,0,0))
 models.instance('inspector','Inspector')
 models.instance('inspector','DutyOfficer')
 for i in range(2):
