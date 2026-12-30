@@ -525,6 +525,9 @@ for xx,width in ((-67.45,2.1),(-63.8,.4),(-56,5)):
 box('GuardTurnstile',concrete,-65.55,.10,54.8,.52,.20,.65)
 box('GuardTurnstile',steel,-65.55,.58,54.8,.32,1.0,.38)
 box('GuardTurnstile',stationGreen,-65.55,1.10,54.8,.34,.08,.40)
+# Close the gap to the right of the turnstile, leaving its passage open.
+box('GuardTurnstile',steel,-63.95,1.15,54.8,.72,2.3,.16,solid=True)
+box('GuardTurnstile',steel,-64.30,1.15,54.4,.15,2.3,.8,solid=True)
 for yy in (.75,.92,1.08):
     box('GuardTurnstile',steel,-65.12,yy,54.8,.70,.05,.05)
 colliders.append((-65.55,.55,54.8,.32,1.1,.38))
@@ -1134,4 +1137,5 @@ for name,baseHz,decay in [('pistol',145,.058),('rifle',94,.083)]:
     if __import__('sys').byteorder!='little':samples.byteswap()
     with wave.open(str(out/(name+'.wav')),'wb') as f:
         f.setparams((1,2,rate,0,'NONE','not compressed'));f.writeframes(samples.tobytes())
+
 
