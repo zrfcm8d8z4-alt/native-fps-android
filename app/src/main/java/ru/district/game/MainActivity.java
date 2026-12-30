@@ -629,7 +629,7 @@ public final class MainActivity extends Activity {
             fog.density=weather==3?.035f:weather==1?.009f:weather==2?.014f:.003f;
             fog.distance=weather==0?32f:3f;
             fog.heightFalloff=.025f;
-            fog.color=new float[]{.012f+.53f*daylight,.019f+.59f*daylight,.035f+.65f*daylight};
+            fog.color[0]=.012f+.53f*daylight;fog.color[1]=.019f+.59f*daylight;fog.color[2]=.035f+.65f*daylight;
             view.setFogOptions(fog);
             boolean night=daylight<.16f;
             float outdoorPower=night?1f:Math.max(0f,Math.min(1f,(.33f-daylight)/.17f));
@@ -1363,6 +1363,7 @@ public final class MainActivity extends Activity {
         int leftId=-1,rightId=-1,gasId=-1,brakeId=-1,crouchId=-1,handId=-1,fuelId=-1;
         boolean crouching=false,jumpPulse=false,handbrake=false,refueling=false;
         final Paint weatherPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final RectF mapBounds=new RectF();
         final float[] particles=new float[180];
         float weatherT=0;
         {java.util.Random r=new java.util.Random(43);for(int i=0;i<particles.length;i++)particles[i]=r.nextFloat();}
@@ -1501,7 +1502,7 @@ public final class MainActivity extends Activity {
             p.setColor(0xaaffffff);c.drawCircle(w/2,h/2,dp(1.7f),p);
         }
         void drawMap(Canvas c,float left,float top,float size,boolean large){
-            c.save();RectF bounds=new RectF(left,top,left+size,top+size);
+            c.save();RectF bounds=mapBounds;bounds.set(left,top,left+size,top+size);
             Path clip=new Path();clip.addRoundRect(bounds,dp(10),dp(10),Path.Direction.CW);c.clipPath(clip);
             c.drawColor(0xff292b2d);
             float scale=size/144f,cx=left+size/2,cy=top+size/2;
