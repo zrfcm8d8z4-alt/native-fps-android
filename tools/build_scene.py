@@ -436,8 +436,8 @@ for side in (-1,1):
 box('PoliceLivery',black,-9.4,1.49,6,1.12,.07,.29)
 bar_red=mat('Red lightbar lens',(.36,.012,.02),.22)
 bar_blue=mat('Blue lightbar lens',(.012,.035,.40),.22)
-led_red=mat('Red LED strobe',(1,.015,.025),.24,emissive=(5,.025,.04))
-led_blue=mat('Blue LED strobe',(.025,.16,1),.24,emissive=(.04,.35,5))
+led_red=mat('Red LED strobe',(1,.015,.025),.24,emissive=(.65,.008,.012))
+led_blue=mat('Blue LED strobe',(.025,.16,1),.24,emissive=(.008,.055,.75))
 for side,lens,led,name in [(-1,bar_red,led_red,'BeaconRedMesh'),(1,bar_blue,led_blue,'BeaconBlueMesh')]:
     bx=-9.4+side*.28
     box('PoliceLivery',lens,bx,1.58,6,.53,.13,.28)
