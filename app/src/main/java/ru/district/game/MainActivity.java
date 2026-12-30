@@ -903,8 +903,8 @@ public final class MainActivity extends Activity {
             }
         }
         panelCacheReady=true;
-        for(int i=0;i<2;i++)if(yardVehicles[i]!=0){Matrix.setIdentityM(tempMatrix,0);Matrix.translateM(tempMatrix,0,gameState[143+i*3],0,gameState[144+i*3]);Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(gameState[145+i*3]),0,1,0);Matrix.translateM(tempMatrix,0,64-i*6,0,-64);tm.setTransform(tm.getInstance(yardVehicles[i]),tempMatrix);}
-        if(policeCar!=0){
+        for(int i=0;i<2;i++)if(yardVehicles[i]!=0&&poseChanged(i,gameState[143+i*3],gameState[144+i*3],gameState[145+i*3])){Matrix.setIdentityM(tempMatrix,0);Matrix.translateM(tempMatrix,0,gameState[143+i*3],0,gameState[144+i*3]);Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(gameState[145+i*3]),0,1,0);Matrix.translateM(tempMatrix,0,64-i*6,0,-64);tm.setTransform(tm.getInstance(yardVehicles[i]),tempMatrix);}
+        if(policeCar!=0&&poseChanged(2,gameState[20],gameState[21],gameState[22])){
             Matrix.setIdentityM(tempMatrix,0);
             Matrix.translateM(tempMatrix,0,gameState[20],0,gameState[21]);
             Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(gameState[22]),0,1,0);
@@ -994,6 +994,8 @@ public final class MainActivity extends Activity {
         int e=asset.getFirstEntityByName("CarFallback"+car+"_"+part);
         if(e!=0 && !brokenWindowEntities.contains(e)){brokenWindowEntities.add(e);scene.removeEntity(e);}
     }
+    private final float[][] policePoseCache={{Float.NaN,0,0},{Float.NaN,0,0},{Float.NaN,0,0}};
+    private boolean poseChanged(int i,float x,float z,float yaw){float[] p=policePoseCache[i];if(p[0]==x&&p[1]==z&&p[2]==yaw)return false;p[0]=x;p[1]=z;p[2]=yaw;return true;}
     private void translateNode(TransformManager tm,int entity,float x,float y,float z){
         if(entity==0)return;
         float[] old=stationaryTransforms.get(entity);
