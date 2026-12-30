@@ -66,6 +66,7 @@ struct Game {
     int interior=0;float returnX=0,returnZ=0,health=100,brakeLevel=0;
     float damage[9]{},impact=0;
     float hiddenFromPolice=0;
+    bool workshopRequested=false;
     float evasion=0,cellTime=0,gateLift=0,officerX=-7.65f,officerZ=6.1f,officerYaw=0;
     BodyID gateBody,yardGateBody; bool hasGate=false,hasYardGate=false; float yardGateLift=0; bool uniformAccess=false;
     float yardGrace=5.f; bool yardReported=false;
@@ -696,8 +697,11 @@ struct Game {
         if(flags&32768)repairCar();
         if(flags&256)repaint((flags>>9)&7);
         if(policeState==3){side=forward=0;jump=enter=false;}
-        float targetGate=(!interior && ((inCar && std::hypot(x-30,z-42)<11) ||
-            (std::abs(x-30)<3.3f && z>33 && z<44)))?3.3f:0.f;
+        float gx=inCar?carX:x,gz=inCar?carZ:z;
+        bool nearWorkshop=!interior&&std::hypot(gx-30,gz-42)<11.f;
+        if(!nearWorkshop)workshopRequested=false;
+        if(nearWorkshop&&inCar&&(flags&268435456))workshopRequested=true;
+        float targetGate=workshopRequested&&nearWorkshop?3.3f:0.f;
         float nextGate=gateLift+std::clamp(targetGate-gateLift,-dt*2.8f,dt*2.8f);
         if(hasGate && nextGate!=gateLift)
             physics.GetBodyInterface().SetPositionAndRotation(gateBody,RVec3(30,1.52f+nextGate,42),Quat::sIdentity(),EActivation::DontActivate);
