@@ -1,6 +1,6 @@
 # Двор 01 — Android visual prototype
 
-Original offline Russian neighborhood, Android ARM64. Native C++20 simulation and collision queries via Jolt Physics, Recast walkability grid scaffold, Filament 1.56.0 on Vulkan (Android Java platform bridge); no Godot, Unity or web view.
+Original offline Russian neighborhood, Android ARM64. Native C++20 simulation and collision queries via Jolt Physics, Recast walkability grid scaffold, Filament 1.66.0 on OpenGL ES (Android Java platform bridge); no Godot, Unity or web view.
 
 ## Build
 Public GitHub Actions workflow builds a signed Android debug APK, uploads an artifact and publishes a prerelease. No paid services or game server required. Assets are generated and included in the APK at build time. For a local Android SDK environment: `python3 tools/build_scene.py`, then `gradle :app:assembleDebug`.

@@ -28,3 +28,8 @@ FetchContent_MakeAvailable(jolt recast)
 add_library(district SHARED game.cpp)
 target_compile_features(district PRIVATE cxx_std_20)
 target_link_libraries(district PRIVATE Jolt Recast Detour android log)
+
+# APKs use debug signing, but the per-frame native code must not run at -O0.
+foreach(game_target district Jolt Recast Detour)
+  target_compile_options(${game_target} PRIVATE $<$<CONFIG:Debug>:-O2>)
+endforeach()
