@@ -802,7 +802,7 @@ public final class MainActivity extends Activity {
         }).setNegativeButton("Закрыть",null).show();
     }
     private void showAdvancedGraphics(){
-        String[] items={"Разрешение рендеринга","Динамическое разрешение","Сглаживание FXAA","Контактные тени SSAO","Качество SSAO","Радиус SSAO","Интенсивность SSAO","Тени от источников света","Постобработка","Лимит FPS","Дальность прорисовки","Сброс графики","Разрешение теней","Дальность теней","Экранные отражения SSR","Свечение Bloom","Мониторинг производительности"};
+        String[] items={"Разрешение рендеринга","Динамическое разрешение","Сглаживание FXAA","Контактные тени SSAO","Качество SSAO","Радиус SSAO","Интенсивность SSAO","Тени от источников света","Постобработка","Лимит FPS","Дальность прорисовки","Сброс графики","Разрешение теней","Дальность теней","Экранные отражения SSR","Свечение Bloom","Мониторинг производительности","Частицы погоды","Автооптимизация разрешения"};
         new AlertDialog.Builder(this).setTitle("Расширенные настройки графики").setItems(items,(d,w)->{
             switch(w){
                 case 0: graphicsChoice(items[w],"scale",new String[]{"65%","78%","85%","100%"},quality==0?1:3);break;
@@ -822,6 +822,8 @@ public final class MainActivity extends Activity {
                 case 14: graphicsChoice(items[w],"ssr",new String[]{"Выкл.","Вкл."},0);break;
                 case 15: graphicsChoice(items[w],"bloom",new String[]{"Выкл.","Вкл."},0);break;
                 case 16: graphicsChoice(items[w],"monitor",new String[]{"Только FPS","FPS и память"},0);break;
+                case 17: graphicsChoice(items[w],"particles",new String[]{"0%","25%","50%","75%","100%"},quality==0?2:4);break;
+                case 18: graphicsChoice(items[w],"auto",new String[]{"Выкл.","Авто • только разрешение"},0);break;
             }
         }).setNegativeButton("Закрыть",null).show();
     }
@@ -829,7 +831,7 @@ public final class MainActivity extends Activity {
         quality=value;
         if(!safeMode){
             android.content.SharedPreferences.Editor e=getPreferences(0).edit().putInt("gfx_preset",value);
-            for(String key:new String[]{"scale","dynamic","aa","ao","aoquality","aoradius","aointensity","shadows","post","shadowmap","shadowfar","ssr","bloom","monitor"})e.remove("gfx_"+key);
+            for(String key:new String[]{"scale","dynamic","aa","ao","aoquality","aoradius","aointensity","shadows","post","shadowmap","shadowfar","ssr","bloom","monitor","particles","auto"})e.remove("gfx_"+key);
             e.apply();
         }
         applyGraphics();
@@ -837,7 +839,7 @@ public final class MainActivity extends Activity {
     private void applyGraphics(){
         if(view==null)return;
         float scale=new float[]{.65f,.78f,.85f,1f}[Math.max(0,Math.min(3,graphicsOption("scale",quality==0?1:3)))];
-        boolean dynamic=graphicsOption("dynamic",quality==0?1:0)==1;
+        boolean dynamic=graphicsOption("dynamic",quality==0?1:0)==1||graphicsOption("auto",0)==1;
         com.google.android.filament.View.DynamicResolutionOptions dr=new com.google.android.filament.View.DynamicResolutionOptions();
         dr.enabled=!safeMode&&(dynamic||scale<1f);dr.minScale=dynamic?Math.min(.65f,scale):scale;dr.maxScale=scale;dr.quality=com.google.android.filament.View.QualityLevel.MEDIUM;
         view.setDynamicResolutionOptions(dr);
@@ -1521,7 +1523,7 @@ public final class MainActivity extends Activity {
             weatherPaint.setColor(nightVisible?0xff697889:weather==1?0x779bb0bc:0xcce7eef1);
             weatherPaint.setAlpha((int)((weather==1?119:204)*weatherBlend));
             weatherPaint.setStrokeWidth(dp(1));
-            int count=quality==0?40:75;
+            int count=75*Math.max(0,Math.min(4,graphicsOption("particles",quality==0?2:4)))/4;
             for(int i=0;i<count;i++){
                 float speed=weather==1?(.72f+particles[i+75]*.55f):(.11f+particles[i+75]*.16f);
                 float y=((particles[i+75]+weatherT*speed)%1f)*h;
