@@ -536,7 +536,7 @@ box('GuardTurnstile',steel,-65.55,.58,54.8,.32,1.0,.38)
 box('GuardTurnstile',stationGreen,-65.55,1.10,54.8,.34,.08,.40)
 # Close the gap to the right of the turnstile, leaving its passage open.
 box('GuardTurnstile',steel,-63.95,1.25,54.8,.90,2.5,.16,solid=True)
-box('GuardTurnstile',steel,-63.95,1.25,54,.90,2.5,.16,solid=True)
+box('GuardTurnstile',steel,-63.65,1.25,54,.70,2.5,.16,solid=True)
 for yy in (2.18,2.34,2.50):
     box('GuardTurnstile',steel,-63.95,yy,54,.90,.025,.025)
     box('GuardTurnstile',steel,-64.30,yy,54.4,.025,.025,.8)
@@ -568,7 +568,10 @@ for zz,center,length in ((68,-61,15),(54,-66,5),(54,-56,5)):
             box('PoliceYard',steel,xx,yy,zz,.035,.025,.13)
             box('PoliceYard',steel,xx,yy,zz,.035,.12,.025)
 box('PoliceYard',concrete,-64.8,.12,55.8,2.1,.24,2.5)
-box('PoliceYard',concrete,-64.8,1.15,57,2.1,2.3,.16,solid=True)
+# Rear pedestrian door for the guard; the street-side right wall is closed.
+box('PoliceYard',concrete,-65.6125,1.15,57,.475,2.3,.16,solid=True)
+box('PoliceYard',concrete,-63.9875,1.15,57,.475,2.3,.16,solid=True)
+box('PoliceYard',concrete,-63.75,1.15,55.90,.15,2.3,2.2,solid=True)
 box('PoliceYard',steel,-65.8,1.15,55.8,.15,2.3,2.5,solid=True)
 box('PoliceYard',steel,-64.8,2.4,55.8,2.4,.18,2.8)
 box('PoliceYard',concrete,-63.5,.55,54,.35,1.1,.35,solid=True)
