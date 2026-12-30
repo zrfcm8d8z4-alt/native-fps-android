@@ -1154,6 +1154,12 @@ def append_polyhaven_model(asset_id,position):
     images=[dep(i['uri']) if 'uri' in i else None for i in src.get('images',[])]
     if src.get('skins') or src.get('animations'):raise ValueError('Expected static prop')
     if src.get('extensionsRequired'):raise ValueError('Unsupported requiring extensions')
+    if any(p.get('extensions') for m in src.get('meshes',[]) for p in m['primitives']):
+        raise ValueError('Unsupported optional lamp primitive extensions')
+    if any(not all(k in src['accessors'][p['attributes']['POSITION']] for k in ('min','max'))
+           for m in src.get('meshes',[]) for p in m['primitives']):
+        raise ValueError('Optional lamp has no position bounds')
+
     keys=['bufferViews','accessors','images','samplers','textures','materials','meshes','nodes'];off={k:len(g[k]) for k in keys}
     bo=[]
     for b in buffers:
@@ -1291,3 +1297,10 @@ for failed in (False,True):
     if __import__('sys').byteorder!='little':samples.byteswap()
     with wave.open(str(out/('starter_failed.wav' if failed else 'starter.wav')),'wb') as f:
         f.setparams((1,2,rate,0,'NONE','not compressed'));f.writeframes(samples.tobytes())
+
+# Precompute collision data once at build time, then package independently loadable districts.
+values=[round(v,4) for row in colliders for v in row]
+(out/'colliders.bin').write_bytes(struct.pack('<%df'%len(values),*values))
+from split_scene import split
+split(out/'street.glb',out)
+(out/'street.glb').replace(cache/'street_full.glb')

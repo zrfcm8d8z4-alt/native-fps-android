@@ -1,7 +1,7 @@
 from pathlib import Path
 import struct,json
 p=Path(__file__).resolve().parents[1]/'app/src/main/assets'
-b=(p/'street.glb').read_bytes()
+b=(Path(__file__).resolve().parents[1]/'tools/cache/street_full.glb').read_bytes()
 magic,version,size=struct.unpack_from('<4sII',b);assert magic==b'glTF' and version==2 and size==len(b)
 n,t=struct.unpack_from('<I4s',b,12);assert t==b'JSON'
 j=json.loads(b[20:20+n]);bn,bt=struct.unpack_from('<I4s',b,20+n);assert bt==b'BIN\0' and bn==j['buffers'][0]['byteLength']
@@ -53,3 +53,28 @@ assert any(abs(b[0]-192.35)<.02 and abs(b[2]-3.75)<.01 and b[3]>=1.4 for b in bo
 print('15 independent lamp nodes, duty officer and service-window collision verified.')
 
 assert 'WetPatches' not in names, 'Rectangular wet overlays must remain removed'
+
+# Every source node must survive partitioning exactly once.
+from collections import Counter
+original=Counter(n.get('name','') for n in j['nodes'])
+partitioned=Counter()
+for i in range(3):
+    part=(p/('district%d.glb'%i)).read_bytes()
+    magic,version,total=struct.unpack_from('<4sII',part)
+    assert magic==b'glTF' and version==2 and total==len(part)
+    size,kind=struct.unpack_from('<I4s',part,12);assert kind==b'JSON'
+    scene=json.loads(part[20:20+size])
+    length,kind=struct.unpack_from('<I4s',part,20+size);assert kind==b'BIN\0'
+    assert all(v.get('byteOffset',0)+v['byteLength']<=length for v in scene['bufferViews'])
+    for mesh in scene.get('meshes',[]):
+        for primitive in mesh['primitives']:
+            assert all(0<=a<len(scene['accessors']) for a in primitive['attributes'].values())
+            if 'indices' in primitive:assert primitive['indices']<len(scene['accessors'])
+            if 'material' in primitive:assert primitive['material']<len(scene['materials'])
+    partitioned.update(n.get('name','') for n in scene['nodes'])
+assert partitioned==original, 'District partition lost or duplicated nodes'
+import array
+binary=(p/'colliders.bin').read_bytes()
+assert len(binary)==len(coll)*4
+assert all(abs(a-b)<0.0001 for a,b in zip(struct.unpack('<%df'%len(coll),binary),coll))
+print('District partitions and precomputed collision cache verified.')
