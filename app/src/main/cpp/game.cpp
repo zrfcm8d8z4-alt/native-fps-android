@@ -453,11 +453,35 @@ struct Game {
     void policeStep(float dt) {
         for(float &t:npcFall)t=std::max(0.f,t-dt);
         float px=inCar?carX:x,pz=inCar?carZ:z;
-        if(!interior&&(wanted>0||pendingFine>0)&&guardWitness(px,pz)){guardChasing=true;guardGoalX=px;guardGoalZ=pz;}
-        if(interior||(wanted==0&&pendingFine==0)){guardChasing=false;guardGoalX=-64.8f;guardGoalZ=55.8f;}
+        if(!interior&&(wanted>0||pendingFine>0)&&guardWitness(px,pz))guardChasing=true;
+        if(interior||(wanted==0&&pendingFine==0))guardChasing=false;
+        if(guardChasing){
+            if(inCar){
+                guardGoalX=carX-1.8f*std::cos(carYaw);
+                guardGoalZ=carZ-1.8f*std::sin(carYaw);
+            }else{guardGoalX=px;guardGoalZ=pz;}
+        }else{
+            // Return through the pedestrian entrance before approaching the booth.
+            bool outside=guardZ<54.45f;
+            guardGoalX=outside?-64.8f:-64.8f;
+            guardGoalZ=outside?53.85f:55.8f;
+            if(outside&&std::abs(guardX+64.8f)<.5f&&guardZ>53.5f)guardGoalZ=55.8f;
+        }
         float gdx=guardGoalX-guardX,gdz=guardGoalZ-guardZ,gd=std::hypot(gdx,gdz);
-        if(npcFall[5]<=0&&gd>.25f&&policeState!=3){float angle=std::atan2(gdx,-gdz);float stride=std::min(gd,dt*(guardChasing?3.5f:1.6f));for(float turn:{0.f,.65f,-.65f,1.3f,-1.3f,2.f,-2.f}){float a=angle+turn,nx=guardX+std::sin(a)*stride,nz=guardZ-std::cos(a)*stride;if(pedestrianClear(nx,nz)&&ray(guardX,1.f,guardZ,nx-guardX,0,nz-guardZ)>.98f){guardX=nx;guardZ=nz;guardYaw=a;break;}}}
-        if(npcFall[5]<=0&&policeState!=3&&guardChasing&&!interior&&!inCar&&(wanted>0||pendingFine>0)&&std::hypot(px-guardX,pz-guardZ)<1.25f&&guardWitness(px,pz)){policeState=3;footVX=footVZ=0;return;}
+        if(npcFall[5]<=0&&gd>.20f&&policeState!=3){
+            float angle=std::atan2(gdx,-gdz),stride=std::min(gd,dt*(guardChasing?3.5f:1.6f));
+            for(float turn:{0.f,.65f,-.65f,1.3f,-1.3f,2.f,-2.f}){
+                float a=angle+turn,nx=guardX+std::sin(a)*stride,nz=guardZ-std::cos(a)*stride;
+                if(pedestrianClear(nx,nz)&&ray(guardX,1.f,guardZ,nx-guardX,0,nz-guardZ)>.98f){
+                    guardX=nx;guardZ=nz;guardYaw=a;break;
+                }
+            }
+        }
+        if(npcFall[5]<=0&&policeState!=3&&guardChasing&&!interior&&(wanted>0||pendingFine>0)){
+            bool reached=inCar?(std::hypot(guardX-guardGoalX,guardZ-guardGoalZ)<.85f&&std::abs(carVelocity)<.55f)
+                :std::hypot(px-guardX,pz-guardZ)<1.25f;
+            if(reached){policeState=3;footVX=footVZ=0;return;}
+        }
         if(wanted>0&&policeState!=3&&!policeWitness(px,pz)){
             hiddenFromPolice=std::min(70.f,hiddenFromPolice+dt);
             if(hiddenFromPolice>=70.f){hiddenFromPolice=0;clearCase();return;}
@@ -919,4 +943,5 @@ extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeShoot
         }
     }
 }
+
 
