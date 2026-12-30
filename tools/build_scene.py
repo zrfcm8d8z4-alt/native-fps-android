@@ -708,6 +708,56 @@ for idx in range(1,7):
         face_panel(group,sign('ВЫХОД',(35,90,55)),xx+4.85,2.2,1.6,.8,.25,-1)
         box(group,light,xx,3.26,2.2,2.0,.06,.36)
         box(group,light,xx,3.26,4.4,2.0,.06,.28)
+        # Fine station furnishings, kept against existing walls and furniture.
+        trim=mat('Police interior grey blue trim',(.19,.25,.30),.78)
+        paper=mat('Police paperwork ivory',(.82,.81,.74),.92)
+        screen=mat('Duty computer display',(.045,.09,.13),.42,emissive=(.12,.22,.30))
+        box(group,screen,xx-.83,1.37,3.963,.47,.30,.012)
+        for k in range(5):
+            box(group,white,xx-.83,1.47-k*.045,3.955,.32,.009,.006)
+        for row in range(4):
+            for col in range(11):
+                box(group,trim,xx-1.04+col*.039,.932,3.87+row*.036,.031,.009,.025)
+        for k in range(4):
+            box(group,paper,xx+.70,.94+k*.008,4.02,.36,.006,.25)
+        box(group,black,xx+1.05,1.015,4.03,.19,.05,.065)
+        for row in range(3):
+            for col in range(3):
+                box(group,trim,xx+.99+col*.05,.995,3.98+row*.045,.026,.008,.024)
+        box(group,steel,xx+.20,.55,4.02,.045,.50,.32)
+        box(group,steel,xx-1.15,.42,4.02,.055,.78,.32)
+        # Reception window frame, service notices and protective counter edging.
+        box(group,trim,xx,1.19,3.39,3.45,.045,.045)
+        face_panel(group,sign('ПРИЁМ ГРАЖДАН',(38,60,82)),xx,1.0,3.645,1.25,.22,-1)
+        face_panel(group,sign('ДЕЖУРНЫЙ',(38,60,82)),xx+.92,1.35,3.64,.65,.16,-1)
+        face_panel(group,sign('112  •  102',(38,60,82)),xx-3.25,1.10,3.57,1.5,.20,-1)
+        for dx in (-3.8,-2.9):
+            for side in (-1,1):
+                box(group,steel,xx+dx+side*.36,.68,2.9,.035,.28,.035)
+                box(group,black,xx+dx+side*.36,.82,2.9,.065,.045,.37)
+        # Wall clock, signs and low-profile fixtures.
+        box(group,black,xx+1.05,2.98,3.62,.34,.34,.055)
+        box(group,white,xx+1.05,2.98,3.585,.29,.29,.015)
+        box(group,black,xx+1.05,3.025,3.57,.013,.10,.009)
+        box(group,black,xx+1.09,2.98,3.57,.09,.012,.009)
+        face_panel(group,sign('КАМЕРА',(55,63,70)),xx,2.55,.085,1.0,.22,1)
+        for dx in (-2.9,-1.1):
+            box(group,trim,xx+dx,.61,-3,.10,.10,.62)
+        # Locker doors: vents, hinges, handles and numbering.
+        for n,zz in enumerate((.2,1.2,2.2,3.2)):
+            box('LockerRoom',trim,181.012,1.05,zz,.025,1.98,.77)
+            for yy in (1.72,1.78,1.84,.26,.32,.38):
+                box('LockerRoom',black,181.03,yy,zz,.014,.017,.32)
+            for yy in (.35,1.7):
+                box('LockerRoom',steel,181.04,yy,zz-.35,.055,.12,.045)
+            box('LockerRoom',steel,181.055,1.10,zz+.25,.055,.16,.045)
+            box('LockerRoom',paper,181.04,1.50,zz,.012,.12,.16)
+        for bx in (181.5,183.5):
+            for bz in (3.38,3.82):
+                box('LockerRoom',steel,bx,.24,bz,.055,.45,.055)
+        for bx in (181.4,182.0,182.6,183.2):
+            box('LockerRoom',steel,bx,1.75,4.46,.045,.12,.13)
+        box('LockerRoom',trim,182.3,1.95,4.47,2.4,.07,.17)
         # Partition collision is provided by individual solid wall segments.
         box(group,steel,xx+3.7,.45,-3.8,.65,.9,.65)
         for yy in (.12,.24,.36):
