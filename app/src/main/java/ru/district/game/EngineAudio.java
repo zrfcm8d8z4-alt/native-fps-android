@@ -1,43 +1,48 @@
 package ru.district.game;
+
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
+import android.util.Log;
+
 final class EngineAudio {
-    private final AudioTrack[] tracks=new AudioTrack[6];
-    private int active=-1;
-    private float volume=1f;
-    void setVolume(float value){volume=Math.max(0f,Math.min(1f,value));}
-    private static final int RATE=22050;
-    private static final int[] BASE={46,53,60,42,66,49};
-    private AudioTrack create(int car){
-        AudioTrack t=null;
+    private static final int RATE=24000;
+    private volatile boolean running, enabled;
+    private volatile float speed, throttle, volume=1;
+    private volatile int car;
+    private Thread worker;
+    void setVolume(float v){volume=Math.max(0,Math.min(1,v));}
+    void update(boolean on,float velocity,float gas,int model){
+        speed=Math.abs(velocity);throttle=Math.abs(gas);car=Math.max(0,Math.min(5,model));enabled=on;
+        if(on && worker==null){
+            running=true;
+            worker=new Thread(this::stream,"DistrictEngine");worker.start();
+        }
+    }
+    private void stream(){
+        AudioTrack track=null;
         try{
-            short[] samples=new short[RATE];
-            for(int i=0;i<RATE;i++){
-                double p=2*Math.PI*BASE[car]*i/RATE;
-                double pulse=Math.sin(p)+(.25+.07*car)*Math.sin(2*p)+(.13+.04*(car%3))*Math.sin(3*p)+.12*Math.sin(5*p)+.07*Math.sin(2*Math.PI*(BASE[car]+3)*i/RATE);
-                samples[i]=(short)(pulse*3000);
+            int min=AudioTrack.getMinBufferSize(RATE,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT);
+            track=new AudioTrack(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build(),
+                new AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
+                Math.max(min,4096),AudioTrack.MODE_STREAM,android.media.AudioManager.AUDIO_SESSION_ID_GENERATE);
+            short[] buf=new short[512];double phase=0;float amp=0;track.play();
+            while(running){
+                int gear=Math.min(4,(int)(speed/18));
+                double hz=32+car*2.8+speed/(gear+1)*1.5+throttle*15;
+                float target=enabled?volume*(.34f+.20f*throttle):0;
+                for(int i=0;i<buf.length;i++){
+                    amp+=(target-amp)*.008f;phase+=2*Math.PI*hz/RATE;
+                    if(phase>Math.PI*2)phase-=Math.PI*2;
+                    double wave=Math.sin(phase)+.36*Math.sin(2*phase)+.19*Math.sin(3*phase)+.09*Math.sin(6*phase);
+                    buf[i]=(short)(wave*amp*9000);
+                }
+                if(track.write(buf,0,buf.length)<0)break;
             }
-            t=new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).setAudioFormat(new AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()).setBufferSizeInBytes(RATE*2).setTransferMode(AudioTrack.MODE_STATIC).build();
-            if(t.getState()!=AudioTrack.STATE_INITIALIZED||t.write(samples,0,samples.length)!=samples.length||t.setLoopPoints(0,samples.length,-1)!=0){t.release();return null;}
-            return t;
-        }catch(Exception e){if(t!=null)t.release();return null;}
+        }catch(Exception e){Log.w("District","Engine audio",e);}
+        finally{if(track!=null){try{track.stop();}catch(Exception ignored){}track.release();}worker=null;}
     }
-    void update(boolean enabled,float speed,float throttle){update(enabled,speed,throttle,0);}
-    void update(boolean enabled,float speed,float throttle,int car){
-        car=Math.max(0,Math.min(5,car));
-        try{
-            if(active>=0&&(!enabled||active!=car)){tracks[active].pause();active=-1;}
-            if(!enabled)return;
-            if(tracks[car]==null)tracks[car]=create(car);
-            AudioTrack t=tracks[car];if(t==null)return;
-            speed=Math.abs(speed);
-            int gear=Math.min(4,(int)(speed/18));
-            float rpm=800+speed/(gear+1)*(82+car*5)+Math.max(0,throttle)*(450+car*55);
-            t.setPlaybackRate((int)(RATE*Math.min(2.7f,Math.max(.7f,rpm/1400f))));
-            t.setVolume(volume*(.18f+Math.max(0,throttle)*.17f));
-            if(active!=car){t.play();active=car;}
-        }catch(Exception e){close();}
-    }
-    void close(){for(int i=0;i<tracks.length;i++){if(tracks[i]!=null){tracks[i].release();tracks[i]=null;}}active=-1;}
+    void close(){running=false;enabled=false;Thread t=worker;if(t!=null){try{t.join(500);}catch(InterruptedException e){Thread.currentThread().interrupt();}}}
 }
