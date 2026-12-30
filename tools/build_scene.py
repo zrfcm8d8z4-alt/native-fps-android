@@ -1003,9 +1003,34 @@ for n in g['nodes']:
         mins=[min(p[k::3]) for k in range(3)];maxs=[max(p[k::3]) for k in range(3)]
         prim['attributes']['POSITION']=accessor(array.array('f',p).tobytes(),'VEC3',len(p)//3,5126,34962,(mins,maxs))
     g['meshes'].append(model);n['mesh']=len(g['meshes'])-1
-models.instance('player-cycle','OfficerWalk')
-outfits.append(((.065,.11,.21),(.075,.10,.14)))
-dress('OfficerWalk',len(outfits)-1)
+# Animate the original inspector mesh, retaining its materials and textures.
+# Each pose bends the legs at the hips and swings the arms in opposition.
+for frame in range(9):
+    label='OfficerWalk_'+('Idle' if frame==8 else 'Walk'+str(frame))
+    first=len(g['nodes'])
+    models.instance('inspector',label)
+    phase=0 if frame==8 else math.sin(frame*math.pi/4)
+    for n in g['nodes'][first:]:
+        if 'mesh' not in n:continue
+        model=copy.deepcopy(g['meshes'][n['mesh']])
+        for prim in model['primitives']:
+            coords=array_values(prim['attributes']['POSITION'],'<fff')
+            p=[]
+            for x,y,z in coords:
+                side=1 if x>=0 else -1
+                leg=max(0,min(1,(.92-y)/.32))
+                arm=max(0,min(1,(abs(x)-.19)/.12))*max(0,min(1,(1.48-y)/.34))*max(0,min(1,(y-.75)/.22))
+                angle=phase*side*(.42*leg-.31*arm)
+                pivot=.88 if leg>0 else 1.40
+                if leg>0 or arm>0:
+                    dy=y-pivot
+                    ny=pivot+dy*math.cos(angle)-z*math.sin(angle)
+                    nz=dy*math.sin(angle)+z*math.cos(angle)
+                else:ny,nz=y,z
+                p.extend((x,ny,nz))
+            mins=[min(p[k::3]) for k in range(3)];maxs=[max(p[k::3]) for k in range(3)]
+            prim['attributes']['POSITION']=accessor(array.array('f',p).tobytes(),'VEC3',len(p)//3,5126,34962,(mins,maxs))
+        g['meshes'].append(model);n['mesh']=len(g['meshes'])-1
 # Match paint primitives by name offline, including paint on the articulated doors.
 paintRows=[]
 for n in g['nodes']:
@@ -1161,6 +1186,7 @@ for name,baseHz,decay in [('pistol',145,.058),('rifle',94,.083)]:
     if __import__('sys').byteorder!='little':samples.byteswap()
     with wave.open(str(out/(name+'.wav')),'wb') as f:
         f.setparams((1,2,rate,0,'NONE','not compressed'));f.writeframes(samples.tobytes())
+
 
 
 
