@@ -287,7 +287,15 @@ struct Game {
         }
     }
     bool atPump() const { return inCar && std::hypot(carX-47.f,carZ+11.f)<8.0f; }
+    float guardX=-64.8f,guardZ=55.8f,guardYaw=0,guardGoalX=-64.8f,guardGoalZ=55.8f;
+    bool guardChasing=false;
+    bool guardWitness(float tx,float tz)const{
+        float dx=tx-guardX,dz=tz-guardZ,d=std::hypot(dx,dz);
+        if(d>22.f)return false;if(d<1.f)return true;
+        return ray(guardX+dx/d*.35f,1.65f,guardZ+dz/d*.35f,dx/d*(d-.8f),0,dz/d*(d-.8f))>.98f;
+    }
     bool policeWitness(float tx,float tz)const{
+        if(!interior&&guardWitness(tx,tz))return true;
         bool foot=officerVisible();
         float px=foot?officerX:policeX,pz=foot?officerZ:policeZ,a=foot?officerYaw:policeYaw;
         float dx=tx-px,dz=tz-pz,d=std::hypot(dx,dz);
@@ -408,13 +416,18 @@ struct Game {
     }
     void policeStep(float dt) {
         float px=inCar?carX:x,pz=inCar?carZ:z;
+        if(!interior&&wanted>0&&guardWitness(px,pz)){guardChasing=true;guardGoalX=px;guardGoalZ=pz;}
+        if(interior||wanted==0){guardChasing=false;guardGoalX=-64.8f;guardGoalZ=55.8f;}
+        float gdx=guardGoalX-guardX,gdz=guardGoalZ-guardZ,gd=std::hypot(gdx,gdz);
+        if(gd>.25f){float angle=std::atan2(gdx,-gdz);float stride=std::min(gd,dt*(guardChasing?3.5f:1.6f));for(float turn:{0.f,.65f,-.65f,1.3f,-1.3f,2.f,-2.f}){float a=angle+turn,nx=guardX+std::sin(a)*stride,nz=guardZ-std::cos(a)*stride;if(pedestrianClear(nx,nz)&&ray(guardX,1.f,guardZ,nx-guardX,0,nz-guardZ)>.98f){guardX=nx;guardZ=nz;guardYaw=a;break;}}}
+        if(guardChasing&&!interior&&!inCar&&wanted>0&&std::hypot(px-guardX,pz-guardZ)<1.25f&&guardWitness(px,pz)){policeState=3;footVX=footVZ=0;return;}
         if(wanted>0&&policeState!=3&&!policeWitness(px,pz)){
             hiddenFromPolice=std::min(70.f,hiddenFromPolice+dt);
             if(hiddenFromPolice>=70.f){hiddenFromPolice=0;clearCase();return;}
         }else hiddenFromPolice=0;
         if(!uniformAccess&&!interior&&px>-68.4f&&px<-53.6f&&pz>54.15f&&pz<67.9f){
             float dx=px+64.8f,dz=pz-55.8f;
-            bool guardSees=std::hypot(dx,dz)<15.f&&ray(-64.8f,1.65f,55.8f,dx,0,dz)>.92f;
+            bool guardSees=guardWitness(px,pz);
             if(guardSees||policeWitness(px,pz)){wanted=std::max(wanted,2);if(policeState==0)policeState=1;}
         }
         if(inCar&&activeCar==6){
@@ -678,6 +691,7 @@ struct Game {
             physics.GetBodyInterface().SetPositionAndRotation(gateBody,RVec3(30,1.52f+nextGate,42),Quat::sIdentity(),EActivation::DontActivate);
         gateLift=nextGate;
         bool authorized=!(inCar&&activeCar==6)&&policeState==1&&std::hypot(policeX+61,policeZ-54)<4.0f;
+        authorized=authorized||(guardChasing&&std::hypot(guardX+61,guardZ-54)<3.f);
         authorized=authorized||(officerVisible()&&std::hypot(officerX+61,officerZ-54)<1.6f);
         authorized=authorized||(uniformAccess&&!interior&&std::hypot((inCar?carX:x)+61,(inCar?carZ:z)-54)<3.5f);
         authorized=authorized||((flags&134217728)&&inCar&&activeCar>=6&&std::hypot(carX+61,carZ-54)<5.f);
@@ -766,6 +780,7 @@ struct Game {
         }
         for(int i=6;i<9;i++){out[155+(i-6)*3]=damage[i];out[156+(i-6)*3]=noseDamage[i];out[157+(i-6)*3]=tailDamage[i];}
         for(int i=0;i<9;i++)for(int j=0;j<2;j++)out[164+i*2+j]=lampDamage[i][j];
+        out[182]=guardX;out[183]=guardZ;out[184]=guardYaw;
         out[85]=policeState==2?std::min(1.f,stopTimer/.48f):0.f;
         out[61]=evasion>0?evasion:(hiddenFromPolice>=10.f?hiddenFromPolice:0.f);out[62]=gateLift;out[63]=cellTime;
         out[64]=officerX;out[65]=officerZ;out[66]=officerYaw;
@@ -794,9 +809,9 @@ extern "C" JNIEXPORT jlong JNICALL Java_ru_district_game_MainActivity_nativeCrea
     return reinterpret_cast<jlong>(new Game(boxes));
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeStep(JNIEnv* env,jclass,jlong ptr,jfloat dt,jfloat side,jfloat forward,jfloat dx,jfloat dy,jboolean sprint,jboolean third,jboolean enter,jint flags,jfloatArray output){
-    if(!ptr)return;float result[182]{};
+    if(!ptr)return;float result[185]{};
     reinterpret_cast<Game*>(ptr)->step(dt,side,forward,dx,dy,sprint,third,enter,flags,result);
-    env->SetFloatArrayRegion(output,0,std::min<jsize>(182,env->GetArrayLength(output)),result);
+    env->SetFloatArrayRegion(output,0,std::min<jsize>(185,env->GetArrayLength(output)),result);
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong ptr){
     delete reinterpret_cast<Game*>(ptr);
