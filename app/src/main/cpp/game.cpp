@@ -78,7 +78,7 @@ struct Game {
     }
     void clearCase(){
         pendingFine=stopReason=0;wanted=policeState=0;stopTimer=evasion=violationCooldown=0;checkTimer=150;
-        officerX=policeX+1.75f;officerZ=policeZ;
+        officerX=policeX+1.75f;officerZ=policeZ;guardChasing=false;guardGoalX=-64.8f;guardGoalZ=55.8f;officerRouteActive=false;hiddenFromPolice=0;
     }
     void custody(bool bribe){
         if(policeState!=3 || (bribe && money<500))return;
@@ -132,11 +132,11 @@ struct Game {
         else if(action==4){
             if(interior==5 && fineDue)return;
             if(interior==2)interior=1;
-            else{interior=0;x=returnX;z=returnZ;jumpY=0;return;}
+            else{if(interior==5&&wanted==0&&!fineDue)clearCase();interior=0;x=returnX;z=returnZ;jumpY=0;return;}
         }else if(action==11){
             if(fineDue && communityWork && trashMask==1023){fineDue=false;communityWork=false;clearCase();}
             else if(fineDue && money<1000)communityWork=true;
-            else if(district::payStationFine(action,money,fineDue))communityWork=false;
+            else if(district::payStationFine(action,money,fineDue)){communityWork=false;clearCase();}
             return;
         }else if(action>=13&&action<=22&&communityWork&&fineDue){trashMask|=1<<(action-13);return;
         }else return;
@@ -270,7 +270,7 @@ struct Game {
             int index=nearestCar();if(index<0)return;
             activeCar=index;
             if(index==6){wanted=std::max(wanted,3);playerBeacon=false;carX=policeX;carZ=policeZ;carYaw=policeYaw;preciseFuel=policeFuel;parkedBody=policeBody;}
-            else{auto &car=index>=7?yardCars[index-7]:cars[index];if(index>=7){wanted=std::max(wanted,3);playerBeacon=false;policeState=1;}carX=car.x;carZ=car.z;carYaw=car.yaw;preciseFuel=car.fuel;parkedBody=car.body;}
+            else{auto &car=index>=7?yardCars[index-7]:cars[index];if(index>=7){if(!uniformAccess){wanted=std::max(wanted,3);policeState=1;}playerBeacon=false;}carX=car.x;carZ=car.z;carYaw=car.yaw;preciseFuel=car.fuel;parkedBody=car.body;}
             engineRunning=false;starterTime=0;
             bi.RemoveBody(parkedBody);carInWorld=false;inCar=true;
             steering=bodyRoll=bodyPitch=footVX=footVZ=0;motionYaw=carYaw;
