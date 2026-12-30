@@ -59,7 +59,7 @@ struct Game {
     bool carInWorld=false, inCar=false;
     float carX=9.4f,carZ=32.f,carYaw=0,carVelocity=0,fuel=45.f,carLook=0;
     float carCenterY=.68f;
-    float jumpY=0,jumpV=0,policeX=-9.4f,policeZ=6,policeYaw=0,policeWait=0,checkTimer=105,violationCooldown=0,stopTimer=0;
+    float jumpY=0,jumpV=0,policeX=-3.2f,policeZ=6,policeYaw=0,policeWait=0,checkTimer=105,violationCooldown=0,stopTimer=0;
     int trashMask=0; bool communityWork=false;
     bool weaponConfiscated=false; bool fineDue=false; float patrolClock=0;
     int pendingFine=0,stopReason=0;
@@ -71,7 +71,7 @@ struct Game {
     float damage[9]{},impact=0;
     float hiddenFromPolice=0;
     bool workshopRequested=false;
-    float evasion=0,cellTime=0,gateLift=0,officerX=-7.65f,officerZ=6.1f,officerYaw=0;
+    float evasion=0,cellTime=0,gateLift=0,officerX=-5.4f,officerZ=6.1f,officerYaw=0;
     BodyID gateBody,yardGateBody; bool hasGate=false,hasYardGate=false; float yardGateLift=0; bool uniformAccess=false;
     float yardGrace=5.f; bool yardReported=false;
     bool restrictedYard() const {
@@ -89,10 +89,10 @@ struct Game {
     }
     void clearCase(){
         pendingFine=stopReason=0;wanted=policeState=0;stopTimer=evasion=violationCooldown=0;checkTimer=150;
-        if(officerX<-900){officerX=policeX+1.75f;officerZ=policeZ;}
+        if(officerX<-900){officerX=policeX+std::copysign(2.2f,policeX);officerZ=policeZ;}
         policeState=std::hypot(officerX-policeX,officerZ-policeZ)>3.f?4:0;
         if(insidePoliceYard())yardReported=true;
-        guardChasing=false;guardGoalX=-64.8f;guardGoalZ=55.8f;officerPath=WalkRoute{};guardPath=WalkRoute{};hiddenFromPolice=0;
+        guardChasing=false;guardReturnStage=0;guardGoalX=-64.8f;guardGoalZ=55.8f;officerPath=WalkRoute{};guardPath=WalkRoute{};hiddenFromPolice=0;
     }
     void custody(bool bribe){
         if(policeState!=3 || (bribe && money<500))return;
@@ -229,6 +229,7 @@ struct Game {
             }
             if(std::abs(boxes[i]+9.4f)<.01f&&std::abs(boxes[i+2]-6.f)<.01f&&boxes[i+3]>1.5f&&boxes[i+5]>3.f){
                 policeBody=id;hasPoliceBody=true;
+                physics.GetBodyInterface().SetPositionAndRotation(id,RVec3(policeX,.68f,policeZ),Quat::sRotation(Vec3::sAxisY(),-policeYaw),EActivation::DontActivate);
             }
         }
         for(size_t i=0;i<poles.size();i++){
@@ -349,6 +350,7 @@ struct Game {
     bool atPump() const { return inCar && std::hypot(carX-47.f,carZ+11.f)<8.0f; }
     float guardX=-64.8f,guardZ=55.8f,guardYaw=0,guardGoalX=-64.8f,guardGoalZ=55.8f;
     bool guardChasing=false;
+    int guardReturnStage=0, parkedPost=-1;
     bool guardWitness(float tx,float tz)const{
         float dx=tx-guardX,dz=tz-guardZ,d=std::hypot(dx,dz);
         if(d>22.f)return false;if(d<1.f)return true;
@@ -461,10 +463,10 @@ struct Game {
     void planWalk(WalkRoute &route,float x0,float z0,float tx,float tz){
         route.points.clear();route.next=0;route.goalX=tx;route.goalZ=tz;route.retry=.8f;
         if(walkSegment(x0,z0,tx,tz)){route.points.emplace_back(tx,tz);return;}
-        constexpr int N=141,COUNT=N*N;
-        auto id=[](int x,int z){return (z+70)*N+x+70;};
-        auto valid=[](int x,int z){return x>=-69&&x<=69&&z>=-69&&z<=69;};
-        int sx=int(std::round(x0)),sz=int(std::round(z0));
+        constexpr int N=281,COUNT=N*N;
+        auto id=[](int x,int z){return (z+140)*N+x+140;};
+        auto valid=[](int x,int z){return x>=-138&&x<=138&&z>=-138&&z<=138;};
+        int sx=int(std::round(x0*2)),sz=int(std::round(z0*2));
         if(!valid(sx,sz))return;
         std::vector<float> cost(COUNT,std::numeric_limits<float>::infinity());
         std::vector<int> parent(COUNT,-1);
@@ -473,29 +475,45 @@ struct Game {
         int start=id(sx,sz);cost[start]=0;open.emplace(0,start);
         int best=-1;float bestDist=std::hypot(x0-tx,z0-tz);
         int expanded=0;
-        while(!open.empty()&&expanded++<3500){
+        while(!open.empty()&&expanded++<12000){
             int cur=open.top().second;open.pop();
-            int x=cur%N-70,z=cur/N-70;
-            float dist=std::hypot(float(x)-tx,float(z)-tz);
-            if(dist<bestDist && (cur!=start||walkSegment(x0,z0,float(x),float(z)))){bestDist=dist;best=cur;}
-            if(dist<.85f){best=cur;break;}
+            int x=cur%N-140,z=cur/N-140;
+            float wx=x*.5f,wz=z*.5f,dist=std::hypot(wx-tx,wz-tz);
+            if(dist<bestDist && (cur!=start||walkSegment(x0,z0,wx,wz))){bestDist=dist;best=cur;}
+            if(cur!=start && dist<1.f && walkSegment(wx,wz,tx,tz)){best=cur;break;}
             for(int dz=-1;dz<=1;dz++)for(int dx=-1;dx<=1;dx++){
                 if(!dx&&!dz)continue;
                 int nx=x+dx,nz=z+dz;if(!valid(nx,nz))continue;
-                float ax=cur==start?x0:float(x),az=cur==start?z0:float(z);
-                if(!walkSegment(ax,az,float(nx),float(nz)))continue;
-                int ni=id(nx,nz);float nc=cost[cur]+std::hypot(float(nx)-ax,float(nz)-az);
+                float ax=cur==start?x0:wx,az=cur==start?z0:wz;
+                float bx=nx*.5f,bz=nz*.5f;
+                if(!walkSegment(ax,az,bx,bz))continue;
+                int ni=id(nx,nz);float nc=cost[cur]+std::hypot(bx-ax,bz-az);
                 if(nc>=cost[ni])continue;
                 cost[ni]=nc;parent[ni]=cur;
-                open.emplace(nc+std::hypot(float(nx)-tx,float(nz)-tz),ni);
+                open.emplace(nc+std::hypot(bx-tx,bz-tz),ni);
             }
         }
         if(best<0||best==start)return;
         for(int cur=best;cur!=start&&cur>=0;cur=parent[cur])
-            route.points.emplace_back(float(cur%N-70),float(cur/N-70));
+            route.points.emplace_back(float(cur%N-140)*.5f,float(cur/N-140)*.5f);
         std::reverse(route.points.begin(),route.points.end());
+        if(!route.points.empty()&&walkSegment(route.points.back().first,route.points.back().second,tx,tz))
+            route.points.emplace_back(tx,tz);
     }
     void walkToward(WalkRoute &route,float &xx,float &zz,float &yaw,float tx,float tz,float step,float dt){
+        if(!walkClear(xx,zz)){
+            float ex=xx,ez=zz,best=1e9f;
+            for(int r=1;r<=16;r++)for(int k=0;k<24;k++){
+                float a=k*6.2831853f/24.f,nx=xx+std::cos(a)*r*.2f,nz=zz+std::sin(a)*r*.2f;
+                if(walkClear(nx,nz)){
+                    float score=r*.2f+std::hypot(nx-tx,nz-tz)*.02f;
+                    if(score<best){best=score;ex=nx;ez=nz;}
+                }
+            }
+            float d=std::hypot(ex-xx,ez-zz);
+            if(d>.001f){float k=std::min(step,d)/d;yaw=0;xx+=(ex-xx)*k;zz+=(ez-zz)*k;yaw=std::atan2(ex-xx,-(ez-zz));route=WalkRoute{};}
+            return;
+        }
         route.retry-=dt;
         if(std::hypot(tx-route.goalX,tz-route.goalZ)>1.5f||
            (route.retry<=0 && route.next>=route.points.size()))
@@ -512,8 +530,8 @@ struct Game {
     }
     void officerAvoidPatrol(float oldX,float oldZ){
         float stride=std::min(.25f,std::hypot(officerX-oldX,officerZ-oldZ));
-        float tx=policeState==4?policeX-1.65f*std::cos(policeYaw):inCar?carX-1.65f*std::cos(carYaw):x;
-        float tz=policeState==4?policeZ-1.65f*std::sin(policeYaw):inCar?carZ-1.65f*std::sin(carYaw):z;
+        float tx=policeState==4?policeX+std::copysign(2.2f,policeX):inCar?carX-1.65f*std::cos(carYaw):x;
+        float tz=policeState==4?policeZ:inCar?carZ-1.65f*std::sin(carYaw):z;
         officerX=oldX;officerZ=oldZ;
         walkToward(officerPath,officerX,officerZ,officerYaw,tx,tz,stride, std::max(.001f,stride/2.4f));
     }
@@ -523,16 +541,29 @@ struct Game {
         if(!interior&&(wanted>0||pendingFine>0)&&guardWitness(px,pz))guardChasing=true;
         if(interior||(wanted==0&&pendingFine==0))guardChasing=false;
         if(guardChasing){
+            guardReturnStage=0;
             if(inCar){
                 guardGoalX=carX-1.8f*std::cos(carYaw);
                 guardGoalZ=carZ-1.8f*std::sin(carYaw);
             }else{guardGoalX=px;guardGoalZ=pz;}
         }else{
-            // Return through the pedestrian entrance before approaching the booth.
-            bool outside=guardZ<54.45f;
-            guardGoalX=outside?-64.8f:-64.8f;
-            guardGoalZ=outside?53.85f:55.8f;
-            if(outside&&std::abs(guardX+64.8f)<.45f&&guardZ>53.4f)guardGoalZ=55.8f;
+            // Use the open side of the booth from the yard and the pedestrian
+            // entrance from the street. Keep the chosen route until inside.
+            if(guardReturnStage==0 && std::hypot(guardX+64.8f,guardZ-55.8f)>.25f){
+                guardReturnStage=guardZ<54.45f?1:2;
+            }
+            if(guardReturnStage==1){
+                guardGoalX=-64.8f;guardGoalZ=53.25f;
+                if(std::hypot(guardX-guardGoalX,guardZ-guardGoalZ)<.30f)guardReturnStage=3;
+            }
+            if(guardReturnStage==2){
+                guardGoalX=-62.8f;guardGoalZ=55.8f;
+                if(std::hypot(guardX-guardGoalX,guardZ-guardGoalZ)<.30f)guardReturnStage=3;
+            }
+            if(guardReturnStage==3 || guardReturnStage==0){
+                guardGoalX=-64.8f;guardGoalZ=55.8f;
+                if(std::hypot(guardX-guardGoalX,guardZ-guardGoalZ)<.20f)guardReturnStage=0;
+            }
         }
         float gdx=guardGoalX-guardX,gdz=guardGoalZ-guardZ,gd=std::hypot(gdx,gdz);
         if(npcFall[5]<=0&&gd>.20f&&policeState!=3){
@@ -574,8 +605,8 @@ struct Game {
         if(policeState==3 || npcFall[4]>0)return;
         if(policeState==4){
             float oldX=officerX,oldZ=officerZ;
-            float dx=policeX-1.65f*std::cos(policeYaw)-officerX;
-            float dz=policeZ-1.65f*std::sin(policeYaw)-officerZ;
+            float dx=policeX+std::copysign(2.2f,policeX)-officerX;
+            float dz=policeZ-officerZ;
             float d=std::hypot(dx,dz),stride=std::min(d,3.8f*dt);
             if(d<.30f){policeState=wanted>0?1:0;officerPath=WalkRoute{};return;}
             walkToward(officerPath,officerX,officerZ,officerYaw,officerX+dx,officerZ+dz,stride,dt);
@@ -624,19 +655,32 @@ struct Game {
             return;
         }
         if(!policeState){
-            if(!(inCar&&activeCar==6) && std::fmod(patrolClock,150.f)<120.f){
-                int post=int(worldTime/150.f)%3;
-                float postX=post==2?-6.5f:-3.2f,postZ=post==0?6.f:post==1?30.f:-45.f;
-                if(std::hypot(policeX-postX,policeZ-postZ)>.3f)policeDriveTo(postX,postZ,2.4f,dt);
-            }
             patrolClock+=dt;
-            if(std::fmod(patrolClock,150.f)>=120.f){
+            bool driving=std::fmod(patrolClock,150.f)>=120.f;
+            if(inCar&&activeCar==6){parkedPost=-1;return;}
+            if(driving){
+                parkedPost=-1;
                 float targetZ=std::fmod(patrolClock,60.f)<30.f?-55.f:55.f;
                 if(std::abs(policeX+3.2f)>.7f)policeDriveTo(-3.2f,policeZ,3.f,dt);
                 else policeDriveTo(-3.2f,targetZ,3.f,dt);
+                officerX=-1000.f;
+            }else{
+                if(parkedPost<0){
+                    // Fixed, parallel roadside poses. Never rotate in place at a post.
+                    int post=int(worldTime/150.f)%3;
+                    const float xs[3]={-3.2f,-3.2f,3.2f};
+                    const float zs[3]={6.f,30.f,-28.f};
+                    float a=post==2?3.14159265f:0.f;
+                    if(policeClear(xs[post],zs[post],a)){
+                        policeX=xs[post];policeZ=zs[post];policeYaw=a;
+                        if(hasPoliceBody)physics.GetBodyInterface().SetPositionAndRotation(policeBody,RVec3(policeX,.68f,policeZ),Quat::sRotation(Vec3::sAxisY(),-policeYaw),EActivation::DontActivate);
+                    }
+                    parkedPost=post;
+                    officerX=policeX+std::copysign(2.2f,policeX);officerZ=policeZ;
+                    officerYaw=policeX<0?1.5707963f:-1.5707963f;
+                    officerPath=WalkRoute{};
+                }
             }
-            officerX=policeX+1.75f;officerZ=policeZ;
-            if(std::fmod(patrolClock,150.f)>=120.f)officerX=-1000.f;
         }
         if(!inCar && !policeState)return;
         checkTimer-=dt;
@@ -1038,4 +1082,5 @@ extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeV
     }
     return false;
 }
+
 
