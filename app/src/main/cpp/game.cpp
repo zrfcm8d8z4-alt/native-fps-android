@@ -374,6 +374,7 @@ struct Game {
         for(const auto &b:policeObstacles)if(std::abs(px-b[0])<b[2]+.32f && std::abs(pz-b[1])<b[3]+.32f)return false;
         auto blocked=[&](float cx,float cz,float yaw){float dx=px-cx,dz=pz-cz;return std::abs(dx*std::cos(yaw)+dz*std::sin(yaw))<1.48f && std::abs(dx*std::sin(yaw)-dz*std::cos(yaw))<2.75f;};
         for(int i=0;i<carCount;i++)if(!(inCar&&i==activeCar)&&blocked(cars[i].x,cars[i].z,cars[i].yaw))return false;
+        for(int i=0;i<2;i++)if(!(inCar&&activeCar==7+i)&&blocked(yardCars[i].x,yardCars[i].z,yardCars[i].yaw))return false;
         if(inCar&&blocked(carX,carZ,carYaw))return false;
         return true;
     }
@@ -416,11 +417,11 @@ struct Game {
     }
     void policeStep(float dt) {
         float px=inCar?carX:x,pz=inCar?carZ:z;
-        if(!interior&&wanted>0&&guardWitness(px,pz)){guardChasing=true;guardGoalX=px;guardGoalZ=pz;}
-        if(interior||wanted==0){guardChasing=false;guardGoalX=-64.8f;guardGoalZ=55.8f;}
+        if(!interior&&(wanted>0||pendingFine>0)&&guardWitness(px,pz)){guardChasing=true;guardGoalX=px;guardGoalZ=pz;}
+        if(interior||(wanted==0&&pendingFine==0)){guardChasing=false;guardGoalX=-64.8f;guardGoalZ=55.8f;}
         float gdx=guardGoalX-guardX,gdz=guardGoalZ-guardZ,gd=std::hypot(gdx,gdz);
-        if(gd>.25f){float angle=std::atan2(gdx,-gdz);float stride=std::min(gd,dt*(guardChasing?3.5f:1.6f));for(float turn:{0.f,.65f,-.65f,1.3f,-1.3f,2.f,-2.f}){float a=angle+turn,nx=guardX+std::sin(a)*stride,nz=guardZ-std::cos(a)*stride;if(pedestrianClear(nx,nz)&&ray(guardX,1.f,guardZ,nx-guardX,0,nz-guardZ)>.98f){guardX=nx;guardZ=nz;guardYaw=a;break;}}}
-        if(guardChasing&&!interior&&!inCar&&wanted>0&&std::hypot(px-guardX,pz-guardZ)<1.25f&&guardWitness(px,pz)){policeState=3;footVX=footVZ=0;return;}
+        if(gd>.25f&&policeState!=3){float angle=std::atan2(gdx,-gdz);float stride=std::min(gd,dt*(guardChasing?3.5f:1.6f));for(float turn:{0.f,.65f,-.65f,1.3f,-1.3f,2.f,-2.f}){float a=angle+turn,nx=guardX+std::sin(a)*stride,nz=guardZ-std::cos(a)*stride;if(pedestrianClear(nx,nz)&&ray(guardX,1.f,guardZ,nx-guardX,0,nz-guardZ)>.98f){guardX=nx;guardZ=nz;guardYaw=a;break;}}}
+        if(policeState!=3&&guardChasing&&!interior&&!inCar&&(wanted>0||pendingFine>0)&&std::hypot(px-guardX,pz-guardZ)<1.25f&&guardWitness(px,pz)){policeState=3;footVX=footVZ=0;return;}
         if(wanted>0&&policeState!=3&&!policeWitness(px,pz)){
             hiddenFromPolice=std::min(70.f,hiddenFromPolice+dt);
             if(hiddenFromPolice>=70.f){hiddenFromPolice=0;clearCase();return;}
