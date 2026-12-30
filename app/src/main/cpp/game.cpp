@@ -793,7 +793,7 @@ struct Game {
         }
         for(int i=6;i<9;i++){out[155+(i-6)*3]=damage[i];out[156+(i-6)*3]=noseDamage[i];out[157+(i-6)*3]=tailDamage[i];}
         for(int i=0;i<9;i++)for(int j=0;j<2;j++)out[164+i*2+j]=lampDamage[i][j];
-        out[182]=guardX;out[183]=guardZ;out[184]=guardYaw;
+        out[182]=guardX;out[183]=guardZ;out[184]=guardYaw;out[185]=insidePoliceYard()&&!uniformAccess&&!yardReported?yardGrace:0.f;
         out[85]=policeState==2?std::min(1.f,stopTimer/.48f):0.f;
         out[61]=evasion>0?evasion:(hiddenFromPolice>=10.f?hiddenFromPolice:0.f);out[62]=gateLift;out[63]=cellTime;
         out[64]=officerX;out[65]=officerZ;out[66]=officerYaw;
@@ -822,9 +822,9 @@ extern "C" JNIEXPORT jlong JNICALL Java_ru_district_game_MainActivity_nativeCrea
     return reinterpret_cast<jlong>(new Game(boxes));
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeStep(JNIEnv* env,jclass,jlong ptr,jfloat dt,jfloat side,jfloat forward,jfloat dx,jfloat dy,jboolean sprint,jboolean third,jboolean enter,jint flags,jfloatArray output){
-    if(!ptr)return;float result[185]{};
+    if(!ptr)return;float result[186]{};
     reinterpret_cast<Game*>(ptr)->step(dt,side,forward,dx,dy,sprint,third,enter,flags,result);
-    env->SetFloatArrayRegion(output,0,std::min<jsize>(185,env->GetArrayLength(output)),result);
+    env->SetFloatArrayRegion(output,0,std::min<jsize>(186,env->GetArrayLength(output)),result);
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong ptr){
     delete reinterpret_cast<Game*>(ptr);
