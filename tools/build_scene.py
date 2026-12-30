@@ -546,7 +546,7 @@ for xx in (-64,-58):
     for dx in (-1.35,1.35):
         box('PoliceYard',white,xx+dx,.09,64,.08,.015,5.6)
     box('PoliceYard',white,xx,.09,66.8,2.7,.015,.08)
-    box('PoliceYard',concrete,xx,.35,64,1.9,.7,4.3,solid=True)
+    colliders.append((xx,.35,64,1.9,.7,4.3))
 # Separate playable interiors, accessed through entrance interactions.
 interiorwall=mat('Interior plaster',(.68,.66,.59),.95)
 woodfloor=mat('Apartment floor',(.36,.23,.13),.85,texture=grains((169,137,96),'concrete'))
