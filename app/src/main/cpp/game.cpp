@@ -1255,3 +1255,42 @@ extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeV
 }
 
 
+
+// Local developer menu actions.
+extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeCheat(JNIEnv*,jclass,jlong ptr,jint action,jint value){
+    if(!ptr)return false;
+    Game &g=*reinterpret_cast<Game*>(ptr);
+    if(action==0){g.money=std::clamp(g.money+double(value),0.0,10000000.0);return true;}
+    if(action==1){
+        g.wanted=std::clamp(value,0,12);g.pendingFine=g.stopReason=0;
+        g.evasion=0;g.violationCooldown=0;
+        if(g.wanted==0)g.clearCase();else if(g.policeState==0)g.policeState=1;
+        return true;
+    }
+    if(action==2){
+        if(!g.inCar)return false;
+        int i=g.activeCar;g.damage[i]=g.noseDamage[i]=g.tailDamage[i]=0;
+        g.lampDamage[i][0]=g.lampDamage[i][1]=0;return true;
+    }
+    if(action==3){
+        if(g.interior||g.inCar||value<0||value>=6)return false;
+        auto &car=g.cars[value];if(!car.exists)return false;
+        float a=g.yaw;
+        for(float distance:{6.f,8.f,10.f,12.f})for(float angle:{0.f,.5f,-.5f,1.f,-1.f,1.57f,-1.57f}){
+            float x=g.x+std::sin(a+angle)*distance,z=g.z-std::cos(a+angle)*distance;
+            if(std::abs(x)>65||std::abs(z)>65)continue;
+            bool clear=true;
+            for(const auto &b:g.policeObstacles)if(std::abs(x-b[0])<b[2]+2.7f&&std::abs(z-b[1])<b[3]+2.7f)clear=false;
+            for(const auto &p:g.poles)if(std::hypot(x-p.x,z-p.z)<3.f)clear=false;
+            for(int j=0;j<6;j++)if(j!=value&&std::hypot(x-g.cars[j].x,z-g.cars[j].z)<5.4f)clear=false;
+            if(std::hypot(x-g.policeX,z-g.policeZ)<5.4f)clear=false;
+            for(const auto &q:g.trafficPose)if(std::hypot(x-q.x,z-q.z)<5.4f)clear=false;
+            for(int j=0;j<4;j++)if(std::hypot(x-g.npcPositions[j*2],z-g.npcPositions[j*2+1])<3.f)clear=false;
+            if(!clear)continue;
+            car.x=x;car.z=z;car.yaw=a;g.pushVX[value]=g.pushVZ[value]=0;
+            g.physics.GetBodyInterface().SetPositionAndRotation(car.body,RVec3(x,.68f,z),Quat::sRotation(Vec3::sAxisY(),-a),EActivation::DontActivate);
+            return true;
+        }
+    }
+    return false;
+}
