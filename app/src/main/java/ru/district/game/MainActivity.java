@@ -77,7 +77,7 @@ public final class MainActivity extends Activity {
     private android.media.MediaPlayer ambience, music;
     private float musicVolume(){return masterVolume()*getPreferences(0).getInt("volume_music",20)/100f;}
     private void updateMusicVolume(){if(music!=null){float v=musicVolume();music.setVolume(v,v);}}
-    private void initMusic(){if(music!=null)return;try(android.content.res.AssetFileDescriptor fd=getAssets().openFd("background_music.mp3")){music=new android.media.MediaPlayer();music.setDataSource(fd.getFileDescriptor(),fd.getStartOffset(),fd.getLength());music.setLooping(true);updateMusicVolume();music.setOnPreparedListener(p->{if(music==p&&resumed)p.start();});music.prepareAsync();}catch(Exception e){if(music!=null){music.release();music=null;}}}
+    private void initMusic(){if(music!=null)return;try(android.content.res.AssetFileDescriptor fd=getAssets().openFd("background_music1.mp3")){music=new android.media.MediaPlayer();music.setDataSource(fd.getFileDescriptor(),fd.getStartOffset(),fd.getLength());music.setLooping(true);updateMusicVolume();music.setOnPreparedListener(p->{if(music==p&&resumed)p.start();});music.prepareAsync();}catch(Exception e){if(music!=null){music.release();music=null;}}}
     private void resumeMusic(){if(music==null){initMusic();return;}try{music.start();}catch(IllegalStateException ignored){}}
     private void pauseMusic(){if(music!=null)try{if(music.isPlaying())music.pause();}catch(IllegalStateException ignored){}}
     private float masterVolume(){return getPreferences(0).getInt("volume_master",100)/100f;}
