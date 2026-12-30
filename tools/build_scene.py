@@ -460,6 +460,13 @@ for xx in (-44,-12,12,44):
     box(pole_group,light,xx,5.1,55,.5,.1,.3)
 corner_sign=sign('МАГАЗИН',(45,75,60))
 face_panel('NewQuarter',corner_sign,-25,2.8,56.94,4,.65,-1)
+# Northern residential street within the existing playable boundary.
+box('NorthStreet',asphalt,0,.012,-55,128,.065,7,4)
+for xx in range(-60,61,6):
+    box('NorthStreet',white,xx,.052,-55,3,.008,.10)
+for xx in (-48,-24,24,48):
+    box('NorthStreet',pavement,xx,.055,-59.2,18,.15,1.5,1.3,solid=True)
+    building('NorthBlock'+str(xx),xx,-65,17,8,3 if xx<0 else 4,int(xx>0))
 # Workshop fronts face the approach from the cross street at z=51.
 garagePaint=mat('Garage enamel',(.14,.28,.24),.55,.28)
 box('GarageYard',asphalt,30,.02,43,32,.08,12,3)
@@ -512,8 +519,15 @@ box('PoliceYard',asphalt,-61,.025,61,15,.10,14)
 for xx in (-68.5,-53.5):
     box('PoliceYard',steel,xx,1.25,61,.16,2.5,14,solid=True)
 box('PoliceYard',steel,-61,1.25,68,15,2.5,.16,solid=True)
-for xx in (-66,-56):
-    box('PoliceYard',steel,xx,1.25,54,5,2.5,.16,solid=True)
+for xx,width in ((-67.45,2.1),(-63.8,.4),(-56,5)):
+    box('PoliceYard',steel,xx,1.25,54,width,2.5,.16,solid=True)
+# Street-side pedestrian turnstile at the booth entrance.
+box('GuardTurnstile',concrete,-65.55,.10,54.8,.52,.20,.65)
+box('GuardTurnstile',steel,-65.55,.58,54.8,.32,1.0,.38)
+box('GuardTurnstile',stationGreen,-65.55,1.10,54.8,.34,.08,.40)
+for yy in (.75,.92,1.08):
+    box('GuardTurnstile',steel,-65.12,yy,54.8,.70,.05,.05)
+colliders.append((-65.55,.55,54.8,.32,1.1,.38))
 # Welded steel fence with three barbed-wire strands and visible barbs.
 for xx in (-68.5,-53.5):
     for zz in range(54,69):
@@ -529,7 +543,10 @@ for zz,center,length in ((68,-61,15),(54,-66,5),(54,-56,5)):
         xx=center-length/2+k
         box('PoliceYard',steel,xx,2.25,zz,.07,.45,.07)
     for yy in (2.18,2.34,2.50):
-        box('PoliceYard',steel,center,yy,zz,length,.025,.025)
+        if zz==54 and center==-66:
+            box('PoliceYard',steel,-67.45,yy,zz,2.1,.025,.025)
+            box('PoliceYard',steel,-63.8,yy,zz,.4,.025,.025)
+        else:box('PoliceYard',steel,center,yy,zz,length,.025,.025)
         for k in range(int(length*4)):
             xx=center-length/2+k*.25
             box('PoliceYard',steel,xx,yy,zz,.035,.025,.13)
@@ -1117,3 +1134,4 @@ for name,baseHz,decay in [('pistol',145,.058),('rifle',94,.083)]:
     if __import__('sys').byteorder!='little':samples.byteswap()
     with wave.open(str(out/(name+'.wav')),'wb') as f:
         f.setparams((1,2,rate,0,'NONE','not compressed'));f.writeframes(samples.tobytes())
+
