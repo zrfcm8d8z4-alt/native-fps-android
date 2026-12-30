@@ -932,6 +932,11 @@ for i,xx in enumerate((-64,-58)):
 models.instance('inspector','YardGuard',(-64.8,0,55.8))
 models.instance('inspector','PlayerDisguise',(0,0,0))
 models.instance('inspector','Inspector')
+batonBlack=mat('Traffic baton black',(.025,.025,.025),.72)
+batonWhite=mat('Traffic baton white',(.9,.9,.86),.48)
+for i in range(6):
+    cyl('InspectorBaton',batonBlack if i%2==0 else batonWhite,0,.045+i*.055,0,.023,.055,12)
+cyl('InspectorBaton',batonBlack,0,-.045,0,.026,.12,12)
 models.instance('inspector','DutyOfficer')
 for i in range(2):
     models.instance('player-cycle','FuelCashier'+str(i),(208.5+i*3,0,-3.65))
