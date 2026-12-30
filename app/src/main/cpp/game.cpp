@@ -74,6 +74,10 @@ struct Game {
     float evasion=0,cellTime=0,gateLift=0,officerX=-7.65f,officerZ=6.1f,officerYaw=0;
     BodyID gateBody,yardGateBody; bool hasGate=false,hasYardGate=false; float yardGateLift=0; bool uniformAccess=false;
     float yardGrace=5.f; bool yardReported=false;
+    bool restrictedYard() const {
+        float px=inCar?carX:x,pz=inCar?carZ:z;
+        return insidePoliceYard() && (pz>57.4f || (px>-63.1f && pz>55.6f));
+    }
     bool insidePoliceYard() const {float px=inCar?carX:x,pz=inCar?carZ:z;return !interior&&px>-68.4f&&px<-53.6f&&pz>54.15f&&pz<67.9f;}
     int paint[9]{};
     float noseDamage[9]{},tailDamage[9]{},pushVX[6]{},pushVZ[6]{};
@@ -85,11 +89,14 @@ struct Game {
     }
     void clearCase(){
         pendingFine=stopReason=0;wanted=policeState=0;stopTimer=evasion=violationCooldown=0;checkTimer=150;
-        officerX=policeX+1.75f;officerZ=policeZ;guardChasing=false;guardGoalX=-64.8f;guardGoalZ=55.8f;officerPath=WalkRoute{};guardPath=WalkRoute{};hiddenFromPolice=0;
+        if(officerX<-900){officerX=policeX+1.75f;officerZ=policeZ;}
+        policeState=std::hypot(officerX-policeX,officerZ-policeZ)>3.f?4:0;
+        if(insidePoliceYard())yardReported=true;
+        guardChasing=false;guardGoalX=-64.8f;guardGoalZ=55.8f;officerPath=WalkRoute{};guardPath=WalkRoute{};hiddenFromPolice=0;
     }
     void custody(bool bribe){
         if(policeState!=3 || (bribe && money<500))return;
-        if(bribe){money-=500;if(insidePoliceYard()){yardGrace=15.f;yardReported=false;}}
+        if(bribe){money-=500;if(insidePoliceYard()){yardGrace=15.f;yardReported=true;}}
         else if(wanted>0){
             interior=5;returnX=-46;returnZ=54.8f;x=190;z=-3;
             trashMask=0;communityWork=false;weaponConfiscated=true;fineDue=true;cellTime=10;footVX=footVZ=jumpY=jumpV=0;yaw=3.14159f;
@@ -525,7 +532,7 @@ struct Game {
             bool outside=guardZ<54.45f;
             guardGoalX=outside?-64.8f:-64.8f;
             guardGoalZ=outside?53.85f:55.8f;
-            if(outside&&std::abs(guardX+64.8f)<.5f&&guardZ>53.5f)guardGoalZ=55.8f;
+            if(outside&&std::abs(guardX+64.8f)<.45f&&guardZ>53.4f)guardGoalZ=55.8f;
         }
         float gdx=guardGoalX-guardX,gdz=guardGoalZ-guardZ,gd=std::hypot(gdx,gdz);
         if(npcFall[5]<=0&&gd>.20f&&policeState!=3){
@@ -543,8 +550,8 @@ struct Game {
         }else hiddenFromPolice=0;
         bool serviceVehicle=inCar&&activeCar>=6;
         if(!insidePoliceYard()||uniformAccess||serviceVehicle){yardGrace=5.f;yardReported=false;}
+        else if(!restrictedYard()){yardGrace=5.f;}
         else if(!yardReported&&policeState!=3){
-            if(!inCar)yardGrace=0;
             yardGrace=std::max(0.f,yardGrace-dt);
             if(yardGrace<=0){yardReported=true;wanted=std::max(wanted,1);if(policeState==0)policeState=1;}
         }
@@ -564,15 +571,17 @@ struct Game {
         violationCooldown=std::max(0.f,violationCooldown-dt);
         cellTime=std::max(0.f,cellTime-dt);
         if(evasion>0){evasion=std::max(0.f,evasion-dt);if(evasion==0)clearCase();return;}
-        if(policeState==3 || interior || npcFall[4]>0)return;
+        if(policeState==3 || npcFall[4]>0)return;
         if(policeState==4){
             float oldX=officerX,oldZ=officerZ;
             float dx=policeX-1.65f*std::cos(policeYaw)-officerX;
             float dz=policeZ-1.65f*std::sin(policeYaw)-officerZ;
             float d=std::hypot(dx,dz),stride=std::min(d,3.8f*dt);
-            if(d<.20f){policeState=1;return;}
-            officerX+=stride*dx/d;officerZ+=stride*dz/d;officerYaw=std::atan2(dx,-dz);officerAvoidPatrol(oldX,oldZ);return;
+            if(d<.30f){policeState=wanted>0?1:0;officerPath=WalkRoute{};return;}
+            walkToward(officerPath,officerX,officerZ,officerYaw,officerX+dx,officerZ+dz,stride,dt);
+            return;
         }
+        if(interior)return;
         if(policeState==2){
             float oldX=officerX,oldZ=officerZ;
             float tx=inCar?carX-1.6f*std::cos(carYaw):x;
@@ -1029,3 +1038,4 @@ extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeV
     }
     return false;
 }
+
