@@ -257,6 +257,7 @@ public final class MainActivity extends Activity {
     private final float[] shownPoleAngles=new float[17];
     private static final float[] POLE_X={-5.75f,-5.75f,-5.75f,-5.75f,-5.75f,5.75f,5.75f,5.75f,5.75f,5.75f,-44,-12,12,44,7.15f,5.7f,-5.7f};
     private static final float[] POLE_Z={-39,-20,9,30,44,-39,-20,9,30,44,55,55,55,55,6.5f,-9.5f,-18.5f};
+    private int yardGuardEntity;
     private int workshopGate,cellGate,officerWalker,dutyOfficer,actionFlags;
     private final int[] stationStaff=new int[2], trashEntities=new int[10];
     private float officerLastX,officerLastZ,officerGait; private boolean officerTracked;
@@ -299,7 +300,7 @@ public final class MainActivity extends Activity {
     private float arrestAnim=0;
     private boolean arrestPending=false;
     private long nativeGame;
-    private final float[] gameState = new float[182], tempMatrix = new float[16];
+    private final float[] gameState = new float[185], tempMatrix = new float[16];
     private FrameLayout root;
     private SurfaceView surface;
     private Hud hud;
@@ -501,6 +502,7 @@ public final class MainActivity extends Activity {
             beaconRed=makeBeacon(1f,.02f,.01f);beaconBlue=makeBeacon(.02f,.10f,1f);
             inspectorEntity=asset.getFirstEntityByName("Inspector");
             dutyOfficer=asset.getFirstEntityByName("DutyOfficer");
+            yardGuardEntity=asset.getFirstEntityByName("YardGuard");
             for(int i=0;i<2;i++)stationStaff[i]=asset.getFirstEntityByName("StationStaff"+i);
             for(int i=0;i<10;i++)trashEntities[i]=asset.getFirstEntityByName("Trash"+i);
             for(int i=0;i<17;i++)streetPoleEntities[i]=asset.getFirstEntityByName(i<15?"StreetPole"+i:"SignalBody"+(i-15));
@@ -829,6 +831,7 @@ public final class MainActivity extends Activity {
             Matrix.rotateM(tempMatrix,0,1.5f*(float)Math.sin(t*9),0,0,1);
             tm.setTransform(tm.getInstance(stationStaff[i]),tempMatrix);
         }
+        if(yardGuardEntity!=0){Matrix.setIdentityM(tempMatrix,0);Matrix.translateM(tempMatrix,0,gameState[182],groundHeight(gameState[182],gameState[183]),gameState[183]);Matrix.rotateM(tempMatrix,0,(float)Math.toDegrees(-gameState[184]),0,1,0);tm.setTransform(tm.getInstance(yardGuardEntity),tempMatrix);}
         int policePhase=(int)gameState[23];
         boolean walking=policePhase==2||policePhase==4;
         boolean visible=policePhase!=1 && gameState[64]>-900;
