@@ -5,6 +5,7 @@
 #include <vector>
 #include <memory>
 #include <random>
+#include <chrono>
 #include <Jolt/Jolt.h>
 #include <Jolt/RegisterTypes.h>
 #include <Jolt/Core/Factory.h>
@@ -162,7 +163,10 @@ struct Game {
         return surface;
     }
     Game(const std::vector<float>& boxes) {
-        std::mt19937 rng(std::random_device{}());
+        // Avoid blocking or failing on device entropy initialization during startup.
+        const auto seed=std::chrono::steady_clock::now().time_since_epoch().count();
+        std::mt19937 rng(static_cast<std::mt19937::result_type>(seed));
+        __android_log_print(ANDROID_LOG_INFO,"DistrictNative","Creating physics world");
         std::uniform_real_distribution<double> initialFuel(5.0,45.0);
         for(auto &car:cars)car.fuel=initialFuel(rng);
         preciseFuel=cars[0].fuel;fuel=static_cast<float>(preciseFuel);
@@ -207,7 +211,9 @@ struct Game {
             if(!poleBodies[i].IsInvalid()) bodies.push_back(poleBodies[i]);
         }
         physics.OptimizeBroadPhase();
+        __android_log_print(ANDROID_LOG_INFO,"DistrictNative","Physics bodies ready; building navigation");
         makeNavGrid(boxes);
+        __android_log_print(ANDROID_LOG_INFO,"DistrictNative","Navigation ready");
     }
     ~Game() {
         auto &bi=physics.GetBodyInterface();
@@ -228,6 +234,9 @@ struct Game {
         auto ch=std::unique_ptr<rcCompactHeightfield,decltype(&rcFreeCompactHeightfield)>(rcAllocCompactHeightfield(),rcFreeCompactHeightfield);
         if(!ch || !rcBuildCompactHeightfield(&ctx,cfg.walkableHeight,cfg.walkableClimb,*h,*ch))return;
         for(size_t i=0;i+5<boxes.size();i+=6){
+            bool valid=true;
+            for(size_t j=0;j<6;j++)if(!std::isfinite(boxes[i+j]))valid=false;
+            if(!valid || boxes[i+3]<=0 || boxes[i+4]<=0 || boxes[i+5]<=0)continue;
             float bmin[]={boxes[i]-boxes[i+3]/2,-1,boxes[i+2]-boxes[i+5]/2};
             float bmax[]={boxes[i]+boxes[i+3]/2,30,boxes[i+2]+boxes[i+5]/2};
             if(boxes[i+1]+boxes[i+4]*.5f>.65f)rcMarkBoxArea(&ctx,bmin,bmax,RC_NULL_AREA,*ch);
@@ -910,3 +919,4 @@ extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeShoot
         }
     }
 }
+
