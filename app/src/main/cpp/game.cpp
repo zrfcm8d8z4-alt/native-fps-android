@@ -621,6 +621,27 @@ struct Game {
                 if(hit<1){float f=std::clamp((hit*(len+2.42f)-2.42f-.025f)/len,0.f,1.f);fraction=std::min(fraction,f);if(offset<=0)hitLeft=std::min(hitLeft,f);if(offset>=0)hitRight=std::min(hitRight,f);}
             }
         }
+        // The yard barrier is above the ordinary bumper ray. Sweep the
+        // vehicle footprint against its entrance while it is not fully raised.
+        if(yardGateLift<2.65f && len>.00001f){
+            const float ex=std::abs(std::sin(carYaw))*2.42f+std::abs(std::cos(carYaw))*.95f;
+            const float ez=std::abs(std::cos(carYaw))*2.42f+std::abs(std::sin(carYaw))*.95f;
+            const float vx=forwardX*distance,vz=forwardZ*distance;
+            const float xmin=-63.35f-ex,xmax=-58.65f+ex;
+            const float zmin=54.f-.12f-ez,zmax=54.f+.12f+ez;
+            float t0=0.f,t1=1.f;
+            auto slab=[&](float p,float v,float lo,float hi){
+                if(std::abs(v)<.000001f)return p>=lo&&p<=hi;
+                float a=(lo-p)/v,b=(hi-p)/v;
+                if(a>b)std::swap(a,b);
+                t0=std::max(t0,a);t1=std::min(t1,b);
+                return t0<=t1;
+            };
+            const bool inside=carX>xmin&&carX<xmax&&carZ>zmin&&carZ<zmax;
+            const bool escaping=inside&&((carZ<54.f&&vz<0)||(carZ>=54.f&&vz>0));
+            if(!escaping&&slab(carX,vx,xmin,xmax)&&slab(carZ,vz,zmin,zmax))
+                fraction=std::min(fraction,std::max(0.f,t0-.025f/len));
+        }
         if(officerVisible() && npcFall[4]<=0 && len>.00001f){
             float dx=officerX-carX,dz=officerZ-carZ;
             float ahead=(dx*forwardX+dz*forwardZ)*direction;
@@ -733,7 +754,7 @@ struct Game {
         authorized=authorized||(insidePoliceYard()&&!yardReported&&yardGrace>0&&std::hypot((inCar?carX:x)+61,(inCar?carZ:z)-54)<3.5f);
         authorized=authorized||(uniformAccess&&!interior&&std::hypot((inCar?carX:x)+61,(inCar?carZ:z)-54)<3.5f);
         authorized=authorized||((flags&134217728)&&inCar&&activeCar>=6&&std::hypot(carX+61,carZ-54)<5.f);
-        authorized=authorized||(yardGateLift>0.1f&&inCar&&std::abs(carX+61)<3.2f&&std::abs(carZ-54)<3.1f);
+        authorized=authorized||(yardGateLift>2.65f&&inCar&&std::abs(carX+61)<3.2f&&std::abs(carZ-54)<3.1f);
         yardGateLift+=std::clamp((authorized?2.8f:0.f)-yardGateLift,-dt*2.f,dt*2.f);
         if(hasYardGate){float a=std::clamp(yardGateLift/2.8f,0.f,1.f)*1.48352986f;physics.GetBodyInterface().SetPositionAndRotation(yardGateBody,RVec3(-63.35f+2.35f*std::cos(a),1.05f+2.35f*std::sin(a),54),Quat::sRotation(Vec3(0,0,1),a),EActivation::DontActivate);}
         if(enter && interior==0)toggleVehicle();
