@@ -87,7 +87,7 @@ public final class MainActivity extends Activity {
         android.widget.LinearLayout panel=new android.widget.LinearLayout(this);panel.setOrientation(1);panel.setPadding(24,16,24,16);
         String[] names={"Общая громкость","Голоса NPC","Звуки погоды","Громкость музыки"};String[] keys={"volume_master","volume_voice","volume_weather","volume_music"};int[] defaults={100,20,70,10};
         for(int i=0;i<keys.length;i++){final String key=keys[i],name=names[i];int v=getPreferences(0).getInt(key,defaults[i]);android.widget.TextView label=new android.widget.TextView(this);label.setText(name+" • "+v+"%");panel.addView(label);android.widget.SeekBar bar=new android.widget.SeekBar(this);bar.setMax(100);bar.setProgress(v);panel.addView(bar);bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(android.widget.SeekBar b,int p,boolean u){getPreferences(0).edit().putInt(key,p).apply();label.setText(name+" • "+p+"%");if(ambience!=null)ambience.setVolume(.45f*weatherVolume(),.45f*weatherVolume());updateMusicVolume();if(hornTrack!=null)hornTrack.setVolume(masterVolume()*.35f);if(starterTrack!=null)starterTrack.setVolume(masterVolume());}public void onStartTrackingTouch(android.widget.SeekBar b){}public void onStopTrackingTouch(android.widget.SeekBar b){}});}
-        new AlertDialog.Builder(this).setTitle("Звук").setView(panel).setPositiveButton("Закрыть",null).show();
+        new AlertDialog.Builder(this).setTitle("Звук").setView(panel).setNeutralButton("По умолчанию",(d,w)->{getPreferences(0).edit().putInt("volume_master",100).putInt("volume_voice",20).putInt("volume_weather",70).putInt("volume_music",10).apply();if(ambience!=null)ambience.setVolume(.45f*weatherVolume(),.45f*weatherVolume());updateMusicVolume();if(hornTrack!=null)hornTrack.setVolume(masterVolume()*.35f);if(starterTrack!=null)starterTrack.setVolume(masterVolume());showSoundSettings();}).setPositiveButton("Закрыть",null).show();
     }
     private boolean resumed=false;
     private int walkClip=0, idleClip=-1;
@@ -802,7 +802,7 @@ public final class MainActivity extends Activity {
         }).setNegativeButton("Закрыть",null).show();
     }
     private void showAdvancedGraphics(){
-        String[] items={"Разрешение рендеринга","Динамическое разрешение","Сглаживание FXAA","Контактные тени SSAO","Качество SSAO","Радиус SSAO","Интенсивность SSAO","Тени от источников света","Постобработка","Лимит FPS","Дальность прорисовки","Сброс графики","Разрешение теней","Дальность теней","Экранные отражения SSR","Свечение Bloom","Мониторинг производительности","Частицы погоды","Автооптимизация разрешения"};
+        String[] items={"Разрешение рендеринга","Динамическое разрешение","Сглаживание FXAA","Контактные тени SSAO","Качество SSAO","Радиус SSAO","Интенсивность SSAO","Тени от источников света","Постобработка","Лимит FPS","Дальность прорисовки","По умолчанию (графика)","Разрешение теней","Дальность теней","Экранные отражения SSR","Свечение Bloom","Мониторинг производительности","Частицы погоды","Автооптимизация разрешения"};
         new AlertDialog.Builder(this).setTitle("Расширенные настройки графики").setItems(items,(d,w)->{
             switch(w){
                 case 0: graphicsChoice(items[w],"scale",new String[]{"65%","78%","85%","100%"},quality==0?1:3);break;
@@ -816,7 +816,7 @@ public final class MainActivity extends Activity {
                 case 8: graphicsChoice(items[w],"post",new String[]{"Выкл.","Вкл."},1);break;
                 case 9: showFrameRateSettings();break;
                 case 10: showDrawDistanceSettings();break;
-                case 11: setQuality(1);break;
+                case 11: setQuality(1);drawDistance=100;targetFps=30;getPreferences(0).edit().putInt("draw_distance",100).putInt("target_fps",30).apply();applyDrawDistance();framePacer.setFps(targetFps);configureFrameRate();break;
                 case 12: graphicsChoice(items[w],"shadowmap",new String[]{"512","1024","2048"},2);break;
                 case 13: graphicsChoice(items[w],"shadowfar",new String[]{"20 м","40 м","60 м","75 м","100 м"},3);break;
                 case 14: graphicsChoice(items[w],"ssr",new String[]{"Выкл.","Вкл."},0);break;
