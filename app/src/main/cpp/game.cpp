@@ -174,8 +174,8 @@ struct Game {
             bool vehicle=std::abs(boxes[i]+9.4f)<.01f && std::abs(boxes[i+2]-6.f)<.01f;
             for(const auto &car:cars)if(std::abs(boxes[i]-car.x)<.01f && std::abs(boxes[i+2]-car.z)<.01f)vehicle=true;
             if(!vehicle && boxes[i+1]+boxes[i+4]*.5f>0 && boxes[i+1]+boxes[i+4]*.5f<=.65f && boxes[i+1]-boxes[i+4]*.5f<.45f)walkSurfaces.push_back({boxes[i],boxes[i+2],boxes[i+3]*.5f,boxes[i+5]*.5f,boxes[i+1]+boxes[i+4]*.5f});
-            if(!vehicle && boxes[i+1]+boxes[i+4]*.5f>.65f && boxes[i+1]-boxes[i+4]*.5f<1.6f && std::abs(boxes[i])<80)policeObstacles.push_back({boxes[i],boxes[i+2],boxes[i+3]*.5f,boxes[i+5]*.5f});
-            if(boxes[i]==-61 && boxes[i+2]==54 && boxes[i+3]>4){yardGateBody=id;hasYardGate=true;}
+            if(!(boxes[i]==-61 && boxes[i+2]==54 && boxes[i+4]<.3f) && !vehicle && boxes[i+1]+boxes[i+4]*.5f>.65f && boxes[i+1]-boxes[i+4]*.5f<1.6f && std::abs(boxes[i])<80)policeObstacles.push_back({boxes[i],boxes[i+2],boxes[i+3]*.5f,boxes[i+5]*.5f});
+            if(boxes[i]==-61 && boxes[i+2]==54 && boxes[i+3]>4 && boxes[i+4]<.3f){yardGateBody=id;hasYardGate=true;}
             if(boxes[i]==30 && boxes[i+2]==42 && boxes[i+4]>3){gateBody=id;hasGate=true;}
             for(int k=0;k<carCount;k++)if(std::abs(boxes[i]-cars[k].x)<.01f && std::abs(boxes[i+2]-cars[k].z)<.01f && boxes[i+3]>1.5f && boxes[i+5]>3.f){
                 cars[k].body=id;cars[k].exists=true;
@@ -362,6 +362,7 @@ struct Game {
         if(hasPoliceBody)physics.GetBodyInterface().SetPositionAndRotation(policeBody,RVec3(policeX,.68f,policeZ),Quat::sRotation(Vec3::sAxisY(),-policeYaw),EActivation::DontActivate);
     }
     bool pedestrianClear(float px,float pz) const {
+        if(yardGateLift<.8f&&std::abs(px+61)<2.67f&&std::abs(pz-54)<.40f)return false;
         for(const auto &b:policeObstacles)if(std::abs(px-b[0])<b[2]+.32f && std::abs(pz-b[1])<b[3]+.32f)return false;
         auto blocked=[&](float cx,float cz,float yaw){float dx=px-cx,dz=pz-cz;return std::abs(dx*std::cos(yaw)+dz*std::sin(yaw))<1.48f && std::abs(dx*std::sin(yaw)-dz*std::cos(yaw))<2.75f;};
         for(int i=0;i<carCount;i++)if(!(inCar&&i==activeCar)&&blocked(cars[i].x,cars[i].z,cars[i].yaw))return false;
