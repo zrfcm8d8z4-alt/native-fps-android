@@ -408,10 +408,7 @@ box('FuelShopExterior',black,47,1.1,-18.74,1.6,2.2,.06)
 for xx in (44.4,49.6):
     box('FuelShopExterior',black,xx,1.55,-18.74,2.8,1.7,.05)
 box('FillingStation',asphalt,36,.012,-16,5,.065,12,4)
-# Wet patches are only visible during rain.
-wet=mat('Wet asphalt patches',(.075,.085,.09),.13,.30)
-for xx,zz,ww,dd in [(-2,-24,2.1,3.5),(2,-5,1.8,2.5),(-2,12,2.2,4),(2,25,2.6,3),(-1,37,2,2),(14,-14,3,2),(-17,-14,3,2)]:
-    quad('WetPatches',wet,(xx-ww/2,.055,zz-dd/2),(xx-ww/2,.055,zz+dd/2),(xx+ww/2,.055,zz+dd/2),(xx+ww/2,.055,zz-dd/2),norm=(0,1,0))
+# Avoid flat rectangular wet overlays: they can look like loose glass at night.
 # Reusable footprints are initially below ground.
 for i in range(20):
     name='Footprint'+str(i)
