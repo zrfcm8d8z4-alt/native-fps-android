@@ -253,9 +253,9 @@ struct Game {
                 f=std::min(f,district::poleTravel(p,x,z,dx,dz,rad));
         }
         if(!interior && jumpY<1.65f){
-            for(int i=0;i<5;i++){
-                if(i==4?!officerVisible():!npcReady)continue;
-                float px=x-(i==4?officerX:npcPositions[i*2]),pz=z-(i==4?officerZ:npcPositions[i*2+1]);
+            for(int i=0;i<6;i++){
+                if(i<4&&!npcReady || i==4&&!officerVisible())continue;
+                float px=x-(i==5?guardX:i==4?officerX:npcPositions[i*2]),pz=z-(i==5?guardZ:i==4?officerZ:npcPositions[i*2+1]);
                 float dot=px*ux+pz*uz, c=px*px+pz*pz-.62f*.62f;
                 if(dot>=0)continue;
                 if(c<=0){f=0;continue;}
@@ -360,6 +360,9 @@ struct Game {
             if(carOverlap(cars[i].x,cars[i].z,cars[i].yaw))return false;
         }
         if(inCar && carOverlap(carX,carZ,carYaw))return false;
+        if(npcReady)for(int i=0;i<4;i++)if(overlaps(npcPositions[i*2],npcPositions[i*2+1],.32f,.32f))return false;
+        if(overlaps(guardX,guardZ,.32f,.32f))return false;
+        if(!inCar&&!interior&&overlaps(x,z,.32f,.32f))return false;
         return true;
     }
     void policeDriveTo(float tx,float tz,float pace,float dt){
@@ -611,6 +614,12 @@ struct Game {
             float ahead=(dx*forwardX+dz*forwardZ)*direction;
             float lateral=std::abs(dx*forwardZ-dz*forwardX);
             if(ahead>0 && lateral<1.28f && ahead<=2.65f+len){officerContact=true;fraction=std::min(fraction,std::clamp((ahead-2.65f)/len,0.f,1.f));}
+        }
+        if(len>.00001f)for(int i=0;i<5;i++){
+            if(i<4&&!npcReady)continue;
+            float dx=(i==4?guardX:npcPositions[i*2])-carX,dz=(i==4?guardZ:npcPositions[i*2+1])-carZ;
+            float ahead=(dx*forwardX+dz*forwardZ)*direction,lateral=std::abs(dx*forwardZ-dz*forwardX);
+            if(ahead>0&&lateral<1.38f&&ahead<=2.75f+len){fraction=std::min(fraction,std::clamp((ahead-2.75f)/len,0.f,1.f));if(i==4)officerContact=true;}
         }
         float oldZ=carZ;
         carX=std::clamp(carX+forwardX*distance*fraction,-68.5f,68.5f);
