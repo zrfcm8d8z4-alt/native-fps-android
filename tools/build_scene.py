@@ -937,6 +937,7 @@ batonWhite=mat('Traffic baton white',(.9,.9,.86),.48)
 for i in range(6):
     cyl('InspectorBaton',batonBlack if i%2==0 else batonWhite,0,.045+i*.055,0,.023,.055,12)
 cyl('InspectorBaton',batonBlack,0,-.045,0,.026,.12,12)
+node('InspectorBaton',mesh('InspectorBaton',groups['InspectorBaton']),scene=True)
 models.instance('inspector','DutyOfficer')
 for i in range(2):
     models.instance('player-cycle','FuelCashier'+str(i),(208.5+i*3,0,-3.65))
