@@ -1076,7 +1076,7 @@ struct Game {
         }
         if(flags&32768)repairCar();
         if(flags&256)repaint((flags>>9)&7);
-        if(policeState==3){side=forward=0;jump=enter=false;}
+        if(policeState==3){side=forward=0;jump=enter=false;carVelocity=0;}
         float gx=inCar?carX:x,gz=inCar?carZ:z;
         bool nearWorkshop=!interior&&std::hypot(gx-30,gz-42)<11.f;
         if(!nearWorkshop)workshopRequested=false;
@@ -1146,6 +1146,7 @@ struct Game {
         pitch=std::clamp(pitch-lookY*.0035f,-.95f,.75f);
         const float sy=std::sin(yaw),cy=std::cos(yaw);
         policeStep(dt);
+        if(policeState==3)carVelocity=0;
         for(int i=0;i<15;i++){
             float goal=doorTarget[i]?1.f:0.f;
             doorAmount[i]+=std::clamp(goal-doorAmount[i],-dt*3.2f,dt*3.2f);
