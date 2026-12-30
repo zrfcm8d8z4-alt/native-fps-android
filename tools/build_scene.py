@@ -1092,6 +1092,20 @@ for frame in range(9):
             mins=[min(p[k::3]) for k in range(3)];maxs=[max(p[k::3]) for k in range(3)]
             prim['attributes']['POSITION']=accessor(array.array('f',p).tobytes(),'VEC3',len(p)//3,5126,34962,(mins,maxs))
         g['meshes'].append(model);n['mesh']=len(g['meshes'])-1
+# Independent player copies share the inspector's posed meshes.
+def clone_officer_pose(index,old_prefix,new_prefix):
+    original=g['nodes'][index]
+    node_copy=copy.deepcopy(original)
+    node_copy['name']=original.get('name','').replace(old_prefix,new_prefix,1)
+    if 'children' in original:
+        node_copy['children']=[clone_officer_pose(c,old_prefix,new_prefix) for c in original['children']]
+    g['nodes'].append(node_copy)
+    return len(g['nodes'])-1
+for frame in range(9):
+    suffix='Idle' if frame==8 else 'Walk'+str(frame)
+    source='OfficerWalk_'+suffix
+    root=next(i for i,n in enumerate(g['nodes']) if n.get('name')==source)
+    g['scenes'][0]['nodes'].append(clone_officer_pose(root,source,'PlayerOfficer_'+suffix))
 # Match paint primitives by name offline, including paint on the articulated doors.
 paintRows=[]
 for n in g['nodes']:
