@@ -109,6 +109,23 @@ struct Game {
         money-=100;paint[activeCar]=color;
         if(wanted>0){policeState=0;evasion=60;stopTimer=0;violationCooldown=0;checkTimer=150;}
     }
+    void vehiclePose(int i,float &cx,float &cz,float &a) const {
+        if(inCar&&activeCar==i){cx=carX;cz=carZ;a=carYaw;}
+        else if(i==6){cx=policeX;cz=policeZ;a=policeYaw;}
+        else if(i>=7){cx=yardCars[i-7].x;cz=yardCars[i-7].z;a=yardCars[i-7].yaw;}
+        else{cx=cars[i].x;cz=cars[i].z;a=cars[i].yaw;}
+    }
+    int nearbyVehicle(bool front) const {
+        if(interior||inCar)return -1;
+        int best=-1;float range=1.65f;
+        for(int i=0;i<9;i++){
+            float cx,cz,a;vehiclePose(i,cx,cz,a);
+            float offset=front?2.05f:-2.05f;
+            float d=std::hypot(x-(cx+std::sin(a)*offset),z-(cz-std::cos(a)*offset));
+            if(d<range){range=d;best=i;}
+        }
+        return best;
+    }
     int prompt() const{
         if(policeState==3)return 9;
         if(atPainter())return 8;
@@ -117,6 +134,7 @@ struct Game {
             for(int i=0;i<10;i++){float tx=186.6f+(i%5)*1.5f,tz=i<5?1.0f:2.15f;if(!(trashMask&(1<<i))&&std::hypot(x-tx,z-tz)<.65f)return 13+i;}
             return 0;
         }
+        if(!interior && !inCar && std::hypot(x-32.1f,z-37.f)<2.5f)return 26;
         if(!interior && !inCar && std::hypot(x+46,z-54.8f)<2.5f)return 10;
         if(inCar)return 0;
         if(interior==1)return z<0?3:4;
@@ -597,6 +615,11 @@ struct Game {
             return;
         }
         if(!policeState){
+            if(!(inCar&&activeCar==6) && std::fmod(patrolClock,150.f)<120.f){
+                int post=int(worldTime/150.f)%3;
+                float postX=post==2?-6.5f:-3.2f,postZ=post==0?6.f:post==1?30.f:-45.f;
+                if(std::hypot(policeX-postX,policeZ-postZ)>.3f)policeDriveTo(postX,postZ,2.4f,dt);
+            }
             patrolClock+=dt;
             if(std::fmod(patrolClock,150.f)>=120.f){
                 float targetZ=std::fmod(patrolClock,60.f)<30.f?-55.f:55.f;
@@ -647,7 +670,7 @@ struct Game {
         brakeLevel=(throttle<-.1f||handbrake)?1.f:0.f;
         if(handbrake)carVelocity=std::copysign(std::max(0.f,std::abs(carVelocity)-13.f*dt),carVelocity);
         else if(throttle>.1f&&preciseFuel>0&&engineRunning)carVelocity+=4.2f*dt;
-        else if(throttle<-.1f)carVelocity-=carVelocity>0?8.5f*dt:2.4f*dt;
+        else if(throttle<-.1f){if(carVelocity>0)carVelocity=std::max(0.f,carVelocity-8.5f*dt);else if(engineRunning&&preciseFuel>0)carVelocity-=2.4f*dt;else carVelocity*=std::exp(-.25f*dt);}
         else carVelocity*=std::exp(-.25f*dt);
         carVelocity=std::clamp(carVelocity,-3.2f,16.5f);
         if(std::abs(carVelocity)<.035f && std::abs(throttle)<.1f)carVelocity=0;
@@ -761,9 +784,9 @@ struct Game {
         bodyPitch+=(std::clamp(acceleration*.32f,-4.f,2.f)-bodyPitch)*damping;
         bodyRoll+=(std::clamp(yawRate*carVelocity*.43f,-4.5f,4.5f)-bodyRoll)*damping;
         // Accelerated game fuel consumption, 24–45 L/100 km plus idle.
-        const float litersPerMeter=.00024f+.00015f*std::max(0.f,throttle)+.00006f*velocityRatio;
-        if(engineRunning)preciseFuel=std::max(0.0,preciseFuel-(std::abs(distance*fraction)*litersPerMeter+(2.4/3600)*dt));
-        if(preciseFuel<=0)engineRunning=false;
+        const float litersPerMeter=.0012f+.00075f*std::max(0.f,throttle)+.00030f*velocityRatio;
+        if(engineRunning)preciseFuel=std::max(0.0,preciseFuel-(std::abs(distance*fraction)*litersPerMeter+(6.0/3600)*dt));
+        if(preciseFuel<=0 || noseDamage[activeCar]>=.85f)engineRunning=false;
         fuel=static_cast<float>(preciseFuel);
         bool crossedNorth=oldZ>-9.5f && carZ<=-9.5f;
         bool crossedSouth=oldZ<-18.5f && carZ>=-18.5f;
@@ -830,7 +853,7 @@ struct Game {
         if(inCar){
             if(activeCar>=6&&(flags&2097152))playerBeacon=!playerBeacon;
             if(flags&1048576){if(engineRunning){engineRunning=false;starterTime=0;}else if(starterTime<=0)starterTime=.85f;}
-            if(starterTime>0){starterTime=std::max(0.f,starterTime-dt);if(starterTime==0&&preciseFuel>0)engineRunning=true;}
+            if(starterTime>0){starterTime=std::max(0.f,starterTime-dt);if(starterTime==0&&preciseFuel>0&&noseDamage[activeCar]<.85f)engineRunning=true;}
             drive(dt,side,forward,handbrake);
             carLook=std::clamp(carLook+lookX*.0035f,-1.7f,1.7f);
             if(std::abs(lookX)<.1f)carLook*=std::exp(-dt*.75f);
@@ -901,6 +924,7 @@ struct Game {
         out[61]=evasion>0?evasion:(hiddenFromPolice>=10.f?hiddenFromPolice:0.f);out[62]=gateLift;out[63]=cellTime;
         out[64]=officerX;out[65]=officerZ;out[66]=officerYaw;
         for(int i=0;i<6;i++){out[67+i]=paint[i];out[73+i]=noseDamage[i];out[79+i]=tailDamage[i];}
+        out[130]=float(nearbyVehicle(false)+1);out[131]=float(nearbyVehicle(true)+1);
         out[59]=inCar?bodyRoll:0;out[60]=inCar?bodyPitch:0;
         out[28]=static_cast<float>(activeCar);out[47]=static_cast<float>(money);
         out[48]=float(interior);out[49]=float(prompt());out[50]=brakeLevel;out[51]=impact;out[52]=health;
@@ -985,3 +1009,23 @@ extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeShoot
 
 
 
+
+
+extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeVehicleService(JNIEnv*,jclass,jlong ptr,jint command){
+    if(!ptr)return false;
+    Game &g=*reinterpret_cast<Game*>(ptr);
+    if(command==0){
+        bool fuelShop=g.interior==6&&g.prompt()==23;
+        bool mechanic=g.atPainter()||(!g.interior&&!g.inCar&&std::hypot(g.x-32.1f,g.z-37.f)<3.f);
+        int price=fuelShop?1000:mechanic?700:0;
+        if(!price||g.money<price)return false;
+        g.money-=price;return true;
+    }
+    if(command==1){
+        int i=g.nearbyVehicle(true);if(i<0)return false;
+        if(g.damage[i]<=0&&g.noseDamage[i]<=0&&g.tailDamage[i]<=0)return false;
+        g.damage[i]=g.noseDamage[i]=g.tailDamage[i]=0;
+        g.lampDamage[i][0]=g.lampDamage[i][1]=0;return true;
+    }
+    return false;
+}
