@@ -68,6 +68,8 @@ struct Game {
     float hiddenFromPolice=0;
     float evasion=0,cellTime=0,gateLift=0,officerX=-7.65f,officerZ=6.1f,officerYaw=0;
     BodyID gateBody,yardGateBody; bool hasGate=false,hasYardGate=false; float yardGateLift=0; bool uniformAccess=false;
+    float yardGrace=5.f; bool yardReported=false;
+    bool insidePoliceYard() const {float px=inCar?carX:x,pz=inCar?carZ:z;return !interior&&px>-68.4f&&px<-53.6f&&pz>54.15f&&pz<67.9f;}
     int paint[9]{};
     float noseDamage[9]{},tailDamage[9]{},pushVX[6]{},pushVZ[6]{};
     float lampDamage[9][2]{};
@@ -82,7 +84,7 @@ struct Game {
     }
     void custody(bool bribe){
         if(policeState!=3 || (bribe && money<500))return;
-        if(bribe)money-=500;
+        if(bribe){money-=500;if(insidePoliceYard()){yardGrace=15.f;yardReported=false;}}
         else if(wanted>0){
             interior=5;returnX=-46;returnZ=54.8f;x=190;z=-3;
             trashMask=0;communityWork=false;weaponConfiscated=true;fineDue=true;cellTime=10;footVX=footVZ=jumpY=jumpV=0;yaw=3.14159f;
@@ -435,10 +437,10 @@ struct Game {
             hiddenFromPolice=std::min(70.f,hiddenFromPolice+dt);
             if(hiddenFromPolice>=70.f){hiddenFromPolice=0;clearCase();return;}
         }else hiddenFromPolice=0;
-        if(!uniformAccess&&!interior&&px>-68.4f&&px<-53.6f&&pz>54.15f&&pz<67.9f){
-            float dx=px+64.8f,dz=pz-55.8f;
-            bool guardSees=guardWitness(px,pz);
-            if(guardSees||policeWitness(px,pz)){wanted=std::max(wanted,2);if(policeState==0)policeState=1;}
+        if(!insidePoliceYard()||uniformAccess){yardGrace=5.f;yardReported=false;}
+        else if(!yardReported&&policeState!=3){
+            yardGrace=std::max(0.f,yardGrace-dt);
+            if(yardGrace<=0){yardReported=true;wanted=std::max(wanted,1);if(policeState==0)policeState=1;}
         }
         if(inCar&&activeCar==6){
             policeX=carX;policeZ=carZ;policeYaw=carYaw;
@@ -703,6 +705,7 @@ struct Game {
         bool authorized=!(inCar&&activeCar==6)&&policeState==1&&std::hypot(policeX+61,policeZ-54)<4.0f;
         authorized=authorized||(guardChasing&&std::hypot(guardX+61,guardZ-54)<3.f);
         authorized=authorized||(officerVisible()&&std::hypot(officerX+61,officerZ-54)<1.6f);
+        authorized=authorized||(insidePoliceYard()&&!yardReported&&yardGrace>0&&std::hypot((inCar?carX:x)+61,(inCar?carZ:z)-54)<3.5f);
         authorized=authorized||(uniformAccess&&!interior&&std::hypot((inCar?carX:x)+61,(inCar?carZ:z)-54)<3.5f);
         authorized=authorized||((flags&134217728)&&inCar&&activeCar>=6&&std::hypot(carX+61,carZ-54)<5.f);
         authorized=authorized||(yardGateLift>0.1f&&inCar&&std::abs(carX+61)<3.2f&&std::abs(carZ-54)<3.1f);
