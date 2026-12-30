@@ -488,9 +488,9 @@ public final class MainActivity extends Activity {
                 scene.addEntity(lamp);interiorLights.add(lamp);
             }
             int li=0;
-            for(int side:new int[]{-1,1})for(float z:new float[]{-39,-20,9,30,44})outdoorLights[li++]=makeOutdoorLight(side*4.5f,4.74f,z,28f,1f,.88f,.69f);
-            for(float x:new float[]{-44,-12,12,44})outdoorLights[li++]=makeOutdoorLight(x,4.95f,55,28f,1f,.88f,.69f);
-            outdoorLights[li++]=makeOutdoorLight(7.15f,4.75f,6.5f,25f,1f,.88f,.69f);
+            for(int side:new int[]{-1,1})for(float z:new float[]{-39,-20,9,30,44})outdoorLights[li++]=makeRoadLight(side*4.5f,4.74f,z,-side*.42f,0f);
+            for(float x:new float[]{-44,-12,12,44})outdoorLights[li++]=makeRoadLight(x,4.95f,55,0f,-.35f);
+            outdoorLights[li++]=makeRoadLight(7.15f,4.75f,6.5f,-.65f,0f);
             for(float x:new float[]{43.5f,50.5f})outdoorLights[li++]=makeOutdoorLight(x,3.12f,-11,19f,1f,.97f,.88f);
             outdoorLights[li++]=makeOutdoorLight(47,2.85f,-18.4f,17f,1f,.97f,.88f);
             outdoorLights[li++]=makeOutdoorLight(25,2.65f,4.1f,19f,1f,.91f,.76f);
@@ -572,6 +572,12 @@ public final class MainActivity extends Activity {
             loading.setText("Не удалось запустить 3D-сцену.\n"+e.getClass().getSimpleName()+": "+e.getMessage());
         }
     }
+    private int makeRoadLight(float x,float y,float z,float dx,float dz){
+        int e=EntityManager.get().create();float n=(float)Math.sqrt(1+dx*dx+dz*dz);
+        new LightManager.Builder(LightManager.Type.SPOT).color(1f,.88f,.69f).position(x,y,z).direction(dx/n,-1f/n,dz/n)
+            .intensity(0).falloff(28f).spotLightCone(.70f,1.05f).castShadows(false).build(engine,e);
+        scene.addEntity(e);return e;
+    }
     private int makeOutdoorLight(float x,float y,float z,float range,float r,float g,float b){
         int e=EntityManager.get().create();
         new LightManager.Builder(LightManager.Type.SPOT).color(r,g,b).position(x,y,z).direction(0,-1,0)
@@ -624,7 +630,7 @@ public final class MainActivity extends Activity {
             view.setFogOptions(fog);
             boolean night=daylight<.16f;
             float outdoorPower=Math.max(0f,1f-daylight*3f);
-            for(int i=0;i<outdoorLights.length;i++)if(outdoorLights[i]!=0){boolean intact=i>=15||shownPoleAngles[i]<.15f;lm.setIntensity(lm.getInstance(outdoorLights[i]),intact&&gameState[48]==0?outdoorPower*(i<15?420000f:220000f):0f);}
+            for(int i=0;i<outdoorLights.length;i++)if(outdoorLights[i]!=0){boolean intact=i>=15||shownPoleAngles[i]<.15f;lm.setIntensity(lm.getInstance(outdoorLights[i]),intact&&gameState[48]==0?outdoorPower*(i<15?650000f:220000f):0f);}
             if(night!=nightVisible&&nightSky!=null){scene.setSkybox(night?nightSky:sky);nightVisible=night;}
         }
         LightManager lm=engine.getLightManager();
