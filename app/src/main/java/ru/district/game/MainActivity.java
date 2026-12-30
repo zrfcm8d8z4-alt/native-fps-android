@@ -828,7 +828,7 @@ public final class MainActivity extends Activity {
         }
         for(int i=0;i<10;i++)translateNode(tm,trashEntities[i],0,gameState[135]>.5f&&(((int)gameState[136]&(1<<i))==0)?0:-100,0);
         translateNode(tm,workshopGate,0,gameState[62],0);
-        translateNode(tm,yardBarrier,0,Math.max(0f,Math.min(2.8f,gameState[142])),0);
+        if(yardBarrier!=0){Matrix.setIdentityM(tempMatrix,0);Matrix.translateM(tempMatrix,0,-63.35f,1.05f,54f);Matrix.rotateM(tempMatrix,0,Math.max(0f,Math.min(1f,gameState[142]/2.8f))*85f,0,0,1);Matrix.translateM(tempMatrix,0,63.35f,-1.05f,-54f);tm.setTransform(tm.getInstance(yardBarrier),tempMatrix);}
         translateNode(tm,chiefKeys,0,inventoryCount("chief_key")>0?-100:0,0);
         translateNode(tm,staffDoor,0,staffDoorOpen?2.3f:0,0);
         translateNode(tm,lockerDoor,0,lockerOpen?2.3f:0,0);
