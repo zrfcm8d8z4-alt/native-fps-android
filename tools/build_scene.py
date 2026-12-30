@@ -893,8 +893,16 @@ for i in range(9):
     box('CargoFood'+str(i),workRed,0,0,0,.32,.28,.30)
     box('CargoKeys'+str(i),chrome,0,0,0,.16,.025,.10)
     box('CargoUniform'+str(i),police_blue,0,0,0,.50,.10,.35)
+# Amber front and rear indicators, shared by every vehicle.
+for side,label in ((-1,'Left'),(1,'Right')):
+    amber=mat('Indicator '+label,(1,.32,.015),.3,emissive=(5,1.3,.03))
+    for zz in (-2.17,2.17):
+        box('Indicator'+label,amber,side*.79,.70,zz,.31,.14,.08)
 for name,gm in groups.items():
-    if name not in ('PoliceLivery','BeaconRedMesh','BeaconBlueMesh'):node(name,mesh(name,gm),scene=True)
+    if name not in ('PoliceLivery','BeaconRedMesh','BeaconBlueMesh','IndicatorLeft','IndicatorRight'):node(name,mesh(name,gm),scene=True)
+for i in range(9):
+    for side in ('Left','Right'):
+        node('Indicator'+str(i)+side,mesh('Indicator'+side,groups['Indicator'+side]),scene=True)
 from import_models import ModelLibrary
 models=ModelLibrary(g,blob,base/'tools/assets')
 colors=[(.30,.34,.38),(.055,.085,.14),(.09,.10,.11),(.34,.055,.035),(.63,.64,.60),(.14,.24,.18)]
