@@ -263,7 +263,8 @@ public final class MainActivity extends Activity {
     private float officerLastX,officerLastZ,officerGait; private boolean officerTracked;
     private final int[][] panelEntities=new int[9][7];
     private final float[][][] panelRest=new float[9][7][16];
-    private final float[] lastFront=new float[9],lastRear=new float[9];
+    private final float[] lastFront=new float[9],lastRear=new float[9],lastLampL=new float[9],lastLampR=new float[9];
+    private boolean panelCacheReady=false, lastRedOn=false,lastBlueOn=false;
     private final int[] shownPaint=new int[6];
     private final ArrayList<ArrayList<MaterialInstance>> paints=new ArrayList<>();
     private final String[] finishNames={"Вишнёвый","Морская волна","Синий","Песочный","Графит"};
@@ -668,8 +669,10 @@ public final class MainActivity extends Activity {
             boolean blueOn=flash&&((phase>=.60f&&phase<.70f)||(phase>=.79f&&phase<.89f));
             lm.setIntensity(red,redOn?110000f:0);
             lm.setIntensity(blue,blueOn?110000f:0);
-            if(redMesh!=0){if(redOn)scene.addEntity(redMesh);else scene.removeEntity(redMesh);}
-            if(blueMesh!=0){if(blueOn)scene.addEntity(blueMesh);else scene.removeEntity(blueMesh);}
+            if(redMesh!=0&&redOn!=lastRedOn){if(redOn)scene.addEntity(redMesh);else scene.removeEntity(redMesh);}
+            lastRedOn=redOn;
+            if(blueMesh!=0&&blueOn!=lastBlueOn){if(blueOn)scene.addEntity(blueMesh);else scene.removeEntity(blueMesh);}
+            lastBlueOn=blueOn;
         }
         int next=weatherChoice==0?weather:weatherChoice-1;
         if(weatherChoice==0 && idleTime>=nextWeatherTime){
@@ -811,7 +814,7 @@ public final class MainActivity extends Activity {
         }
         for(int i=0;i<10;i++)translateNode(tm,trashEntities[i],0,gameState[135]>.5f&&(((int)gameState[136]&(1<<i))==0)?0:-100,0);
         translateNode(tm,workshopGate,0,gameState[62],0);
-        translateNode(tm,yardBarrier,0,gameState[142],0);
+        translateNode(tm,yardBarrier,0,Math.max(0f,Math.min(2.8f,gameState[142])),0);
         translateNode(tm,chiefKeys,0,inventoryCount("chief_key")>0?-100:0,0);
         translateNode(tm,staffDoor,0,staffDoorOpen?2.3f:0,0);
         translateNode(tm,lockerDoor,0,lockerOpen?2.3f:0,0);
@@ -858,7 +861,9 @@ public final class MainActivity extends Activity {
         for(int i=0;i<9;i++){
             float front=vehicleDamage(i,1),rear=vehicleDamage(i,2);
             // Lamp damage can change independently of body deformation.
-            lastFront[i]=front;lastRear[i]=rear;
+            float ll=gameState[164+i*2],rr=gameState[165+i*2];
+            if(panelCacheReady&&front==lastFront[i]&&rear==lastRear[i]&&ll==lastLampL[i]&&rr==lastLampR[i])continue;
+            lastFront[i]=front;lastRear[i]=rear;lastLampL[i]=ll;lastLampR[i]=rr;
             for(int j=0;j<7;j++){
                 int e=panelEntities[i][j];if(e==0)continue;
                 System.arraycopy(panelRest[i][j],0,tempMatrix,0,16);
@@ -874,6 +879,7 @@ public final class MainActivity extends Activity {
                 tm.setTransform(tm.getInstance(e),tempMatrix);
             }
         }
+        panelCacheReady=true;
         for(int i=0;i<2;i++)if(yardVehicles[i]!=0){Matrix.setIdentityM(tempMatrix,0);Matrix.translateM(tempMatrix,0,gameState[143+i*3],0,gameState[144+i*3]);Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(gameState[145+i*3]),0,1,0);Matrix.translateM(tempMatrix,0,64-i*6,0,-64);tm.setTransform(tm.getInstance(yardVehicles[i]),tempMatrix);}
         if(policeCar!=0){
             Matrix.setIdentityM(tempMatrix,0);
