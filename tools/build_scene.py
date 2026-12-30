@@ -535,7 +535,11 @@ box('GuardTurnstile',concrete,-65.55,.10,54.8,.52,.20,.65)
 box('GuardTurnstile',steel,-65.55,.58,54.8,.32,1.0,.38)
 box('GuardTurnstile',stationGreen,-65.55,1.10,54.8,.34,.08,.40)
 # Close the gap to the right of the turnstile, leaving its passage open.
-box('GuardTurnstile',steel,-63.95,1.15,54.8,.72,2.3,.16,solid=True)
+box('GuardTurnstile',steel,-63.95,1.25,54.8,.90,2.5,.16,solid=True)
+box('GuardTurnstile',steel,-63.95,1.25,54,.90,2.5,.16,solid=True)
+for yy in (2.18,2.34,2.50):
+    box('GuardTurnstile',steel,-63.95,yy,54,.90,.025,.025)
+    box('GuardTurnstile',steel,-64.30,yy,54.4,.025,.025,.8)
 box('GuardTurnstile',steel,-64.30,1.15,54.4,.15,2.3,.8,solid=True)
 for yy in (.75,.92,1.08):
     box('GuardTurnstile',steel,-65.12,yy,54.8,.70,.05,.05)
@@ -666,7 +670,7 @@ for idx in range(1,7):
             for dz in (4.39,4.70):box(group,steel,xx+dx,.22,dz,.045,.44,.045)
         box(group,black,xx-.83,1.37,4.02,.52,.36,.10)
         box(group,steel,xx-.83,1.14,4.02,.13,.15,.13)
-        box(group,black,xx-.83,.91,3.93,.48,.035,.17)
+        box(group,black,xx-.83,.91,4.18,.48,.035,.17)
         box(group,white,xx+.70,.91,4.02,.38,.045,.27)
         box(group,black,xx+1.05,.94,4.03,.22,.10,.20)
         # Dropped chief's key ring beside waiting chairs.
@@ -741,12 +745,12 @@ for idx in range(1,7):
         trim=mat('Police interior grey blue trim',(.19,.25,.30),.78)
         paper=mat('Police paperwork ivory',(.82,.81,.74),.92)
         screen=mat('Duty computer display',(.045,.09,.13),.42,emissive=(.12,.22,.30))
-        box(group,screen,xx-.83,1.37,3.963,.47,.30,.012)
+        box(group,screen,xx-.83,1.37,4.077,.47,.30,.012)
         for k in range(5):
-            box(group,white,xx-.83,1.47-k*.045,3.955,.32,.009,.006)
+            box(group,white,xx-.83,1.47-k*.045,4.085,.32,.009,.006)
         for row in range(4):
             for col in range(11):
-                box(group,trim,xx-1.04+col*.039,.932,3.87+row*.036,.031,.009,.025)
+                box(group,trim,xx-1.04+col*.039,.932,4.12+row*.036,.031,.009,.025)
         for k in range(4):
             box(group,paper,xx+.70,.94+k*.008,4.02,.36,.006,.25)
         box(group,black,xx+1.05,1.015,4.03,.19,.05,.065)
@@ -1157,6 +1161,7 @@ for name,baseHz,decay in [('pistol',145,.058),('rifle',94,.083)]:
     if __import__('sys').byteorder!='little':samples.byteswap()
     with wave.open(str(out/(name+'.wav')),'wb') as f:
         f.setparams((1,2,rate,0,'NONE','not compressed'));f.writeframes(samples.tobytes())
+
 
 
 
