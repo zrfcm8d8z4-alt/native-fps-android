@@ -345,6 +345,7 @@ pole_index=0
 for s in [-1,1]:
     for z in [-39,-20,9,30,44]:
         x=s*5.75
+        if z==-39:x=s*11.25;z=-45
         pole_group='StreetPole'+str(pole_index);pole_index+=1
         cyl(pole_group,steel,x,2.55,z,.075,5.1,12)
         box(pole_group,steel,x-s*.60,5.02,z,1.35,.11,.12)
@@ -465,10 +466,25 @@ face_panel('NewQuarter',corner_sign,-25,2.8,56.94,4,.65,-1)
 cyl('Roundabout',asphalt,0,.025,-45,10.2,.06,96)
 cyl('Roundabout',curb,0,.12,-45,3.8,.24,64)
 cyl('Roundabout',pavement,0,.25,-45,3.55,.10,64)
+# Sidewalk follows the outside of the two-lane ring, leaving road entrances clear.
+def ring_point(r,a,y):
+    return (r*math.cos(a),y,-45+r*math.sin(a))
+for k in range(120):
+    a=math.tau*k/120;b=math.tau*(k+1)/120;m=(a+b)/2
+    x=11.25*math.cos(m);z=-45+11.25*math.sin(m)
+    if abs(x)<7.1 or z<-50.4:continue
+    quad('RoundaboutWalk',pavement,ring_point(10.3,a,.15),ring_point(10.3,b,.15),
+         ring_point(12.3,b,.15),ring_point(12.3,a,.15),(.8,2),(0,1,0))
+    quad('RoundaboutWalk',curb,ring_point(10.2,a,.055),ring_point(10.2,b,.055),
+         ring_point(10.3,b,.15),ring_point(10.3,a,.15))
+    quad('RoundaboutWalk',curb,ring_point(12.3,a,.15),ring_point(12.3,b,.15),
+         ring_point(12.3,b,.015),ring_point(12.3,a,.015))
+
 colliders.append((0,.14,-45,7.2,.28,7.2))
-for k in range(24):
-    a=2*math.pi*k/24
-    box('Roundabout',white,math.cos(a)*7,.065,-45+math.sin(a)*7,.28,.009,.28)
+for k in range(32):
+    a=math.tau*k/32;b=a+math.tau/32*.52
+    quad('Roundabout',white,ring_point(6.95,a,.066),ring_point(6.95,b,.066),
+         ring_point(7.05,b,.066),ring_point(7.05,a,.066),(1,1),(0,1,0))
 # Northern residential street within the existing playable boundary.
 box('NorthStreet',asphalt,0,.012,-55,128,.065,7,4)
 for xx in range(-60,61,6):
@@ -534,13 +550,16 @@ for xx,width in ((-67.45,2.1),(-63.8,.4),(-56,5)):
 box('GuardTurnstile',concrete,-65.55,.10,54.8,.52,.20,.65)
 box('GuardTurnstile',steel,-65.55,.58,54.8,.32,1.0,.38)
 box('GuardTurnstile',stationGreen,-65.55,1.10,54.8,.34,.08,.40)
-# Close the gap to the right of the turnstile, leaving its passage open.
-box('GuardTurnstile',steel,-63.95,1.25,54.8,.90,2.5,.16,solid=True)
-box('GuardTurnstile',steel,-63.65,1.25,54,.70,2.5,.16,solid=True)
-for yy in (2.18,2.34,2.50):
-    box('GuardTurnstile',steel,-63.95,yy,54,.90,.025,.025)
-    box('GuardTurnstile',steel,-64.30,yy,54.4,.025,.025,.8)
-box('GuardTurnstile',steel,-64.30,1.15,54.4,.15,2.3,.8,solid=True)
+# Continuous fence return between the turnstile divider and barrier post.
+# The pedestrian turnstile remains open on the left.
+for zz in (54,54.8):
+    box('GuardTurnstile',steel,-63.8125,.40,zz,.975,.8,.16,solid=True)
+    box('GuardTurnstile',steel,-63.8125,2.48,zz,.975,.08,.16)
+    for k in range(8):
+        xx=-64.27+k*.13
+        box('GuardTurnstile',steel,xx,1.63,zz,.045,1.7,.07)
+box('GuardTurnstile',steel,-64.30,1.25,54.4,.15,2.5,.8,solid=True)
+box('GuardTurnstile',steel,-63.35,1.25,54.4,.12,2.5,.8,solid=True)
 for yy in (.75,.92,1.08):
     box('GuardTurnstile',steel,-65.12,yy,54.8,.70,.05,.05)
 colliders.append((-65.55,.55,54.8,.32,1.1,.38))
