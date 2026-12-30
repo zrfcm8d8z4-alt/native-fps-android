@@ -12,6 +12,7 @@ final class EngineAudio {
     private volatile int car;
     private Thread worker;
     void setVolume(float v){volume=Math.max(0,Math.min(1,v));}
+    void update(boolean on,float velocity,float gas){update(on,velocity,gas,0);}
     void update(boolean on,float velocity,float gas,int model){
         speed=Math.abs(velocity);throttle=Math.abs(gas);car=Math.max(0,Math.min(5,model));enabled=on;
         if(on && worker==null){
