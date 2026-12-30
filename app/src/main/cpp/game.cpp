@@ -234,6 +234,15 @@ struct Game {
         float ux=dx/len,uz=dz/len,f=1,rad=.32f;
         for(float offset : {-rad,0.f,rad}){
             float t=ray(x-uz*offset,.85f+jumpY,z+ux*offset,ux*(len+rad),0,uz*(len+rad));
+            // Thin raised barriers can pass above the waist ray; sample torso too.
+            t=std::min(t,ray(x-uz*offset,(crouchPose>.5f?1.02f:1.05f)+jumpY,z+ux*offset,ux*(len+rad),0,uz*(len+rad)));
+            if(!interior && hasYardGate && std::abs(x+61)<4.f && std::abs(z-54)<2.f){
+                float angle=std::clamp(yardGateLift/2.8f,0.f,1.f)*1.48352986f;
+                for(float h=.35f;h<=(crouchPose>.5f?1.1f:1.7f);h+=.12f){
+                    if(h+jumpY<1.05f-.1f || h+jumpY>1.05f+4.7f*std::sin(angle)+.1f)continue;
+                    t=std::min(t,ray(x-uz*offset,h+jumpY,z+ux*offset,ux*(len+rad),0,uz*(len+rad)));
+                }
+            }
             if(t<1) f=std::min(f,std::max(0.f,(t*(len+rad)-rad-.015f)/len));
         }
         if(!interior)for(const auto &p:poles){
