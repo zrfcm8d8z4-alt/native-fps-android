@@ -595,7 +595,19 @@ struct Game {
             if(d<.12f){route.next++;continue;}
             float k=std::min(step,d)/d,nx=xx+dx*k,nz=zz+dz*k;
             if(walkSegment(xx,zz,nx,nz)){xx=nx;zz=nz;yaw=std::atan2(dx,-dz);}
-            else {route.retry=0;route.points.clear();route.next=0;}
+            else {
+                // A moving obstacle can invalidate a previously planned segment.
+                // Try a short lateral step before requesting a fresh route.
+                bool moved=false;
+                for(float angle:{.785398f,-.785398f,1.570796f,-1.570796f}){
+                    float a=std::atan2(dx,-dz)+angle;
+                    float bx=xx+std::sin(a)*step,bz=zz-std::cos(a)*step;
+                    if(walkSegment(xx,zz,bx,bz)){
+                        xx=bx;zz=bz;yaw=a;moved=true;break;
+                    }
+                }
+                route=WalkRoute{};
+            }
             break;
         }
     }
@@ -670,6 +682,9 @@ struct Game {
                 if(ahead>0&&side<width)speed=std::min(speed,std::max(0.f,(ahead-5.8f)*1.3f));
             };
             for(int j=0;j<3;j++)if(i!=j){auto q=trafficLanePose(path.at(trafficDistance[j]));slow(q.x,q.z);}
+            for(int j=0;j<6;j++)if(cars[j].exists&&!(inCar&&activeCar==j))slow(cars[j].x,cars[j].z);
+            for(int j=0;j<2;j++)if(yardCars[j].exists&&!(inCar&&activeCar==7+j))slow(yardCars[j].x,yardCars[j].z);
+            for(int j=0;j<6;j++)if(spawned[j].exists&&!(inCar&&activeCar==9+j))slow(spawned[j].x,spawned[j].z);
             if(inCar)slow(carX,carZ);
             else slow(x,z,1.65f);
             if(npcReady)for(int j=0;j<4;j++)if(npcFall[j]<=0)slow(npcPositions[j*2],npcPositions[j*2+1],1.65f);
