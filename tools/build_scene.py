@@ -553,7 +553,7 @@ box('GuardTurnstile',stationGreen,-65.55,1.10,54.8,.34,.08,.40)
 # Continuous fence return between the turnstile divider and barrier post.
 # The pedestrian turnstile remains open on the left.
 for zz in (54,54.8):
-    box('GuardTurnstile',steel,-63.8125,.40,zz,.975,.8,.16,solid=True)
+    box('GuardTurnstile',steel,-63.8125,1.25,zz,.975,2.5,.18,solid=True)
     box('GuardTurnstile',steel,-63.8125,2.48,zz,.975,.08,.16)
     for k in range(8):
         xx=-64.27+k*.13
@@ -895,9 +895,9 @@ for i in range(9):
     box('CargoUniform'+str(i),police_blue,0,0,0,.50,.10,.35)
 # Amber front and rear indicators, shared by every vehicle.
 for side,label in ((-1,'Left'),(1,'Right')):
-    amber=mat('Indicator '+label,(1,.32,.015),.3,emissive=(5,1.3,.03))
+    amber=mat('Indicator '+label,(1,.52,.008),.3,emissive=(.8,.34,.005))
     for zz in (-2.17,2.17):
-        box('Indicator'+label,amber,side*.79,.70,zz,.31,.14,.08)
+        box('Indicator'+label,amber,side*.79,.70,zz,.16,.065,.045)
 for name,gm in groups.items():
     if name not in ('PoliceLivery','BeaconRedMesh','BeaconBlueMesh','IndicatorLeft','IndicatorRight'):node(name,mesh(name,gm),scene=True)
 for i in range(9):
