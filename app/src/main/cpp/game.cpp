@@ -45,7 +45,8 @@ struct Game {
     std::vector<BodyID> bodies;
     std::vector<std::array<float,4>> policeObstacles;
     std::vector<std::array<float,5>> walkSurfaces;
-    float groundHeight(float px,float pz)const{float h=0;for(const auto &b:walkSurfaces)if(std::abs(px-b[0])<=b[2]&&std::abs(pz-b[1])<=b[3])h=std::max(h,b[4]);return h;}
+    float groundHeight(float px,float pz)const{float r=std::hypot(px,pz+45);
+        float h=(r>=10.3f&&r<=12.3f&&std::abs(px)>=7.1f&&pz>=-50.4f)?.15f:0.f;for(const auto &b:walkSurfaces)if(std::abs(px-b[0])<=b[2]&&std::abs(pz-b[1])<=b[3])h=std::max(h,b[4]);return h;}
     std::array<district::Pole,17> poles=district::streetPoles();
     std::array<BodyID,17> poleBodies;
     float x=0, z=28, yaw=0, pitch=-0.08f, heading=0, walk=0, speed=0;
@@ -175,7 +176,7 @@ struct Game {
         x=90+interior*20;z=3;jumpY=0;yaw=0;
     }
     float npcPositions[8]{}, npcFall[6]{}; bool npcReady=false;
-    bool officerVisible()const{return policeState!=1 && officerX>-900;}
+    bool officerVisible()const{return officerX>-900;}
     float supportHeight()const{
         float surface=groundHeight(x,z);
         for(int i=0;i<=carCount;i++){
@@ -281,9 +282,34 @@ struct Game {
         if(physics.GetNarrowPhaseQuery().CastRay(r,hit))return hit.mFraction;
         return 1.f;
     }
+    float trafficSweep(float px,float pz,float dx,float dz,float yaw,float hw,float hl)const{
+        float fraction=1.f,c=std::cos(yaw),s=std::sin(yaw);
+        for(const auto &q:trafficPose){
+            float qc=std::cos(q.yaw),qs=std::sin(q.yaw);
+            float rx=px-q.x,rz=pz-q.z,enter=0,leave=1;
+            bool hit=true,overlap=true;
+            for(auto axis: {std::pair<float,float>{c,s},{s,-c},{qc,qs},{qs,-qc}}){
+                float ax=axis.first,az=axis.second;
+                float radius=hw*std::abs(c*ax+s*az)+hl*std::abs(s*ax-c*az)
+                           +1.08f*std::abs(qc*ax+qs*az)+2.42f*std::abs(qs*ax-qc*az);
+                float origin=rx*ax+rz*az,velocity=dx*ax+dz*az;
+                if(std::abs(origin)>radius)overlap=false;
+                if(std::abs(velocity)<.00001f){if(std::abs(origin)>radius){hit=false;break;}continue;}
+                float a=(-radius-origin)/velocity,b=(radius-origin)/velocity;
+                if(a>b)std::swap(a,b);
+                enter=std::max(enter,a);leave=std::min(leave,b);
+                if(enter>leave){hit=false;break;}
+            }
+            if(hit && leave>=0 && enter<=1){
+                if(overlap && rx*dx+rz*dz>=0)continue;
+                fraction=std::min(fraction,std::max(0.f,enter-.02f));
+            }
+        }
+        return fraction;
+    }
     float travel(float dx,float dz) const {
         float len=std::hypot(dx,dz);if(len<.00001f)return 1;
-        float ux=dx/len,uz=dz/len,f=1,rad=.32f;
+        float ux=dx/len,uz=dz/len,f=interior?1.f:trafficSweep(x,z,dx,dz,0,.32f,.32f),rad=.32f;
         for(float offset : {-rad,0.f,rad}){
             float t=ray(x-uz*offset,.85f+jumpY,z+ux*offset,ux*(len+rad),0,uz*(len+rad));
             // Thin raised barriers can pass above the waist ray; sample torso too.
@@ -484,8 +510,15 @@ struct Game {
     bool walkClear(float xx,float zz) const {
         if(std::abs(xx)>69 || std::abs(zz)>69 || !pedestrianClear(xx,zz))return false;
         float dx=xx-policeX,dz=zz-policeZ;
-        return !(std::abs(dx*std::cos(policeYaw)+dz*std::sin(policeYaw))<1.48f &&
-                 std::abs(dx*std::sin(policeYaw)-dz*std::cos(policeYaw))<2.75f);
+        if(std::abs(dx*std::cos(policeYaw)+dz*std::sin(policeYaw))<1.48f &&
+           std::abs(dx*std::sin(policeYaw)-dz*std::cos(policeYaw))<2.75f)return false;
+        for(const auto &q:trafficPose){
+            dx=xx-q.x;dz=zz-q.z;
+            if(std::abs(dx*std::cos(q.yaw)+dz*std::sin(q.yaw))<1.4f &&
+               std::abs(dx*std::sin(q.yaw)-dz*std::cos(q.yaw))<2.74f)return false;
+        }
+        if(npcReady)for(int i=0;i<4;i++)if(npcFall[i]<=0&&std::hypot(xx-npcPositions[i*2],zz-npcPositions[i*2+1])<.64f)return false;
+        return true;
     }
     bool walkSegment(float ax,float az,float bx,float bz) const {
         int count=std::max(1,int(std::ceil(std::hypot(bx-ax,bz-az)/.25f)));
@@ -632,6 +665,10 @@ struct Game {
             };
             for(int j=0;j<3;j++)if(i!=j){auto q=trafficLanePose(path.at(trafficDistance[j]));slow(q.x,q.z);}
             if(inCar)slow(carX,carZ);
+            else slow(x,z,1.65f);
+            if(npcReady)for(int j=0;j<4;j++)if(npcFall[j]<=0)slow(npcPositions[j*2],npcPositions[j*2+1],1.65f);
+            if(officerVisible()&&npcFall[4]<=0)slow(officerX,officerZ,1.65f);
+            if(npcFall[5]<=0)slow(guardX,guardZ,1.65f);
             slow(policeX,policeZ,1.35f);
             trafficDistance[i]=std::fmod(trafficDistance[i]+speed*dt,path.total());
             trafficPose[i]=trafficLanePose(path.at(trafficDistance[i]));
@@ -641,6 +678,7 @@ struct Game {
         trafficStep(dt);
         for(float &t:npcFall)t=std::max(0.f,t-dt);
         float px=inCar?carX:x,pz=inCar?carZ:z;
+        if(!interior && evasion<=0 && policeState==0 && (wanted>0||pendingFine>0))policeState=1;
         if(!interior&&(wanted>0||pendingFine>0)&&guardWitness(px,pz))guardChasing=true;
         if(interior||(wanted==0&&pendingFine==0))guardChasing=false;
         if(guardChasing){
@@ -669,6 +707,7 @@ struct Game {
             }
         }
         float gdx=guardGoalX-guardX,gdz=guardGoalZ-guardZ,gd=std::hypot(gdx,gdz);
+        if(!guardChasing && gd<=.20f)guardYaw=0;
         if(npcFall[5]<=0&&gd>.20f&&policeState!=3){
             walkToward(guardPath,guardX,guardZ,guardYaw,guardGoalX,guardGoalZ,
                        std::min(gd,dt*(guardChasing?3.5f:1.6f)),dt);
@@ -744,6 +783,8 @@ struct Game {
             return;
         }
         if(!policeState){
+            if(officerX>-900 && std::hypot(officerX-policeX,officerZ-policeZ)<3.f)
+                officerYaw=std::remainder(policeYaw+3.14159265f,6.2831853f);
             patrolClock+=dt;
             bool driving=std::fmod(patrolClock,150.f)>=120.f;
             if(inCar&&activeCar==6){parkedPost=-1;return;}
@@ -777,7 +818,7 @@ struct Game {
                         if(hasPoliceBody)physics.GetBodyInterface().SetPositionAndRotation(policeBody,RVec3(policeX,.68f,policeZ),Quat::sRotation(Vec3::sAxisY(),-policeYaw),EActivation::DontActivate);
                         parkedPost=post;policeRouteDistance=-1;parkingApproach=false;
                         officerX=policeX+std::copysign(2.2f,policeX);officerZ=policeZ;
-                        officerYaw=policeX<0?1.5707963f:-1.5707963f;
+                        officerYaw=std::remainder(policeYaw+3.14159265f,6.2831853f);
                         officerPath=WalkRoute{};
                     }else{
                         // Approach the space in the parking direction, without
@@ -799,16 +840,11 @@ struct Game {
         float tx=inCar?carX:x,tz=inCar?carZ:z;
         bool onFoot=officerX>-900 && npcFall[4]<=0;
         if(onFoot){
-            // A stop signal starts the walking approach immediately, including
-            // when the player is behind the officer.
+            // The case already identifies the player. Walk to the door or
+            // player using the pedestrian route, even around the patrol car.
             float d=std::hypot(tx-officerX,tz-officerZ);
-            float rayLen=std::max(0.f,d-1.0f);
-            bool visible=d<35.f && (d<1.5f || ray(officerX+(tx-officerX)/d*.4f,1.65f,officerZ+(tz-officerZ)/d*.4f,
-                (tx-officerX)/d*rayLen,0,(tz-officerZ)/d*rayLen)>.96f);
-            if(visible){policeState=2;chaseFootTime=0;stopTimer=0;officerPath=WalkRoute{};return;}
-            if(d<45.f){
-                walkToward(officerPath,officerX,officerZ,officerYaw,tx,tz,3.8f*dt,dt);
-                return;
+            if(d<45.f || wanted>0 || pendingFine>0){
+                policeState=2;chaseFootTime=0;stopTimer=0;officerPath=WalkRoute{};return;
             }
             policeState=4;return;
         }
@@ -919,13 +955,8 @@ struct Game {
             float ahead=(dx*forwardX+dz*forwardZ)*direction,lateral=std::abs(dx*forwardZ-dz*forwardX);
             if(ahead>0&&lateral<1.38f&&ahead<=2.75f+len){float contact=std::clamp((ahead-2.75f)/len,0.f,1.f);if(std::abs(carVelocity)>=1.39f&&contact<=fraction){if(i==4)officerContact=true;npcFall[i==4?5:i]=std::abs(carVelocity)>5.56f?8.f:4.f;fraction=std::min(fraction,contact); }else{fraction=std::min(fraction,contact);if(i==4)officerContact=true;}}
         }
-        if(len>.00001f)for(const auto &q:trafficPose){
-            float dx=q.x-carX,dz=q.z-carZ;
-            float ahead=(dx*forwardX+dz*forwardZ)*direction;
-            float lateral=std::abs(dx*forwardZ-dz*forwardX);
-            if(ahead>0&&lateral<2.05f&&ahead<5.0f+len)
-                fraction=std::min(fraction,std::clamp((ahead-5.0f)/len,0.f,1.f));
-        }
+        if(len>.00001f)
+            fraction=std::min(fraction,trafficSweep(carX,carZ,forwardX*distance,forwardZ*distance,carYaw,1.05f,2.35f));
         float oldZ=carZ;
         carX=std::clamp(carX+forwardX*distance*fraction,-68.5f,68.5f);
         carZ=std::clamp(carZ+forwardZ*distance*fraction,-68.5f,68.5f);
