@@ -32,6 +32,24 @@ jobs:
           python3 -m pip install --break-system-packages pillow
           python3 tools/build_scene.py --download
           python3 tools/check_scene.py
+          python3 - <<'PY'
+          import gzip, struct, json
+          b=gzip.open('tools/assets/sedan.glb.gz','rb').read()
+          n=struct.unpack_from('<I',b,12)[0]
+          g=json.loads(b[20:20+n])
+          a=g['accessors']
+          primitives=[p for m in g['meshes'] for p in m['primitives']]
+          v=sum(a[p['attributes']['POSITION']]['count'] for p in primitives)
+          t=0
+          for p in primitives:
+              count=a[p['indices']]['count'] if 'indices' in p else a[p['attributes']['POSITION']]['count']
+              mode=p.get('mode',4)
+              t+=count//3 if mode==4 else max(0,count-2) if mode in (5,6) else 0
+          report=f'Sedan: {v} vertices, {t} triangles, {len(g["meshes"])} meshes, {len(g.get("materials",[]))} materials; nine base instances: {9*v} vertices, {9*t} triangles (excluding extras and culling).'
+          print(report)
+          import os
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(report+'\n')
+          PY
       - name: Generate photographic sky and reflections
         continue-on-error: true
         env:
