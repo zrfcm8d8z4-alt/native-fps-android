@@ -489,10 +489,8 @@ public final class MainActivity extends Activity {
                     .position(lx,2.95f,lz).intensity(65000f).falloff(5.5f).castShadows(false).build(engine,lamp);
                 scene.addEntity(lamp);interiorLights.add(lamp);
             }
-            int li=0;
-            for(int side:new int[]{-1,1})for(float z:new float[]{-39,-20,9,30,44})outdoorLights[li++]=makeRoadLight(side*4.5f,4.74f,z,-side*.42f,0f);
-            for(float x:new float[]{-44,-12,12,44})outdoorLights[li++]=makeRoadLight(x,4.95f,55,0f,-.35f);
-            outdoorLights[li++]=makeRoadLight(7.15f,4.75f,6.5f,-.65f,0f);
+            // Street lamp meshes remain; no dynamic street light entities are created.
+            int li=15;
             for(float x:new float[]{43.5f,50.5f})outdoorLights[li++]=makeOutdoorLight(x,3.12f,-11,19f,1f,.97f,.88f);
             outdoorLights[li++]=makeOutdoorLight(47,2.85f,-18.4f,17f,1f,.97f,.88f);
             outdoorLights[li++]=makeOutdoorLight(25,2.65f,4.1f,19f,1f,.91f,.76f);
