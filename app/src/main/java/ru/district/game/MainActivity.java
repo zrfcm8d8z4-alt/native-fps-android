@@ -602,7 +602,11 @@ public final class MainActivity extends Activity {
         return entity;
     }
     private final com.google.android.filament.View.FogOptions streetFog=new com.google.android.filament.View.FogOptions();
+    private final java.util.HashMap<Integer,Boolean> lightMembership=new java.util.HashMap<>();
+    private void lightActive(int entity,boolean active){if(entity==0)return;Boolean old=lightMembership.get(entity);if(old!=null&&old==active)return;if(active)scene.addEntity(entity);else scene.removeEntity(entity);lightMembership.put(entity,active);}
     private void updateLights(float dt){
+        boolean indoors=gameState[48]>0;
+        for(int e:interiorLights)lightActive(e,indoors);
         lightClock+=dt;
         weatherBlend=Math.min(1,weatherBlend+dt/8);
         wetness=Math.max(0,Math.min(1,wetness+dt*(weather==1?.04f:-.008f)));
@@ -633,11 +637,12 @@ public final class MainActivity extends Activity {
             view.setFogOptions(fog);
             boolean night=daylight<.16f;
             float outdoorPower=night?1f:Math.max(0f,Math.min(1f,(.33f-daylight)/.17f));
-            for(int i=0;i<outdoorLights.length;i++)if(outdoorLights[i]!=0){boolean intact=i>=15||shownPoleAngles[i]<.15f;float power=intact&&gameState[48]==0?outdoorPower*(i<15?650000f:220000f):0f;if(!outdoorPowerReady||outdoorLastPower[i]!=power){lm.setIntensity(lm.getInstance(outdoorLights[i]),power);outdoorLastPower[i]=power;}}
+            for(int i=0;i<outdoorLights.length;i++)if(outdoorLights[i]!=0){boolean intact=i>=15||shownPoleAngles[i]<.15f;float power=intact&&gameState[48]==0?outdoorPower*(i<15?650000f:220000f):0f;if(!outdoorPowerReady||outdoorLastPower[i]!=power){lm.setIntensity(lm.getInstance(outdoorLights[i]),power);outdoorLastPower[i]=power;}lightActive(outdoorLights[i],power>0f);}
             outdoorPowerReady=true;
             if(night!=nightVisible){if(nightSky!=null)scene.setSkybox(night?nightSky:sky);nightVisible=night;}
         }
         LightManager lm=engine.getLightManager();
+        lightActive(flashlightEntity,flashlight&&!hud.carMode);
         if(flashlightEntity!=0 && (flashlight || lastFlashlight!=0)){
             int l=lm.getInstance(flashlightEntity);
             lm.setPosition(l,gameState[5],gameState[6],gameState[7]);
@@ -660,17 +665,17 @@ public final class MainActivity extends Activity {
                     int car=(int)gameState[28];
                     boolean damaged=car>=0&&car<9&&gameState[164+car*2+(side<0?0:1)]>.48f;
                     int index=side<0?0:1;float power=mode==0||damaged?0f:mode==2?2200000f:1200000f;
-                    if(beamIntensity[index]!=power){lm.setIntensity(l,power);beamIntensity[index]=power;}
+                    if(beamIntensity[index]!=power){lm.setIntensity(l,power);beamIntensity[index]=power;}lightActive(e,power>0f);
                 }
             }
             lastHeadlight=mode;beamConeMode=mode;
-        }
+        }else{lightActive(headlightEntity,false);lightActive(headlightRightEntity,false);}
         if(policeHeadlight!=0){
             float a=gameState[22];int l=lm.getInstance(policeHeadlight);
             lm.setPosition(l,gameState[20]+(float)Math.sin(a)*2.62f,.74f,gameState[21]-(float)Math.cos(a)*2.62f);
             lm.setDirection(l,(float)Math.sin(a),-.16f,-(float)Math.cos(a));
             float patrolPower=(!(hud.carMode&&(int)gameState[28]==6)&&(gameState[176]<.48f||gameState[177]<.48f)&&(gameState[23]>.5f||nightVisible))?286000f:0f;
-            if(lastPatrolPower!=patrolPower){lm.setIntensity(l,patrolPower);lastPatrolPower=patrolPower;}
+            if(lastPatrolPower!=patrolPower){lm.setIntensity(l,patrolPower);lastPatrolPower=patrolPower;}lightActive(policeHeadlight,patrolPower>0f&&!indoors);
             boolean playerPolice=gameState[15]>.5f&&(int)gameState[28]>=6;
             boolean flash=playerPolice?gameState[141]>.5f:gameState[23]>.5f;
             float beaconX=playerPolice?gameState[12]:gameState[20],beaconZ=playerPolice?gameState[13]:gameState[21];
@@ -688,6 +693,7 @@ public final class MainActivity extends Activity {
             lastRedOn=redOn;
             if(blueMesh!=0&&(!beaconCacheReady||blueOn!=lastBlueOn)){if(blueOn)scene.addEntity(blueMesh);else scene.removeEntity(blueMesh);}
             lastBlueOn=blueOn;beaconCacheReady=true;
+            lightActive(beaconRed,redOn&&!indoors);lightActive(beaconBlue,blueOn&&!indoors);
         }
         int next=weatherChoice==0?weather:weatherChoice-1;
         if(weatherChoice==0 && idleTime>=nextWeatherTime){
