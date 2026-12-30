@@ -669,7 +669,8 @@ public final class MainActivity extends Activity {
             float a=gameState[22];int l=lm.getInstance(policeHeadlight);
             lm.setPosition(l,gameState[20]+(float)Math.sin(a)*2.62f,.74f,gameState[21]-(float)Math.cos(a)*2.62f);
             lm.setDirection(l,(float)Math.sin(a),-.16f,-(float)Math.cos(a));
-            lm.setIntensity(l,(!(hud.carMode&&(int)gameState[28]==6)&&(gameState[176]<.48f||gameState[177]<.48f)&&(gameState[23]>.5f||nightVisible))?286000f:0f);
+            float patrolPower=(!(hud.carMode&&(int)gameState[28]==6)&&(gameState[176]<.48f||gameState[177]<.48f)&&(gameState[23]>.5f||nightVisible))?286000f:0f;
+            if(lastPatrolPower!=patrolPower){lm.setIntensity(l,patrolPower);lastPatrolPower=patrolPower;}
             boolean playerPolice=gameState[15]>.5f&&(int)gameState[28]>=6;
             boolean flash=playerPolice?gameState[141]>.5f:gameState[23]>.5f;
             float beaconX=playerPolice?gameState[12]:gameState[20],beaconZ=playerPolice?gameState[13]:gameState[21];
@@ -828,7 +829,7 @@ public final class MainActivity extends Activity {
         }
         for(int i=0;i<10;i++)translateNode(tm,trashEntities[i],0,gameState[135]>.5f&&(((int)gameState[136]&(1<<i))==0)?0:-100,0);
         translateNode(tm,workshopGate,0,gameState[62],0);
-        if(yardBarrier!=0){Matrix.setIdentityM(tempMatrix,0);Matrix.translateM(tempMatrix,0,-63.35f,1.05f,54f);Matrix.rotateM(tempMatrix,0,Math.max(0f,Math.min(1f,gameState[142]/2.8f))*85f,0,0,1);Matrix.translateM(tempMatrix,0,63.35f,-1.05f,-54f);tm.setTransform(tm.getInstance(yardBarrier),tempMatrix);}
+        if(yardBarrier!=0&&poseChanged(3,gameState[142],0,0)){Matrix.setIdentityM(tempMatrix,0);Matrix.translateM(tempMatrix,0,-63.35f,1.05f,54f);Matrix.rotateM(tempMatrix,0,Math.max(0f,Math.min(1f,gameState[142]/2.8f))*85f,0,0,1);Matrix.translateM(tempMatrix,0,63.35f,-1.05f,-54f);tm.setTransform(tm.getInstance(yardBarrier),tempMatrix);}
         translateNode(tm,chiefKeys,0,inventoryCount("chief_key")>0?-100:0,0);
         translateNode(tm,staffDoor,0,staffDoorOpen?2.3f:0,0);
         translateNode(tm,lockerDoor,0,lockerOpen?2.3f:0,0);
@@ -848,7 +849,7 @@ public final class MainActivity extends Activity {
             Matrix.rotateM(tempMatrix,0,1.5f*(float)Math.sin(t*9),0,0,1);
             tm.setTransform(tm.getInstance(stationStaff[i]),tempMatrix);
         }
-        if(yardGuardEntity!=0){Matrix.setIdentityM(tempMatrix,0);Matrix.translateM(tempMatrix,0,gameState[182],groundHeight(gameState[182],gameState[183]),gameState[183]);Matrix.rotateM(tempMatrix,0,(float)Math.toDegrees(-gameState[184]),0,1,0);tm.setTransform(tm.getInstance(yardGuardEntity),tempMatrix);}
+        if(yardGuardEntity!=0&&poseChanged(4,gameState[182],gameState[183],gameState[184])){Matrix.setIdentityM(tempMatrix,0);Matrix.translateM(tempMatrix,0,gameState[182],groundHeight(gameState[182],gameState[183]),gameState[183]);Matrix.rotateM(tempMatrix,0,(float)Math.toDegrees(-gameState[184]),0,1,0);tm.setTransform(tm.getInstance(yardGuardEntity),tempMatrix);}
         int policePhase=(int)gameState[23];
         boolean walking=policePhase==2||policePhase==4;
         boolean visible=policePhase!=1 && gameState[64]>-900;
@@ -994,7 +995,8 @@ public final class MainActivity extends Activity {
         int e=asset.getFirstEntityByName("CarFallback"+car+"_"+part);
         if(e!=0 && !brokenWindowEntities.contains(e)){brokenWindowEntities.add(e);scene.removeEntity(e);}
     }
-    private final float[][] policePoseCache={{Float.NaN,0,0},{Float.NaN,0,0},{Float.NaN,0,0}};
+    private float lastPatrolPower=Float.NaN;
+    private final float[][] policePoseCache={{Float.NaN,0,0},{Float.NaN,0,0},{Float.NaN,0,0},{Float.NaN,0,0},{Float.NaN,0,0}};
     private boolean poseChanged(int i,float x,float z,float yaw){float[] p=policePoseCache[i];if(p[0]==x&&p[1]==z&&p[2]==yaw)return false;p[0]=x;p[1]=z;p[2]=yaw;return true;}
     private void translateNode(TransformManager tm,int entity,float x,float y,float z){
         if(entity==0)return;
