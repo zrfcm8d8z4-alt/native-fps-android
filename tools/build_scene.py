@@ -587,6 +587,11 @@ for zz,center,length in ((68,-61,15),(54,-66,5),(54,-56,5)):
             box('PoliceYard',steel,xx,yy,zz,.035,.025,.13)
             box('PoliceYard',steel,xx,yy,zz,.035,.12,.025)
 box('PoliceYard',concrete,-64.8,.12,55.8,2.1,.24,2.5)
+# Continuous entrance slab and a shallow ramp under the turnstile.
+box('PoliceYard',concrete,-64.8,.12,54.25,2.1,.24,.60)
+quad('PoliceYard',concrete,(-65.85,.015,53.65),(-65.85,.24,53.95),
+     (-63.75,.24,53.95),(-63.75,.015,53.65),norm=(0,.8,-.6))
+
 # Rear pedestrian door for the guard; the street-side right wall is closed.
 box('PoliceYard',concrete,-65.6125,1.15,57,.475,2.3,.16,solid=True)
 box('PoliceYard',concrete,-63.9875,1.15,57,.475,2.3,.16,solid=True)
@@ -1258,3 +1263,20 @@ for name,baseHz,decay in [('pistol',145,.058),('rifle',94,.083)]:
 
 
 
+
+# Starter motor, compression strokes and optional ignition, prepared for SoundPool.
+for failed in (False,True):
+    duration=1.65; samples=array.array('h'); rng=random.Random(144)
+    phase=0.;filtered=0.
+    for i in range(int(rate*duration)):
+        t=i/rate; noise=rng.uniform(-1,1);filtered=.7*filtered+.3*noise
+        hz=(76+5*math.sin(2*math.pi*3*t)) if failed else 72+34*min(1,t/.65)
+        phase+=2*math.pi*hz/rate
+        compression=.67+.33*math.sin(2*math.pi*6.2*t)
+        env=min(1.,t/.018,(duration-t)/.035)
+        ignition=0 if failed else .28*math.exp(-((t-1.49)/.065)**2)*math.sin(phase*.52)
+        value=env*(compression*(.55*math.sin(phase)+.20*math.sin(phase*2)+.09*math.sin(phase*3))+.12*filtered+ignition)
+        samples.append(int(31000*max(-1,min(1,value))))
+    if __import__('sys').byteorder!='little':samples.byteswap()
+    with wave.open(str(out/('starter_failed.wav' if failed else 'starter.wav')),'wb') as f:
+        f.setparams((1,2,rate,0,'NONE','not compressed'));f.writeframes(samples.tobytes())
