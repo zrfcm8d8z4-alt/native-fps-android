@@ -145,7 +145,7 @@ struct Game {
         }else return;
         x=90+interior*20;z=3;jumpY=0;yaw=0;
     }
-    float npcPositions[8]{}; bool npcReady=false;
+    float npcPositions[8]{}, npcFall[4]{}; bool npcReady=false;
     bool officerVisible()const{return policeState!=1 && officerX>-900;}
     float supportHeight()const{
         float surface=groundHeight(x,z);
@@ -254,7 +254,7 @@ struct Game {
         }
         if(!interior && jumpY<1.65f){
             for(int i=0;i<6;i++){
-                if(i<4&&!npcReady || i==4&&!officerVisible())continue;
+                if(i<4&&(!npcReady||npcFall[i]>0) || i==4&&!officerVisible())continue;
                 float px=x-(i==5?guardX:i==4?officerX:npcPositions[i*2]),pz=z-(i==5?guardZ:i==4?officerZ:npcPositions[i*2+1]);
                 float dot=px*ux+pz*uz, c=px*px+pz*pz-.62f*.62f;
                 if(dot>=0)continue;
@@ -360,7 +360,7 @@ struct Game {
             if(carOverlap(cars[i].x,cars[i].z,cars[i].yaw))return false;
         }
         if(inCar && carOverlap(carX,carZ,carYaw))return false;
-        if(npcReady)for(int i=0;i<4;i++)if(overlaps(npcPositions[i*2],npcPositions[i*2+1],.32f,.32f))return false;
+        if(npcReady)for(int i=0;i<4;i++)if(npcFall[i]<=0&&overlaps(npcPositions[i*2],npcPositions[i*2+1],.32f,.32f))return false;
         if(overlaps(guardX,guardZ,.32f,.32f))return false;
         if(!inCar&&!interior&&overlaps(x,z,.32f,.32f))return false;
         return true;
@@ -431,6 +431,7 @@ struct Game {
         }
     }
     void policeStep(float dt) {
+        for(float &t:npcFall)t=std::max(0.f,t-dt);
         float px=inCar?carX:x,pz=inCar?carZ:z;
         if(!interior&&(wanted>0||pendingFine>0)&&guardWitness(px,pz)){guardChasing=true;guardGoalX=px;guardGoalZ=pz;}
         if(interior||(wanted==0&&pendingFine==0)){guardChasing=false;guardGoalX=-64.8f;guardGoalZ=55.8f;}
@@ -616,10 +617,10 @@ struct Game {
             if(ahead>0 && lateral<1.28f && ahead<=2.65f+len){officerContact=true;fraction=std::min(fraction,std::clamp((ahead-2.65f)/len,0.f,1.f));}
         }
         if(len>.00001f)for(int i=0;i<5;i++){
-            if(i<4&&!npcReady)continue;
+            if(i<4&&(!npcReady||npcFall[i]>0))continue;
             float dx=(i==4?guardX:npcPositions[i*2])-carX,dz=(i==4?guardZ:npcPositions[i*2+1])-carZ;
             float ahead=(dx*forwardX+dz*forwardZ)*direction,lateral=std::abs(dx*forwardZ-dz*forwardX);
-            if(ahead>0&&lateral<1.38f&&ahead<=2.75f+len){fraction=std::min(fraction,std::clamp((ahead-2.75f)/len,0.f,1.f));if(i==4)officerContact=true;}
+            if(ahead>0&&lateral<1.38f&&ahead<=2.75f+len){float contact=std::clamp((ahead-2.75f)/len,0.f,1.f);if(i<4&&std::abs(carVelocity)>=1.39f&&contact<=fraction){npcFall[i]=std::abs(carVelocity)>5.56f?8.f:4.f;fraction=std::min(fraction,contact); }else{fraction=std::min(fraction,contact);if(i==4)officerContact=true;}}
         }
         float oldZ=carZ;
         carX=std::clamp(carX+forwardX*distance*fraction,-68.5f,68.5f);
@@ -806,7 +807,7 @@ struct Game {
         }
         for(int i=6;i<9;i++){out[155+(i-6)*3]=damage[i];out[156+(i-6)*3]=noseDamage[i];out[157+(i-6)*3]=tailDamage[i];}
         for(int i=0;i<9;i++)for(int j=0;j<2;j++)out[164+i*2+j]=lampDamage[i][j];
-        out[182]=guardX;out[183]=guardZ;out[184]=guardYaw;out[185]=insidePoliceYard()&&!uniformAccess&&!yardReported?yardGrace:0.f;
+        out[182]=guardX;out[183]=guardZ;out[184]=guardYaw;out[185]=insidePoliceYard()&&!uniformAccess&&!yardReported?yardGrace:0.f;for(int i=0;i<4;i++)out[186+i]=npcFall[i];
         out[85]=policeState==2?std::min(1.f,stopTimer/.48f):0.f;
         out[61]=evasion>0?evasion:(hiddenFromPolice>=10.f?hiddenFromPolice:0.f);out[62]=gateLift;out[63]=cellTime;
         out[64]=officerX;out[65]=officerZ;out[66]=officerYaw;
@@ -835,9 +836,9 @@ extern "C" JNIEXPORT jlong JNICALL Java_ru_district_game_MainActivity_nativeCrea
     return reinterpret_cast<jlong>(new Game(boxes));
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeStep(JNIEnv* env,jclass,jlong ptr,jfloat dt,jfloat side,jfloat forward,jfloat dx,jfloat dy,jboolean sprint,jboolean third,jboolean enter,jint flags,jfloatArray output){
-    if(!ptr)return;float result[186]{};
+    if(!ptr)return;float result[190]{};
     reinterpret_cast<Game*>(ptr)->step(dt,side,forward,dx,dy,sprint,third,enter,flags,result);
-    env->SetFloatArrayRegion(output,0,std::min<jsize>(186,env->GetArrayLength(output)),result);
+    env->SetFloatArrayRegion(output,0,std::min<jsize>(190,env->GetArrayLength(output)),result);
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong ptr){
     delete reinterpret_cast<Game*>(ptr);
