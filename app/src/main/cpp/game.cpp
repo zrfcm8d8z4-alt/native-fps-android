@@ -322,7 +322,7 @@ struct Game {
     }
     float travel(float dx,float dz) const {
         float len=std::hypot(dx,dz);if(len<.00001f)return 1;
-        float ux=dx/len,uz=dz/len,f=interior?1.f:trafficSweep(x,z,dx,dz,0,.32f,.32f),rad=.32f;
+        float ux=dx/len,uz=dz/len,f=interior?1.f:trafficSweep(x,z,dx,dz,0,.27f,.27f),rad=.27f;
         for(float offset : {-rad,0.f,rad}){
             float t=ray(x-uz*offset,.85f+jumpY,z+ux*offset,ux*(len+rad),0,uz*(len+rad));
             // Thin raised barriers can pass above the waist ray; sample torso too.
@@ -334,7 +334,7 @@ struct Game {
                     t=std::min(t,ray(x-uz*offset,h+jumpY,z+ux*offset,ux*(len+rad),0,uz*(len+rad)));
                 }
             }
-            if(t<1) f=std::min(f,std::max(0.f,(t*(len+rad)-rad-.015f)/len));
+            if(t<1) f=std::min(f,std::max(0.f,(t*(len+rad)-rad-.008f)/len));
         }
         if(!interior)for(const auto &p:poles){
             if(!p.falling && jumpY<p.height)
@@ -510,8 +510,8 @@ struct Game {
     }
     bool pedestrianClear(float px,float pz) const {
         if(yardGateLift<.8f&&std::abs(px+61)<2.67f&&std::abs(pz-54)<.40f)return false;
-        for(const auto &b:policeObstacles)if(std::abs(px-b[0])<b[2]+.32f && std::abs(pz-b[1])<b[3]+.32f)return false;
-        auto blocked=[&](float cx,float cz,float yaw){float dx=px-cx,dz=pz-cz;return std::abs(dx*std::cos(yaw)+dz*std::sin(yaw))<1.48f && std::abs(dx*std::sin(yaw)-dz*std::cos(yaw))<2.75f;};
+        for(const auto &b:policeObstacles)if(std::abs(px-b[0])<b[2]+.27f && std::abs(pz-b[1])<b[3]+.27f)return false;
+        auto blocked=[&](float cx,float cz,float yaw){float dx=px-cx,dz=pz-cz;return std::abs(dx*std::cos(yaw)+dz*std::sin(yaw))<1.25f && std::abs(dx*std::sin(yaw)-dz*std::cos(yaw))<2.50f;};
         for(int i=0;i<carCount;i++)if(!(inCar&&i==activeCar)&&blocked(cars[i].x,cars[i].z,cars[i].yaw))return false;
         for(int i=0;i<2;i++)if(!(inCar&&activeCar==7+i)&&blocked(yardCars[i].x,yardCars[i].z,yardCars[i].yaw))return false;
         for(int i=0;i<6;i++)if(spawned[i].exists&&!(inCar&&activeCar==9+i)&&blocked(spawned[i].x,spawned[i].z,spawned[i].yaw))return false;
@@ -527,8 +527,8 @@ struct Game {
     bool walkClear(float xx,float zz) const {
         if(std::abs(xx)>69 || std::abs(zz)>69 || !pedestrianClear(xx,zz))return false;
         float dx=xx-policeX,dz=zz-policeZ;
-        if(std::abs(dx*std::cos(policeYaw)+dz*std::sin(policeYaw))<1.48f &&
-           std::abs(dx*std::sin(policeYaw)-dz*std::cos(policeYaw))<2.75f)return false;
+        if(std::abs(dx*std::cos(policeYaw)+dz*std::sin(policeYaw))<1.25f &&
+           std::abs(dx*std::sin(policeYaw)-dz*std::cos(policeYaw))<2.50f)return false;
         for(const auto &q:trafficPose){
             dx=xx-q.x;dz=zz-q.z;
             if(std::abs(dx*std::cos(q.yaw)+dz*std::sin(q.yaw))<1.4f &&
