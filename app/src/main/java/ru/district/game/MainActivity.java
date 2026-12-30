@@ -801,8 +801,26 @@ public final class MainActivity extends Activity {
             getPreferences(0).edit().putInt("gfx_"+key,w).apply();applyGraphics();d.dismiss();
         }).setNegativeButton("Закрыть",null).show();
     }
+    private boolean benchmarkActive=false;
+    private long benchmarkStart=0;
+    private int benchmarkFrames=0,benchmarkMin=Integer.MAX_VALUE;
+    private void showGraphicsProfiles(){
+        new AlertDialog.Builder(this).setTitle("Профили графики").setItems(new String[]{"Сохранить профиль 1","Загрузить профиль 1","Сохранить профиль 2","Загрузить профиль 2","Сохранить профиль 3","Загрузить профиль 3"},(d,w)->{
+            android.content.SharedPreferences p=getPreferences(0),slot=getSharedPreferences("graphics_profile_"+(w/2),0);
+            if(w%2==0){
+                android.content.SharedPreferences.Editor e=slot.edit().clear();
+                for(java.util.Map.Entry<String,?> entry:p.getAll().entrySet())if(entry.getValue() instanceof Integer&&(entry.getKey().startsWith("gfx_")||entry.getKey().equals("draw_distance")||entry.getKey().equals("target_fps")))e.putInt(entry.getKey(),(Integer)entry.getValue());
+                e.putInt("draw_distance",drawDistance).putInt("target_fps",targetFps).putInt("gfx_preset",quality).putBoolean("saved",true).apply();
+            }else if(slot.getBoolean("saved",false)){
+                android.content.SharedPreferences.Editor e=p.edit();
+                for(String key:p.getAll().keySet())if(key.startsWith("gfx_"))e.remove(key);
+                for(java.util.Map.Entry<String,?> entry:slot.getAll().entrySet())if(entry.getValue() instanceof Integer)e.putInt(entry.getKey(),(Integer)entry.getValue());
+                e.apply();quality=graphicsOption("preset",1);drawDistance=p.getInt("draw_distance",100);targetFps=p.getInt("target_fps",30);applyGraphics();applyDrawDistance();framePacer.setFps(targetFps);configureFrameRate();
+            }else android.widget.Toast.makeText(this,"Профиль пуст",0).show();
+        }).setNegativeButton("Закрыть",null).show();
+    }
     private void showAdvancedGraphics(){
-        String[] items={"Разрешение рендеринга","Динамическое разрешение","Сглаживание FXAA","Контактные тени SSAO","Качество SSAO","Радиус SSAO","Интенсивность SSAO","Тени от источников света","Постобработка","Лимит FPS","Дальность прорисовки","По умолчанию (графика)","Разрешение теней","Дальность теней","Экранные отражения SSR","Свечение Bloom","Мониторинг производительности","Частицы погоды","Автооптимизация разрешения"};
+        String[] items={"Разрешение рендеринга","Динамическое разрешение","Сглаживание FXAA","Контактные тени SSAO","Качество SSAO","Радиус SSAO","Интенсивность SSAO","Тени от источников света","Постобработка","Лимит FPS","Дальность прорисовки","По умолчанию (графика)","Разрешение теней","Дальность теней","Экранные отражения SSR","Свечение Bloom","Мониторинг производительности","Частицы погоды","Автооптимизация разрешения","Качество освещения","Профили графики","Тест FPS (30 секунд)"};
         new AlertDialog.Builder(this).setTitle("Расширенные настройки графики").setItems(items,(d,w)->{
             switch(w){
                 case 0: graphicsChoice(items[w],"scale",new String[]{"65%","78%","85%","100%"},quality==0?1:3);break;
@@ -824,6 +842,9 @@ public final class MainActivity extends Activity {
                 case 16: graphicsChoice(items[w],"monitor",new String[]{"Только FPS","FPS и память"},0);break;
                 case 17: graphicsChoice(items[w],"particles",new String[]{"0%","25%","50%","75%","100%"},quality==0?2:4);break;
                 case 18: graphicsChoice(items[w],"auto",new String[]{"Выкл.","Авто • только разрешение"},0);break;
+                case 19: graphicsChoice(items[w],"lighting",new String[]{"Низкое","Среднее","Высокое"},2);break;
+                case 20: showGraphicsProfiles();break;
+                case 21: benchmarkStart=0;benchmarkFrames=0;benchmarkMin=Integer.MAX_VALUE;benchmarkActive=true;android.widget.Toast.makeText(this,"Играйте 30 секунд для теста FPS",0).show();break;
             }
         }).setNegativeButton("Закрыть",null).show();
     }
@@ -831,7 +852,7 @@ public final class MainActivity extends Activity {
         quality=value;
         if(!safeMode){
             android.content.SharedPreferences.Editor e=getPreferences(0).edit().putInt("gfx_preset",value);
-            for(String key:new String[]{"scale","dynamic","aa","ao","aoquality","aoradius","aointensity","shadows","post","shadowmap","shadowfar","ssr","bloom","monitor","particles","auto"})e.remove("gfx_"+key);
+            for(String key:new String[]{"scale","dynamic","aa","ao","aoquality","aoradius","aointensity","shadows","post","shadowmap","shadowfar","ssr","bloom","monitor","particles","auto","lighting"})e.remove("gfx_"+key);
             e.apply();
         }
         applyGraphics();
@@ -864,6 +885,7 @@ public final class MainActivity extends Activity {
         bloom.enabled=!safeMode&&graphicsOption("bloom",0)==1;view.setBloomOptions(bloom);
         extendedMonitor=graphicsOption("monitor",0)==1;
         view.setPostProcessingEnabled(!safeMode&&graphicsOption("post",1)==1);
+        com.google.android.filament.View.RenderQuality rq=new com.google.android.filament.View.RenderQuality();rq.hdrColorBuffer=new com.google.android.filament.View.QualityLevel[]{com.google.android.filament.View.QualityLevel.LOW,com.google.android.filament.View.QualityLevel.MEDIUM,com.google.android.filament.View.QualityLevel.HIGH}[Math.max(0,Math.min(2,graphicsOption("lighting",2)))];view.setRenderQuality(rq);
     }
     private final float[] lastRoll=new float[6],lastPitch=new float[6];
     private float crouchBlend, strideLean;
@@ -1255,10 +1277,10 @@ public final class MainActivity extends Activity {
             if(phase!=signalPhase){signalPhase=phase;for(int i=0;i<2;i++)for(int j=0;j<3;j++){int e=signalEntities[i][j];if(e!=0){if(j==phase)scene.addEntity(e);else scene.removeEntity(e);}}}
             camera.lookAt(gameState[5],gameState[6],gameState[7],gameState[8],gameState[9],gameState[10],0,1,0);
             if(swapChain!=null && uiHelper.isReadyToRender()){
-                if(renderer.beginFrame(swapChain,now)){renderer.render(view);renderer.endFrame();frameCount++;if(frameCount==1&&getPreferences(0).contains("startup_stage"))getPreferences(0).edit().remove("startup_stage").apply();}
+                if(renderer.beginFrame(swapChain,now)){renderer.render(view);renderer.endFrame();frameCount++;if(benchmarkActive){if(benchmarkStart==0)benchmarkStart=now;benchmarkFrames++;}if(frameCount==1&&getPreferences(0).contains("startup_stage"))getPreferences(0).edit().remove("startup_stage").apply();}
             }
             if(statsNanos==0)statsNanos=now;
-            if(now-statsNanos>1000000000L){fps=(int)(frameCount*1e9/(now-statsNanos));frameCount=0;statsNanos=now;if(extendedMonitor){Runtime rt=Runtime.getRuntime();performanceExtra=" • Java "+((rt.totalMemory()-rt.freeMemory())/1048576)+" MB • "+(fps>0?1000/fps:0)+" ms";}}
+            if(now-statsNanos>1000000000L){fps=(int)(frameCount*1e9/(now-statsNanos));frameCount=0;statsNanos=now;if(benchmarkActive&&benchmarkStart!=0){if(now-benchmarkStart>2000000000L)benchmarkMin=Math.min(benchmarkMin,fps);if(now-benchmarkStart>=30000000000L){benchmarkActive=false;int avg=(int)(benchmarkFrames*1e9/(now-benchmarkStart));new AlertDialog.Builder(this).setTitle("Результат теста FPS").setMessage("Средний FPS: "+avg+"\nМинимальный FPS за секунду: "+benchmarkMin).setPositiveButton("Закрыть",null).show();}}if(extendedMonitor){Runtime rt=Runtime.getRuntime();performanceExtra=" • Java "+((rt.totalMemory()-rt.freeMemory())/1048576)+" MB • "+(fps>0?1000/fps:0)+" ms";}}
             if(now-lastHudRefresh>=33333333L){lastHudRefresh=now;hud.invalidate();}
         }
     };
