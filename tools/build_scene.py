@@ -592,7 +592,30 @@ box('PoliceYard',concrete,-65.6125,1.15,57,.475,2.3,.16,solid=True)
 box('PoliceYard',concrete,-63.9875,1.15,57,.475,2.3,.16,solid=True)
 box('PoliceYard',concrete,-63.75,1.15,55.90,.15,2.3,2.2,solid=True)
 box('PoliceYard',steel,-65.8,1.15,55.8,.15,2.3,2.5,solid=True)
+# Extend both walls until they meet beside the pedestrian entrance.
+box('PoliceYard',steel,-66.0625,1.25,54,.675,2.5,.16,solid=True)
+box('PoliceYard',steel,-65.8,1.15,54.26,.15,2.3,.68,solid=True)
+# Pitched sheet-metal roof, blue with narrow red transverse stripes.
 box('PoliceYard',steel,-64.8,2.4,55.8,2.4,.18,2.8)
+roofBlue=mat('Booth roof blue enamel',(.025,.12,.58),.38,.25)
+roofRed=mat('Booth roof red enamel',(.66,.025,.035),.38,.25)
+left,right,ridge=-66.15,-63.45,-64.8
+eave,peak=2.49,3.55
+front,back=54.36,57.24
+# End panels close the space under the ridge.
+tri('PoliceYard',roofBlue,[(left,eave,front),(ridge,peak,front),(right,eave,front)])
+tri('PoliceYard',roofBlue,[(right,eave,back),(ridge,peak,back),(left,eave,back)])
+z=front
+while z<back-1e-6:
+    for length,material in ((.52,roofBlue),(.16,roofRed)):
+        end=min(back,z+length)
+        if end<=z:break
+        quad('PoliceYard',material,(left,eave,z),(left,eave,end),(ridge,peak,end),(ridge,peak,z))
+        quad('PoliceYard',material,(ridge,peak,z),(ridge,peak,end),(right,eave,end),(right,eave,z))
+        z=end
+        if z>=back:break
+box('PoliceYard',roofBlue,ridge,peak+.025,(front+back)/2,.12,.07,back-front)
+
 box('PoliceYard',concrete,-63.5,.55,54,.35,1.1,.35,solid=True)
 box('PoliceYardBarrier',white,-61,1.05,54,4.7,.13,.16,solid=True)
 for xx in (-62.8,-61.6,-60.4,-59.2):
