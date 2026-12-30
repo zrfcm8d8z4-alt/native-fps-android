@@ -477,10 +477,10 @@ public final class MainActivity extends Activity {
                     .position(90+i*20,2.7f,0).intensity(90000f).falloff(9f).castShadows(false).build(engine,lamp);
                 scene.addEntity(lamp);interiorLights.add(lamp);
             }
-            for(float lx:new float[]{187.5f,192.5f})for(float lz:new float[]{-3f,1.5f,3.8f}){
+            for(float lx:new float[]{182.5f,187.5f,192.5f})for(float lz:new float[]{-3f,1.5f,3.8f}){
                 int lamp=EntityManager.get().create();
                 new LightManager.Builder(LightManager.Type.POINT).color(1f,.97f,.92f)
-                    .position(lx,2.95f,lz).intensity(42000f).falloff(5.5f).castShadows(false).build(engine,lamp);
+                    .position(lx,2.95f,lz).intensity(65000f).falloff(5.5f).castShadows(false).build(engine,lamp);
                 scene.addEntity(lamp);interiorLights.add(lamp);
             }
             int li=0;
@@ -606,8 +606,10 @@ public final class MainActivity extends Activity {
             float solarAngle=(timeChoice==1?.5f:t)*2f*(float)Math.PI;
             lm.setDirection(sun,(float)Math.sin(solarAngle),-.18f-.82f*daylight,.38f);
             float exposureBlend=Math.min(1,daylight*3);
-            camera.setExposure(7.8f+3.2f*exposureBlend,1f/(75f+50f*exposureBlend),100f);
-            if(ibl!=null)ibl.setIntensity((gameState[48]>0?5200f:850f+22650f*daylight)*cloud);
+            boolean insideStation=gameState[48]==5;
+            if(insideStation){camera.setExposure(7.8f,1f/75f,100f);lm.setIntensity(sun,0f);}
+            else camera.setExposure(7.8f+3.2f*exposureBlend,1f/(75f+50f*exposureBlend),100f);
+            if(ibl!=null)ibl.setIntensity(insideStation?6500f:(gameState[48]>0?5200f:850f+22650f*daylight)*cloud);
             com.google.android.filament.View.FogOptions fog=streetFog;
             fog.enabled=gameState[48]==0;
             fog.density=weather==3?.035f:weather==1?.009f:weather==2?.014f:.003f;
