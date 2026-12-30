@@ -264,7 +264,9 @@ public final class MainActivity extends Activity {
     private final int[][] panelEntities=new int[9][7];
     private final float[][][] panelRest=new float[9][7][16];
     private final float[] lastFront=new float[9],lastRear=new float[9],lastLampL=new float[9],lastLampR=new float[9];
-    private boolean panelCacheReady=false, lastRedOn=false,lastBlueOn=false;
+    private boolean panelCacheReady=false, lastRedOn=false,lastBlueOn=false, beaconCacheReady=false;
+    private final float[] beamIntensity={-1f,-1f};
+    private int beamConeMode=-1;
     private final int[] shownPaint=new int[6];
     private final ArrayList<ArrayList<MaterialInstance>> paints=new ArrayList<>();
     private final String[] finishNames={"Вишнёвый","Морская волна","Синий","Песочный","Графит"};
@@ -641,15 +643,17 @@ public final class MainActivity extends Activity {
                 if(e==0)continue;
                 int l=lm.getInstance(e);
                 lm.setPosition(l,gameState[12]+sn*2.62f+cs*side*.68f,.78f,gameState[13]-cs*2.62f+sn*side*.68f);
-                lm.setDirection(l,sn,mode==2?-.045f:-.12f,-cs);
+                float slope=mode==2?-.045f:-.12f, norm=(float)Math.sqrt(1+slope*slope);
+                lm.setDirection(l,sn/norm,slope/norm,-cs/norm);
                 {
-                    lm.setSpotLightCone(l,mode==2?.16f:.24f,mode==2?.34f:.52f);
+                    if(beamConeMode!=mode)lm.setSpotLightCone(l,mode==2?.16f:.24f,mode==2?.34f:.52f);
                     int car=(int)gameState[28];
                     boolean damaged=car>=0&&car<9&&gameState[164+car*2+(side<0?0:1)]>.48f;
-                    lm.setIntensity(l,mode==0||damaged?0f:mode==2?2200000f:1200000f);
+                    int index=side<0?0:1;float power=mode==0||damaged?0f:mode==2?2200000f:1200000f;
+                    if(beamIntensity[index]!=power){lm.setIntensity(l,power);beamIntensity[index]=power;}
                 }
             }
-            lastHeadlight=mode;
+            lastHeadlight=mode;beamConeMode=mode;
         }
         if(policeHeadlight!=0){
             float a=gameState[22];int l=lm.getInstance(policeHeadlight);
@@ -667,12 +671,12 @@ public final class MainActivity extends Activity {
             float phase=idleTime%1.2f;
             boolean redOn=flash&&(phase<.10f||(phase>=.19f&&phase<.29f));
             boolean blueOn=flash&&((phase>=.60f&&phase<.70f)||(phase>=.79f&&phase<.89f));
-            lm.setIntensity(red,redOn?110000f:0);
-            lm.setIntensity(blue,blueOn?110000f:0);
-            if(redMesh!=0&&redOn!=lastRedOn){if(redOn)scene.addEntity(redMesh);else scene.removeEntity(redMesh);}
+            if(!beaconCacheReady||redOn!=lastRedOn)lm.setIntensity(red,redOn?110000f:0);
+            if(!beaconCacheReady||blueOn!=lastBlueOn)lm.setIntensity(blue,blueOn?110000f:0);
+            if(redMesh!=0&&(!beaconCacheReady||redOn!=lastRedOn)){if(redOn)scene.addEntity(redMesh);else scene.removeEntity(redMesh);}
             lastRedOn=redOn;
-            if(blueMesh!=0&&blueOn!=lastBlueOn){if(blueOn)scene.addEntity(blueMesh);else scene.removeEntity(blueMesh);}
-            lastBlueOn=blueOn;
+            if(blueMesh!=0&&(!beaconCacheReady||blueOn!=lastBlueOn)){if(blueOn)scene.addEntity(blueMesh);else scene.removeEntity(blueMesh);}
+            lastBlueOn=blueOn;beaconCacheReady=true;
         }
         int next=weatherChoice==0?weather:weatherChoice-1;
         if(weatherChoice==0 && idleTime>=nextWeatherTime){
@@ -1072,7 +1076,7 @@ public final class MainActivity extends Activity {
             if(engineAudio!=null)engineAudio.setVolume(masterVolume());
             if(engineAudio!=null)engineAudio.update(resumed&&driving&&gameState[139]>.5f,gameState[16],hud.moveY,Math.min(5,(int)gameState[28]));
             for(int i=0;i<6;i++){
-                boolean front=driving&&(int)gameState[28]==i&&headlight>0&&gameState[73+i]<=.48f;
+                boolean front=driving&&(int)gameState[28]==i&&headlight>0&&(gameState[164+i*2]<=.48f||gameState[165+i*2]<=.48f);
                 boolean rear=driving&&(int)gameState[28]==i&&gameState[50]>.5f&&gameState[79+i]<=.55f;
                 boolean tail=driving&&(int)gameState[28]==i&&!rear&&gameState[79+i]<=.55f;
                 if(tail!=tailGlowVisible[i]&&tailGlows[i]!=0){if(tail)scene.addEntity(tailGlows[i]);else scene.removeEntity(tailGlows[i]);tailGlowVisible[i]=tail;}
