@@ -253,6 +253,8 @@ public final class MainActivity extends Activity {
         }
     }
     private final int[] outdoorLights=new int[23];
+    private final float[] outdoorLastPower=new float[23];
+    private boolean outdoorPowerReady=false;
     private final int[] streetPoleEntities=new int[17];
     private final float[] shownPoleAngles=new float[17];
     private static final float[] POLE_X={-5.75f,-5.75f,-5.75f,-5.75f,-5.75f,5.75f,5.75f,5.75f,5.75f,5.75f,-44,-12,12,44,7.15f,5.7f,-5.7f};
@@ -629,9 +631,10 @@ public final class MainActivity extends Activity {
             fog.color=new float[]{.012f+.53f*daylight,.019f+.59f*daylight,.035f+.65f*daylight};
             view.setFogOptions(fog);
             boolean night=daylight<.16f;
-            float outdoorPower=Math.max(0f,1f-daylight*3f);
-            for(int i=0;i<outdoorLights.length;i++)if(outdoorLights[i]!=0){boolean intact=i>=15||shownPoleAngles[i]<.15f;lm.setIntensity(lm.getInstance(outdoorLights[i]),intact&&gameState[48]==0?outdoorPower*(i<15?650000f:220000f):0f);}
-            if(night!=nightVisible&&nightSky!=null){scene.setSkybox(night?nightSky:sky);nightVisible=night;}
+            float outdoorPower=night?1f:Math.max(0f,Math.min(1f,(.33f-daylight)/.17f));
+            for(int i=0;i<outdoorLights.length;i++)if(outdoorLights[i]!=0){boolean intact=i>=15||shownPoleAngles[i]<.15f;float power=intact&&gameState[48]==0?outdoorPower*(i<15?650000f:220000f):0f;if(!outdoorPowerReady||outdoorLastPower[i]!=power){lm.setIntensity(lm.getInstance(outdoorLights[i]),power);outdoorLastPower[i]=power;}}
+            outdoorPowerReady=true;
+            if(night!=nightVisible){if(nightSky!=null)scene.setSkybox(night?nightSky:sky);nightVisible=night;}
         }
         LightManager lm=engine.getLightManager();
         if(flashlightEntity!=0 && (flashlight || lastFlashlight!=0)){
