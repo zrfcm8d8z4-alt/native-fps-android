@@ -166,7 +166,8 @@ struct Game {
         std::uniform_real_distribution<double> initialFuel(5.0,45.0);
         for(auto &car:cars)car.fuel=initialFuel(rng);
         preciseFuel=cars[0].fuel;fuel=static_cast<float>(preciseFuel);
-        physics.Init(2048,0,2048,2048,broad,against,pair);
+        const uint32_t maxBodies=static_cast<uint32_t>(std::max<size_t>(2048,boxes.size()/6+poles.size()+256));
+        physics.Init(maxBodies,0,maxBodies,maxBodies,broad,against,pair);
         auto &bi=physics.GetBodyInterface();
         for(size_t i=0;i+5<boxes.size();i+=6) {
             Vec3 half(boxes[i+3]*.5f,boxes[i+4]*.5f,boxes[i+5]*.5f);
@@ -219,7 +220,7 @@ struct Game {
         for(size_t i=0;i+5<boxes.size();i+=6){
             float bmin[]={boxes[i]-boxes[i+3]/2,-1,boxes[i+2]-boxes[i+5]/2};
             float bmax[]={boxes[i]+boxes[i+3]/2,30,boxes[i+2]+boxes[i+5]/2};
-            rcMarkBoxArea(&ctx,bmin,bmax,RC_NULL_AREA,*ch);
+            if(boxes[i+1]+boxes[i+4]*.5f>.65f)rcMarkBoxArea(&ctx,bmin,bmax,RC_NULL_AREA,*ch);
         }
         if(!rcErodeWalkableArea(&ctx,cfg.walkableRadius,*ch) || !rcBuildDistanceField(&ctx,*ch) || !rcBuildRegions(&ctx,*ch,0,cfg.minRegionArea,cfg.mergeRegionArea))return;
         auto cs=std::unique_ptr<rcContourSet,decltype(&rcFreeContourSet)>(rcAllocContourSet(),rcFreeContourSet);
