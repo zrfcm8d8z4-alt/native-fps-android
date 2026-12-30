@@ -170,9 +170,19 @@ struct Game {
         physics.Init(maxBodies,0,maxBodies,maxBodies,broad,against,pair);
         auto &bi=physics.GetBodyInterface();
         for(size_t i=0;i+5<boxes.size();i+=6) {
-            Vec3 half(boxes[i+3]*.5f,boxes[i+4]*.5f,boxes[i+5]*.5f);
-            BodyCreationSettings bs(new BoxShape(half),RVec3(boxes[i],boxes[i+1],boxes[i+2]),Quat::sIdentity(),EMotionType::Static,0);
+            bool valid=true;
+            for(size_t j=0;j<6;j++) if(!std::isfinite(boxes[i+j])) valid=false;
+            if(!valid || boxes[i+3]<=0 || boxes[i+4]<=0 || boxes[i+5]<=0) {
+                __android_log_print(ANDROID_LOG_WARN,"District","Invalid collider at %zu",i/6);
+                continue;
+            }
+            Vec3 half(std::max(.001f,boxes[i+3]*.5f),std::max(.001f,boxes[i+4]*.5f),std::max(.001f,boxes[i+5]*.5f));
+            BodyCreationSettings bs(new BoxShape(half,std::min(.05f,.5f*std::min({half.GetX(),half.GetY(),half.GetZ()}))),RVec3(boxes[i],boxes[i+1],boxes[i+2]),Quat::sIdentity(),EMotionType::Static,0);
             BodyID id=bi.CreateAndAddBody(bs,EActivation::DontActivate);
+            if(id.IsInvalid()) {
+                __android_log_print(ANDROID_LOG_ERROR,"District","Failed collider at %zu",i/6);
+                continue;
+            }
             bodies.push_back(id);
             for(auto &c:yardCars)if(std::abs(boxes[i]-c.x)<.01f&&std::abs(boxes[i+2]-c.z)<.01f&&boxes[i+5]>3){c.body=id;c.exists=true;}
             bool vehicle=std::abs(boxes[i]+9.4f)<.01f && std::abs(boxes[i+2]-6.f)<.01f;
@@ -194,7 +204,7 @@ struct Game {
             BodyCreationSettings bs(new BoxShape(Vec3(.09f,p.height*.5f,.09f)),
                 RVec3(p.x,p.height*.5f,p.z),Quat::sIdentity(),EMotionType::Static,0);
             poleBodies[i]=bi.CreateAndAddBody(bs,EActivation::DontActivate);
-            bodies.push_back(poleBodies[i]);
+            if(!poleBodies[i].IsInvalid()) bodies.push_back(poleBodies[i]);
         }
         physics.OptimizeBroadPhase();
         makeNavGrid(boxes);
