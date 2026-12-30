@@ -22,7 +22,7 @@ assert len(coll)%6==0 and len(coll)>50 and (p/'credits.txt').exists()
 print('GLB headers, resource ranges, actor nodes and collision inputs valid.')
 
 
-assert {'FillingStation','WetPatches','SnowBanks','CarFallback0Glass','CarShards0','CarDust0','PoliceCar'}.issubset(names)
+assert {'FillingStation','SnowBanks','CarFallback0Glass','CarShards0','CarDust0','PoliceCar'}.issubset(names)
 assert all('Footprint'+str(i) in names for i in range(20))
 import wave
 with wave.open(str(p/'city_ambience.wav')) as audio:
@@ -51,3 +51,5 @@ assert all('StationStaff'+str(i) in names for i in range(2))
 assert all('NumberPlate'+str(i) in names for i in range(6))
 assert any(abs(b[0]-192.35)<.02 and abs(b[2]-3.75)<.01 and b[3]>=1.4 for b in boxes)
 print('15 independent lamp nodes, duty officer and service-window collision verified.')
+
+assert 'WetPatches' not in names, 'Rectangular wet overlays must remain removed'
