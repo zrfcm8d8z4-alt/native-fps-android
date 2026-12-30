@@ -445,7 +445,7 @@ for side,lens,led,name in [(-1,bar_red,led_red,'BeaconRedMesh'),(1,bar_blue,led_
         for zz in (-.146,.146):
             box(name,led,bx+(k-2)*.095,1.58,6+zz,.073,.075,.014)
     box(name,led,bx+side*.269,1.58,6,.014,.075,.20)
-box('PoliceLivery',white,-9.4,1.58,6,.045,.13,.28)
+box('PoliceLivery',black,-9.4,1.58,6,.045,.13,.28)
 face_panel('PoliceLivery',police_mark,-9.4,.74,8.27,.55,.18,1)
 # Neighboring quarter, connected to the existing main road.
 box('NewQuarter',asphalt,0,.01,51,140,.06,8,4)
@@ -601,7 +601,7 @@ for xx in (-64,-58):
     for dx in (-1.35,1.35):
         box('PoliceYard',white,xx+dx,.09,64,.08,.015,5.6)
     box('PoliceYard',white,xx,.09,66.8,2.7,.015,.08)
-    colliders.append((xx,.35,64,1.9,.7,4.3))
+    colliders.append((xx,.68,64,2.05,1.36,4.55))
 # Separate playable interiors, accessed through entrance interactions.
 interiorwall=mat('Interior plaster',(.68,.66,.59),.95)
 woodfloor=mat('Apartment floor',(.36,.23,.13),.85,texture=grains((169,137,96),'concrete'))
@@ -1070,7 +1070,7 @@ import re
 wheelRows=[]
 for i,n in enumerate(g['nodes']):
     name=n.get('name','')
-    if not re.match(r'^(CarFallback[0-5]|PoliceCar)_',name):continue
+    if not re.match(r'^(CarFallback[0-5]|PoliceCar|YardPolice[01])_',name):continue
     if not re.search(r'(wheel|tyre|tire|rim)',name,re.I):continue
     parent=next((p for p in g['nodes'] if i in p.get('children',[])),{})
     if re.search(r'(wheel|tyre|tire|rim)',parent.get('name',''),re.I):continue
