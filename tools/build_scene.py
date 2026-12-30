@@ -921,6 +921,9 @@ models.instance('sedan','PoliceCar',(-9.4,0,6),rotation=(0,1,0,0),scale=(.975,1,
 # Moving civilian traffic uses independent vehicle transforms.
 for i,paint in enumerate([(.24,.29,.34),(.48,.45,.37),(.20,.27,.25)]):
     models.instance('sedan','TrafficCar'+str(i),rotation=(0,1,0,0),scale=(.975,1,.93),paint=paint)
+# Additional independently positioned vehicles for the developer menu.
+for i in range(6):
+    models.instance('sedan','SpawnCar'+str(i),rotation=(0,1,0,0),scale=(.975,1,.93),paint=colors[0])
 models.instance('player-cycle','PlayerRoot')
 # Keep the baked gait, tailor the clothes per character using vertex height.
 outfits=[((.57,.14,.08),(.12,.12,.15)),((.12,.34,.50),(.23,.18,.12)),
@@ -1072,13 +1075,21 @@ for n in g['nodes']:
     for i,pr in enumerate(g['meshes'][n['mesh']]['primitives']):
         if g['materials'][pr['material']]['name'] in ('paint','paint_body'):
             paintRows.append(f"{name} {i}")
+spawnRows=[]
+for n in g['nodes']:
+    name=n.get('name','')
+    if not name.startswith('SpawnCar') or 'mesh' not in n:continue
+    for i,pr in enumerate(g['meshes'][n['mesh']]['primitives']):
+        if g['materials'][pr['material']]['name'] in ('paint','paint_body'):
+            spawnRows.append(f"{name} {i}")
+(out/'spawn_paints.txt').write_text('\n'.join(spawnRows))
 (out/'paint_parts.txt').write_text('\n'.join(paintRows))
 # Select wheel assembly roots, not their individual child meshes.
 import re
 wheelRows=[]
 for i,n in enumerate(g['nodes']):
     name=n.get('name','')
-    if not re.match(r'^(CarFallback[0-5]|PoliceCar|YardPolice[01])_',name):continue
+    if not re.match(r'^(CarFallback[0-5]|PoliceCar|YardPolice[01]|SpawnCar[0-5])_',name):continue
     if not re.search(r'(wheel|tyre|tire|rim)',name,re.I):continue
     parent=next((p for p in g['nodes'] if i in p.get('children',[])),{})
     if re.search(r'(wheel|tyre|tire|rim)',parent.get('name',''),re.I):continue
