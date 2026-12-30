@@ -797,7 +797,7 @@ public final class MainActivity extends Activity {
         quality=value;
         if(view==null)return;
         com.google.android.filament.View.DynamicResolutionOptions dr=new com.google.android.filament.View.DynamicResolutionOptions();
-        dr.enabled=!safeMode;dr.minScale=.65f;dr.maxScale=value==0?.78f:1f;dr.quality=com.google.android.filament.View.QualityLevel.MEDIUM;
+        dr.enabled=!safeMode&&value==0;dr.minScale=.65f;dr.maxScale=value==0?.78f:1f;dr.quality=com.google.android.filament.View.QualityLevel.MEDIUM;
         view.setDynamicResolutionOptions(dr);
         view.setAntiAliasing(com.google.android.filament.View.AntiAliasing.FXAA);
         com.google.android.filament.View.AmbientOcclusionOptions ao=new com.google.android.filament.View.AmbientOcclusionOptions();
