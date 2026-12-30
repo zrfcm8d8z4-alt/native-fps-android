@@ -204,12 +204,12 @@ box('Ground',soil,0,-.17,0,144,.32,144,3)
 box('Road',asphalt,0,.005,0,10,.06,140,5)
 box('Road',asphalt,0,.009,-14,140,.06,8,5)
 for s in (-1,1):
-    box('Road',pavement,s*6.2,.053,0,2.4,.15,100,1.3,solid=True)
-    box('Road',curb,s*5.10,.08,0,.18,.18,100,1,solid=True)
+    box('Road',pavement,s*6.2,.053,7.25,2.4,.15,85.5,1.3,solid=True)
+    box('Road',curb,s*5.10,.08,7.25,.18,.18,85.5,1,solid=True)
     box('Road',asphalt,s*9.6,.02,17,4.2,.065,42,4)
-    for z in range(-48,49,6):box('Road',white,s*7.7,.064,z,.10,.006,2.5)
+    for z in range(-30,49,6):box('Road',white,s*7.7,.064,z,.10,.006,2.5)
 for z in range(-47,48,7):
-    if abs(z+14)>7 and abs(z-1)>4:box('Road',white,0,.042,z,.095,.006,3.8)
+    if z>-35 and abs(z+14)>7 and abs(z-1)>4:box('Road',white,0,.042,z,.095,.006,3.8)
 for x in range(-46,46,6):
     if abs(x)>7:box('Road',white,x,.045,-14,3.5,.006,.10)
 for z in (-8,2):
@@ -217,10 +217,10 @@ for z in (-8,2):
         box('Road',white if i%2==0 else yellow,-4.55+i*.65,.044,z,.37,.008,2.7)
 joint=mat('Paving joints',(.22,.215,.20),.97)
 for side in (-1,1):
-    for zz in range(-48,49):
+    for zz in range(-35,49):
         box('Paving joints',joint,side*6.2,.131,zz,2.18,.006,.018)
     for xx in (5.65,6.22,6.78):
-        box('Paving joints',joint,side*xx,.131,0,.014,.006,98)
+        box('Paving joints',joint,side*xx,.131,7.25,.014,.006,84.5)
 for z in (-32,-5,19,40):
     for s in (-1,1):
         box('Path',pavement,s*14,.03,z,14,.075,1.7,1.3,solid=True)
@@ -462,7 +462,7 @@ for xx in (-44,-12,12,44):
 corner_sign=sign('МАГАЗИН',(45,75,60))
 face_panel('NewQuarter',corner_sign,-25,2.8,56.94,4,.65,-1)
 # Roundabout at the former northern building site.
-cyl('Roundabout',asphalt,0,.025,-45,9,.06,64)
+cyl('Roundabout',asphalt,0,.025,-45,10.2,.06,96)
 cyl('Roundabout',curb,0,.12,-45,3.8,.24,64)
 cyl('Roundabout',pavement,0,.25,-45,3.55,.10,64)
 colliders.append((0,.14,-45,7.2,.28,7.2))
@@ -888,6 +888,9 @@ models.instance('sedan','PoliceCar',(-9.4,0,6),rotation=(0,1,0,0),scale=(.975,1,
                 paint=(.72,.74,.72),extra=[livery,
                     node('BeaconRedMesh',mesh('BeaconRedMesh',groups['BeaconRedMesh'])),
                     node('BeaconBlueMesh',mesh('BeaconBlueMesh',groups['BeaconBlueMesh']))])
+# Moving civilian traffic uses independent vehicle transforms.
+for i,paint in enumerate([(.24,.29,.34),(.48,.45,.37),(.20,.27,.25)]):
+    models.instance('sedan','TrafficCar'+str(i),rotation=(0,1,0,0),scale=(.975,1,.93),paint=paint)
 models.instance('player-cycle','PlayerRoot')
 # Keep the baked gait, tailor the clothes per character using vertex height.
 outfits=[((.57,.14,.08),(.12,.12,.15)),((.12,.34,.50),(.23,.18,.12)),
