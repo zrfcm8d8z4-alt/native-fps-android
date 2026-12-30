@@ -333,7 +333,7 @@ public final class MainActivity extends Activity {
     private int frameCount=0, fps=0, quality=1;
     private int targetFps=30;
     private final int[] drawDistances={50,75,100,125,145};
-    private int drawDistance=145;
+    private int drawDistance=100;
     private double projectionAspect=1.0;
     private final FramePacer framePacer=new FramePacer(30);
     private Choreographer choreographer;
@@ -345,8 +345,8 @@ public final class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         immersive();
         choreographer=Choreographer.getInstance();
-        drawDistance=getPreferences(0).getInt("draw_distance",145);
-        if(drawDistance!=50&&drawDistance!=75&&drawDistance!=100&&drawDistance!=125&&drawDistance!=145)drawDistance=145;
+        drawDistance=getPreferences(0).getInt("draw_distance",100);
+        if(drawDistance!=50&&drawDistance!=75&&drawDistance!=100&&drawDistance!=125&&drawDistance!=145)drawDistance=100;
         targetFps=getPreferences(0).getInt("target_fps",30)==60?60:30;framePacer.setFps(targetFps);
         root=new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(13,20,24));
