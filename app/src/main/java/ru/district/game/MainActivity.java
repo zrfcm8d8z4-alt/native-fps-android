@@ -259,7 +259,7 @@ public final class MainActivity extends Activity {
     private final float[] shownPoleAngles=new float[17];
     private static final float[] POLE_X={-5.75f,-5.75f,-5.75f,-5.75f,-5.75f,5.75f,5.75f,5.75f,5.75f,5.75f,-44,-12,12,44,7.15f,5.7f,-5.7f};
     private static final float[] POLE_Z={-39,-20,9,30,44,-39,-20,9,30,44,55,55,55,55,6.5f,-9.5f,-18.5f};
-    private int yardGuardEntity;
+    private int yardGuardEntity, inspectorBaton;
     private int workshopGate,cellGate,officerWalker,dutyOfficer,actionFlags;
     private final int[] stationStaff=new int[2], trashEntities=new int[10];
     private float officerLastX,officerLastZ,officerGait; private boolean officerTracked;
@@ -506,6 +506,7 @@ public final class MainActivity extends Activity {
             policeHeadlight=makeSpot(65f,.14f,.45f);
             beaconRed=makeBeacon(1f,.02f,.01f);beaconBlue=makeBeacon(.02f,.10f,1f);
             inspectorEntity=asset.getFirstEntityByName("Inspector");
+            inspectorBaton=asset.getFirstEntityByName("InspectorBaton");
             dutyOfficer=asset.getFirstEntityByName("DutyOfficer");
             yardGuardEntity=asset.getFirstEntityByName("YardGuard");
             for(int i=0;i<2;i++)stationStaff[i]=asset.getFirstEntityByName("StationStaff"+i);
@@ -861,6 +862,15 @@ public final class MainActivity extends Activity {
             Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(gameState[66]),0,1,0);
             if(walking && stride>.002f)Matrix.rotateM(tempMatrix,0,1.8f*(float)Math.sin(officerGait*.785398f),0,0,1);
             tm.setTransform(tm.getInstance(inspectorEntity),tempMatrix);
+        }
+        if(inspectorBaton!=0){
+            Matrix.setIdentityM(tempMatrix,0);
+            Matrix.translateM(tempMatrix,0,officerPosX,visible?groundHeight(officerPosX,officerPosZ):-100f,officerPosZ);
+            Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(gameState[66]),0,1,0);
+            Matrix.translateM(tempMatrix,0,.32f,.88f,-.05f);
+            boolean signaling=policePhase==2&&gameState[15]>.5f;
+            Matrix.rotateM(tempMatrix,0,signaling?65f+35f*(float)Math.sin(idleTime*7f):165f,1,0,0);
+            tm.setTransform(tm.getInstance(inspectorBaton),tempMatrix);
         }
         translateNode(tm,officerWalker,officerPosX,-100,officerPosZ);
         for(int i=0;i<6;i++){
