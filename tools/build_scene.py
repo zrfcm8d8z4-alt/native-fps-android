@@ -204,8 +204,8 @@ box('Ground',soil,0,-.17,0,144,.32,144,3)
 box('Road',asphalt,0,.005,0,10,.06,140,5)
 box('Road',asphalt,0,.009,-14,140,.06,8,5)
 for s in (-1,1):
-    box('Road',pavement,s*6.2,.053,0,2.4,.15,100,1.3)
-    box('Road',curb,s*5.10,.08,0,.18,.18,100,1)
+    box('Road',pavement,s*6.2,.053,0,2.4,.15,100,1.3,solid=True)
+    box('Road',curb,s*5.10,.08,0,.18,.18,100,1,solid=True)
     box('Road',asphalt,s*9.6,.02,17,4.2,.065,42,4)
     for z in range(-48,49,6):box('Road',white,s*7.7,.064,z,.10,.006,2.5)
 for z in range(-47,48,7):
@@ -223,7 +223,7 @@ for side in (-1,1):
         box('Paving joints',joint,side*xx,.131,0,.014,.006,98)
 for z in (-32,-5,19,40):
     for s in (-1,1):
-        box('Path',pavement,s*14,.03,z,14,.075,1.7,1.3)
+        box('Path',pavement,s*14,.03,z,14,.075,1.7,1.3,solid=True)
 # Panel apartment buildings. Front and back detailed, entrances, balconies, beams and air conditioners.
 def building(group,x,z,w,d,floors,style=0):
     h=floors*2.85+.80
@@ -448,8 +448,8 @@ face_panel('PoliceLivery',police_mark,-9.4,.74,8.27,.55,.18,1)
 # Neighboring quarter, connected to the existing main road.
 box('NewQuarter',asphalt,0,.01,51,140,.06,8,4)
 for side in (-1,1):
-    box('NewQuarter',pavement,side*6.2,.055,59,2.4,.15,22,1.3)
-    box('NewQuarter',curb,side*5.1,.08,59,.18,.18,22)
+    box('NewQuarter',pavement,side*6.2,.055,59,2.4,.15,22,1.3,solid=True)
+    box('NewQuarter',curb,side*5.1,.08,59,.18,.18,22,solid=True)
 for k,(xx,zz,ww,dd,ff) in enumerate([(-27,62,22,10,4),(27,62,22,10,5),(-60,23,12,22,4),(60,23,12,22,4)]):
     building('NewBlock'+str(k),xx,zz,ww,dd,ff,k%2)
 for xx in range(-65,66,7):
