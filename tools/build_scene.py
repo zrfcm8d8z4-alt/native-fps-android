@@ -664,8 +664,35 @@ for idx in range(1,7):
             box('LockerRoom',steel,180.6,1.05,zz,.8,2.1,.85,solid=True)
             box('LockerRoom',black,181.02,1.1,zz,.04,.12,.08)
         box('LockerRoom',woodfloor,182.5,.48,3.6,2.4,.14,.6,solid=True)
-        box('InspectorUniform',police_blue,182.5,.60,3.6,.48,.12,.35)
-        box('InspectorUniform',black,182.5,.68,3.6,.40,.05,.28)
+        # Folded traffic police clothing on the existing locker-room bench.
+        uniformCloth=mat('Folded DPS dark navy textile',(.035,.052,.085),.94)
+        uniformFold=mat('DPS textile folds',(.023,.034,.057),.96)
+        uniformSeam=mat('DPS textile stitching',(.075,.09,.13),.92)
+        uniformReflect=mat('DPS reflective silver trim',(.52,.57,.60),.52)
+        uniformRed=mat('DPS red piping',(.40,.025,.035),.83)
+        u='InspectorUniform'
+        box(u,uniformCloth,182.5,.582,3.6,.46,.064,.35)
+        box(u,uniformFold,182.5,.615,3.6,.43,.018,.32)
+        box(u,uniformCloth,182.5,.65,3.59,.43,.066,.32)
+        for side in (-1,1):
+            box(u,uniformCloth,182.5+side*.155,.688,3.59,.105,.035,.28)
+            box(u,uniformSeam,182.5+side*.20,.691,3.59,.008,.009,.27)
+            box(u,uniformReflect,182.5+side*.155,.708,3.67,.105,.006,.035)
+            box(u,uniformRed,182.5+side*.15,.709,3.47,.10,.006,.014)
+            box(u,uniformFold,182.5+side*.07,.687,3.56,.095,.009,.075)
+            box(u,uniformSeam,182.5+side*.07,.694,3.525,.095,.006,.009)
+        box(u,uniformFold,182.5,.691,3.59,.012,.014,.28)
+        for z in (3.49,3.55,3.61,3.67):
+            box(u,steel,182.5,.701,z,.014,.007,.012)
+        tri(u,uniformCloth,[(182.39,.708,3.45),(182.49,.708,3.45),(182.45,.708,3.54)],normal=(0,1,0))
+        tri(u,uniformCloth,[(182.61,.708,3.45),(182.51,.708,3.45),(182.55,.708,3.54)],normal=(0,1,0))
+        box(u,uniformReflect,182.57,.700,3.56,.052,.006,.021)
+        box(u,uniformRed,182.43,.700,3.56,.047,.006,.024)
+        # Folded trousers beneath jacket, with side piping and visible fabric layers.
+        for side in (-1,1):
+            box(u,uniformRed,182.5+side*.222,.588,3.6,.005,.012,.31)
+            for z in (3.45,3.75):
+                box(u,uniformSeam,182.5,.607,z,.42,.008,.006)
         box('LockerRoom',ceilingLED,182.5,3.25,2.1,1.3,.08,.5)
         # Public waiting area and Russian police information boards.
         for dx in (-3.8,-2.9):
