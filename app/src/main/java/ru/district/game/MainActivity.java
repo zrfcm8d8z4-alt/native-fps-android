@@ -396,7 +396,7 @@ public final class MainActivity extends Activity {
             stage("sun");
             sunEntity=EntityManager.get().create();
             LightManager.ShadowOptions shadows=new LightManager.ShadowOptions();
-            shadows.mapSize=2048;shadows.shadowCascades=1;shadows.shadowFar=75;
+            shadows.mapSize=new int[]{512,1024,2048}[Math.max(0,Math.min(2,graphicsOption("shadowmap",2)))];shadows.shadowCascades=1;shadows.shadowFar=new float[]{20,40,60,75,100}[Math.max(0,Math.min(4,graphicsOption("shadowfar",3)))];
             new LightManager.Builder(LightManager.Type.SUN)
                 .color(1.0f,.94f,.82f).intensity(100000f).direction(.46f,-1f,.33f)
                 .sunAngularRadius(.75f).castShadows(!safeMode).shadowOptions(shadows).build(engine,sunEntity);
@@ -798,7 +798,7 @@ public final class MainActivity extends Activity {
     private void graphicsChoice(String title,String key,String[] labels,int fallback){
         int selected=Math.max(0,Math.min(labels.length-1,graphicsOption(key,fallback)));
         new AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(labels,selected,(d,w)->{
-            getPreferences(0).edit().putInt("gfx_"+key,w).apply();applyGraphics();d.dismiss();
+            getPreferences(0).edit().putInt("gfx_"+key,w).apply();applyGraphics();d.dismiss();if(key.equals("shadowmap")||key.equals("shadowfar"))android.widget.Toast.makeText(this,"Тени изменятся после перезапуска игры",1).show();
         }).setNegativeButton("Закрыть",null).show();
     }
     private boolean benchmarkActive=false;
@@ -872,13 +872,6 @@ public final class MainActivity extends Activity {
         ao.quality=new com.google.android.filament.View.QualityLevel[]{com.google.android.filament.View.QualityLevel.LOW,com.google.android.filament.View.QualityLevel.MEDIUM,com.google.android.filament.View.QualityLevel.HIGH}[Math.max(0,Math.min(2,graphicsOption("aoquality",1)))];
         view.setAmbientOcclusionOptions(ao);
         view.setShadowingEnabled(!safeMode&&graphicsOption("shadows",1)==1);
-        if(sunEntity!=0){
-            LightManager.ShadowOptions shadows=new LightManager.ShadowOptions();
-            shadows.mapSize=new int[]{512,1024,2048}[Math.max(0,Math.min(2,graphicsOption("shadowmap",2)))];
-            shadows.shadowCascades=1;
-            shadows.shadowFar=new float[]{20,40,60,75,100}[Math.max(0,Math.min(4,graphicsOption("shadowfar",3)))];
-            engine.getLightManager().setShadowOptions(engine.getLightManager().getInstance(sunEntity),shadows);
-        }
         com.google.android.filament.View.ScreenSpaceReflectionsOptions ssr=new com.google.android.filament.View.ScreenSpaceReflectionsOptions();
         ssr.enabled=!safeMode&&graphicsOption("ssr",0)==1;view.setScreenSpaceReflectionsOptions(ssr);
         com.google.android.filament.View.BloomOptions bloom=new com.google.android.filament.View.BloomOptions();
@@ -1280,7 +1273,7 @@ public final class MainActivity extends Activity {
                 if(renderer.beginFrame(swapChain,now)){renderer.render(view);renderer.endFrame();frameCount++;if(benchmarkActive){if(benchmarkStart==0)benchmarkStart=now;benchmarkFrames++;}if(frameCount==1&&getPreferences(0).contains("startup_stage"))getPreferences(0).edit().remove("startup_stage").apply();}
             }
             if(statsNanos==0)statsNanos=now;
-            if(now-statsNanos>1000000000L){fps=(int)(frameCount*1e9/(now-statsNanos));frameCount=0;statsNanos=now;if(benchmarkActive&&benchmarkStart!=0){if(now-benchmarkStart>2000000000L)benchmarkMin=Math.min(benchmarkMin,fps);if(now-benchmarkStart>=30000000000L){benchmarkActive=false;int avg=(int)(benchmarkFrames*1e9/(now-benchmarkStart));new AlertDialog.Builder(this).setTitle("Результат теста FPS").setMessage("Средний FPS: "+avg+"\nМинимальный FPS за секунду: "+benchmarkMin).setPositiveButton("Закрыть",null).show();}}if(extendedMonitor){Runtime rt=Runtime.getRuntime();performanceExtra=" • Java "+((rt.totalMemory()-rt.freeMemory())/1048576)+" MB • "+(fps>0?1000/fps:0)+" ms";}}
+            if(now-statsNanos>1000000000L){fps=(int)(frameCount*1e9/(now-statsNanos));frameCount=0;statsNanos=now;if(benchmarkActive&&benchmarkStart!=0){if(now-benchmarkStart>2000000000L)benchmarkMin=Math.min(benchmarkMin,fps);if(now-benchmarkStart>=30000000000L){benchmarkActive=false;int avg=(int)(benchmarkFrames*1e9/(now-benchmarkStart));new AlertDialog.Builder(MainActivity.this).setTitle("Результат теста FPS").setMessage("Средний FPS: "+avg+"\nМинимальный FPS за секунду: "+benchmarkMin).setPositiveButton("Закрыть",null).show();}}if(extendedMonitor){Runtime rt=Runtime.getRuntime();performanceExtra=" • Java "+((rt.totalMemory()-rt.freeMemory())/1048576)+" MB • "+(fps>0?1000/fps:0)+" ms";}}
             if(now-lastHudRefresh>=33333333L){lastHudRefresh=now;hud.invalidate();}
         }
     };
