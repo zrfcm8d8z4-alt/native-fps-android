@@ -143,7 +143,7 @@ public final class MainActivity extends Activity {
     private android.speech.tts.TextToSpeech npcVoice;
     private boolean npcVoiceReady=false;
     private float talkTimer=7,talkRemaining=0;
-    private int talkA=-1,talkB=-1,talkStage=0,spokenActor=-1;
+    private int talkA=-1,talkB=-1,talkStage=0,spokenActor=-1,talkInspectorPartner=-1;
     private final float[] npcGait=new float[4],npcVisualYaw=new float[4];
     private float speakingOfficerYaw=Float.NaN;
     private String npcSubtitle="";
@@ -170,7 +170,7 @@ public final class MainActivity extends Activity {
         String[] replies=officer?new String[]{"Добрый день. Соблюдайте порядок.",gameState[19]>0?"Вы находитесь в розыске. Выполняйте законные требования.":"Пока всё спокойно. Работаем по району.","Участок на соседней улице, ориентируйтесь по карте.","Спасибо. Всего доброго."}:new String[]{"Да нормально, потихоньку. А ты как?","Да всё как обычно, машины ездят, соседи гуляют.","Посмотри на карту, заправку недавно перенесли.","Спасибо, и тебе удачи!"};
         new AlertDialog.Builder(this).setTitle(officer?"Инспектор ДПС":"Прохожий").setItems(options,(dialog,n)->{
             if(conversationTarget()!=target)return;
-            talkA=officer?-1:target;talkB=-1;talkStage=1;
+            talkInspectorPartner=-1;talkA=officer?-1:target;talkB=-1;talkStage=1;
             sayNpc(replies[n],target);talkTimer=12;
         }).setNegativeButton("Уйти",null).show();
     }
@@ -183,17 +183,23 @@ public final class MainActivity extends Activity {
         }
     }
     private void updateNpcTalk(float dt){
-        if(gameState[48]!=0||npcFear>0){talkA=talkB=-1;talkRemaining=0;npcSubtitle="";if(npcVoiceReady&&npcVoice!=null)npcVoice.stop();return;}
+        if(gameState[48]!=0||npcFear>0){talkA=talkB=talkInspectorPartner=-1;talkRemaining=0;npcSubtitle="";if(npcVoiceReady&&npcVoice!=null)npcVoice.stop();return;}
         if(talkRemaining>0){
             talkRemaining-=dt;
             if(talkRemaining<=0){
                 if(talkB>=0&&talkStage==0){talkStage=1;sayNpc(npcChats[chatIndex][1],talkB);}
-                else{talkA=talkB=-1;npcSubtitle="";talkTimer=9;}
+                else{talkA=talkB=talkInspectorPartner=-1;npcSubtitle="";talkTimer=9;}
             }
             return;
         }
         talkTimer-=dt;if(talkTimer>0)return;talkTimer=2;
         if(conversationTarget()==4&&gameState[23]==0){chatIndex=(chatIndex+1)%officerGreetings.length;talkA=talkB=-1;sayNpc(officerGreetings[chatIndex],4);return;}
+        if(gameState[64]>-900&&gameState[23]==0){
+            for(int i=0;i<4;i++)if(Math.hypot(npcX[i]-gameState[64],npcZ[i]-gameState[65])<3){
+                talkInspectorPartner=i;talkA=i;talkB=-1;talkStage=1;
+                sayNpc("Добрый день. Всё в порядке?",4);return;
+            }
+        }
         for(int i=0;i<4;i++)for(int j=i+1;j<4;j++){
             if(Math.hypot(npcX[i]-npcX[j],npcZ[i]-npcZ[j])<2.8&&Math.hypot(npcX[i]-gameState[0],npcZ[i]-gameState[1])<10){
                 talkA=i;talkB=j;talkStage=0;chatIndex=(chatIndex+1)%npcChats.length;sayNpc(npcChats[chatIndex][0],i);return;
@@ -320,7 +326,7 @@ public final class MainActivity extends Activity {
             Matrix.setIdentityM(tempMatrix,0);
             Matrix.translateM(tempMatrix,0,npcX[i],groundHeight(npcX[i],npcZ[i]),npcZ[i]);
             int partner=i==talkA?talkB:i==talkB?talkA:-1;
-            float face=partner>=0?(float)Math.toDegrees(Math.atan2(npcX[partner]-npcX[i],-(npcZ[partner]-npcZ[i]))):i==talkA?(float)Math.toDegrees(Math.atan2(gameState[0]-npcX[i],-(gameState[1]-npcZ[i]))):npcFacing[i];
+            float face=i==talkInspectorPartner&&talkRemaining>0?(float)Math.toDegrees(Math.atan2(gameState[64]-npcX[i],-(gameState[65]-npcZ[i]))):partner>=0?(float)Math.toDegrees(Math.atan2(npcX[partner]-npcX[i],-(npcZ[partner]-npcZ[i]))):i==talkA?(float)Math.toDegrees(Math.atan2(gameState[0]-npcX[i],-(gameState[1]-npcZ[i]))):npcFacing[i];
             npcVisualYaw[i]+=((face-npcVisualYaw[i]+540f)%360f-180f)*Math.min(1f,dt*9f);
             Matrix.rotateM(tempMatrix,0,-npcVisualYaw[i],0,1,0);
             float target=gameState[186+i]>0?90f:0f;
@@ -1134,7 +1140,9 @@ public final class MainActivity extends Activity {
         int officerFrame=walking&&stride>.001f&&gameState[190]<=0?(int)officerGait%8:8;
         float officerViewYaw=gameState[66];
         if(talkRemaining>0&&spokenActor==4&&visible){
-            float targetYaw=(float)Math.atan2(gameState[0]-officerPosX,-(gameState[1]-officerPosZ));
+            float targetX=talkInspectorPartner>=0?npcX[talkInspectorPartner]:gameState[0];
+            float targetZ=talkInspectorPartner>=0?npcZ[talkInspectorPartner]:gameState[1];
+            float targetYaw=(float)Math.atan2(targetX-officerPosX,-(targetZ-officerPosZ));
             if(Float.isNaN(speakingOfficerYaw))speakingOfficerYaw=officerViewYaw;
             speakingOfficerYaw+=(float)Math.IEEEremainder(targetYaw-speakingOfficerYaw,2*Math.PI)*Math.min(1f,dt*9f);
             officerViewYaw=speakingOfficerYaw;
