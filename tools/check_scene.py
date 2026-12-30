@@ -29,7 +29,8 @@ with wave.open(str(p/'city_ambience.wav')) as audio:
     assert audio.getnchannels()==1 and audio.getnframes()>0
 print('Weather, station, vehicle parts, footprints and ambience verified.')
 
-assert {'GarageRow','WorkshopGate','Mechanic','DistrictStation','Interior5','CellGate','OfficerWalk'}.issubset(names)
+assert {'GarageRow','WorkshopGate','Mechanic','DistrictStation','Interior5','CellGate'}.issubset(names)
+assert all('OfficerWalk_Walk'+str(i) in names for i in range(8)) and 'OfficerWalk_Idle' in names
 assert all(f'NPC{i} jacket' in [m.get('name') for m in j['materials']] for i in range(4))
 rows=(p/'paint_parts.txt').read_text().splitlines()
 for k in range(6):
