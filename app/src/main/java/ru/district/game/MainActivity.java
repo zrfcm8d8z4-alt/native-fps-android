@@ -423,7 +423,7 @@ public final class MainActivity extends Activity {
             } catch(Exception e) {android.util.Log.i("District","Photographic sky not bundled; using analytic lighting");}
             nightSky=new Skybox.Builder().color(.018f,.028f,.055f,1f).build(engine);
             android.util.Log.i("District","INIT: lighting ready");
-            setQuality(safeMode?0:quality);
+            quality=safeMode?0:graphicsOption("preset",1);applyGraphics();
             stage("materials");
             materialProvider=new UbershaderProvider(engine);
             assetLoader=new AssetLoader(engine,materialProvider,EntityManager.get());
@@ -793,17 +793,57 @@ public final class MainActivity extends Activity {
                 framePacer.setFps(targetFps);configureFrameRate();dialog.dismiss();
             }).setNegativeButton("Закрыть",null).show();
     }
+    private int graphicsOption(String key,int fallback){return getPreferences(0).getInt("gfx_"+key,fallback);}
+    private void graphicsChoice(String title,String key,String[] labels,int fallback){
+        int selected=Math.max(0,Math.min(labels.length-1,graphicsOption(key,fallback)));
+        new AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(labels,selected,(d,w)->{
+            getPreferences(0).edit().putInt("gfx_"+key,w).apply();applyGraphics();d.dismiss();
+        }).setNegativeButton("Закрыть",null).show();
+    }
+    private void showAdvancedGraphics(){
+        String[] items={"Разрешение рендеринга","Динамическое разрешение","Сглаживание FXAA","Контактные тени SSAO","Качество SSAO","Радиус SSAO","Интенсивность SSAO","Тени от источников света","Постобработка","Лимит FPS","Дальность прорисовки","Сброс графики"};
+        new AlertDialog.Builder(this).setTitle("Расширенные настройки графики").setItems(items,(d,w)->{
+            switch(w){
+                case 0: graphicsChoice(items[w],"scale",new String[]{"65%","78%","85%","100%"},quality==0?1:3);break;
+                case 1: graphicsChoice(items[w],"dynamic",new String[]{"Выкл.","Авто"},quality==0?1:0);break;
+                case 2: graphicsChoice(items[w],"aa",new String[]{"Выкл.","FXAA"},1);break;
+                case 3: graphicsChoice(items[w],"ao",new String[]{"Выкл.","Вкл."},quality==0?0:1);break;
+                case 4: graphicsChoice(items[w],"aoquality",new String[]{"Низкое","Среднее","Высокое"},1);break;
+                case 5: graphicsChoice(items[w],"aoradius",new String[]{"0,35 м","0,65 м","1 м"},1);break;
+                case 6: graphicsChoice(items[w],"aointensity",new String[]{"Слабая","Обычная","Сильная"},1);break;
+                case 7: graphicsChoice(items[w],"shadows",new String[]{"Выкл.","Вкл."},1);break;
+                case 8: graphicsChoice(items[w],"post",new String[]{"Выкл.","Вкл."},1);break;
+                case 9: showFrameRateSettings();break;
+                case 10: showDrawDistanceSettings();break;
+                case 11: setQuality(1);break;
+            }
+        }).setNegativeButton("Закрыть",null).show();
+    }
     private void setQuality(int value){
         quality=value;
+        if(!safeMode){
+            android.content.SharedPreferences.Editor e=getPreferences(0).edit().putInt("gfx_preset",value);
+            for(String key:new String[]{"scale","dynamic","aa","ao","aoquality","aoradius","aointensity","shadows","post"})e.remove("gfx_"+key);
+            e.apply();
+        }
+        applyGraphics();
+    }
+    private void applyGraphics(){
         if(view==null)return;
+        float scale=new float[]{.65f,.78f,.85f,1f}[Math.max(0,Math.min(3,graphicsOption("scale",quality==0?1:3)))];
+        boolean dynamic=graphicsOption("dynamic",quality==0?1:0)==1;
         com.google.android.filament.View.DynamicResolutionOptions dr=new com.google.android.filament.View.DynamicResolutionOptions();
-        dr.enabled=!safeMode&&value==0;dr.minScale=.65f;dr.maxScale=value==0?.78f:1f;dr.quality=com.google.android.filament.View.QualityLevel.MEDIUM;
+        dr.enabled=!safeMode&&(dynamic||scale<1f);dr.minScale=dynamic?Math.min(.65f,scale):scale;dr.maxScale=scale;dr.quality=com.google.android.filament.View.QualityLevel.MEDIUM;
         view.setDynamicResolutionOptions(dr);
-        view.setAntiAliasing(com.google.android.filament.View.AntiAliasing.FXAA);
+        view.setAntiAliasing(!safeMode&&graphicsOption("aa",1)==1?com.google.android.filament.View.AntiAliasing.FXAA:com.google.android.filament.View.AntiAliasing.NONE);
         com.google.android.filament.View.AmbientOcclusionOptions ao=new com.google.android.filament.View.AmbientOcclusionOptions();
-        ao.enabled=value>0&&!safeMode;ao.radius=.65f;ao.intensity=1.15f;ao.quality=com.google.android.filament.View.QualityLevel.MEDIUM;
+        ao.enabled=!safeMode&&graphicsOption("ao",quality==0?0:1)==1;
+        ao.radius=new float[]{.35f,.65f,1f}[Math.max(0,Math.min(2,graphicsOption("aoradius",1)))];
+        ao.intensity=new float[]{.65f,1.15f,1.6f}[Math.max(0,Math.min(2,graphicsOption("aointensity",1)))];
+        ao.quality=new com.google.android.filament.View.QualityLevel[]{com.google.android.filament.View.QualityLevel.LOW,com.google.android.filament.View.QualityLevel.MEDIUM,com.google.android.filament.View.QualityLevel.HIGH}[Math.max(0,Math.min(2,graphicsOption("aoquality",1)))];
         view.setAmbientOcclusionOptions(ao);
-        view.setPostProcessingEnabled(!safeMode);
+        view.setShadowingEnabled(!safeMode&&graphicsOption("shadows",1)==1);
+        view.setPostProcessingEnabled(!safeMode&&graphicsOption("post",1)==1);
     }
     private final float[] lastRoll=new float[6],lastPitch=new float[6];
     private float crouchBlend, strideLean;
@@ -1420,7 +1460,7 @@ public final class MainActivity extends Activity {
         android.widget.LinearLayout body=new android.widget.LinearLayout(this);body.setOrientation(1);root.addView(body,new android.widget.LinearLayout.LayoutParams(-1,0,1));
         String[] sections={"КАРТА","ГРАФИКА","МИР","НАСТРОЙКИ"};
         Runnable[] actions={()->{dialog.dismiss();hud.showMap();},()->{
-            body.removeAllViews();menuItem(body,"Производительность",()->setQuality(0));menuItem(body,"Высокое качество",()->setQuality(1));menuItem(body,"Лимит FPS",this::showFrameRateSettings);menuItem(body,"Дальность прорисовки • "+drawDistance+" м",this::showDrawDistanceSettings);
+            body.removeAllViews();menuItem(body,"Производительность",()->setQuality(0));menuItem(body,"Высокое качество",()->setQuality(1));menuItem(body,"Расширенные настройки графики",this::showAdvancedGraphics);menuItem(body,"Лимит FPS",this::showFrameRateSettings);menuItem(body,"Дальность прорисовки • "+drawDistance+" м",this::showDrawDistanceSettings);
         },()->{body.removeAllViews();menuItem(body,"Погода",()->new AlertDialog.Builder(this).setItems(new String[]{"Авто","Ясно","Дождь","Снег","Туман"},(d,w)->weatherChoice=w).show());menuItem(body,"Время суток",()->new AlertDialog.Builder(this).setItems(new String[]{"Авто","День","Ночь"},(d,w)->timeChoice=w).show());},()->{body.removeAllViews();menuItem(body,"Звук",()->showSoundSettings());menuItem(body,"История версий • 0.7.6",()->showVersionHistory());}};
         final android.widget.Button[] tabButtons=new android.widget.Button[sections.length];
         for(int i=0;i<sections.length;i++){final int k=i;android.widget.Button v=new android.widget.Button(this);v.setText(sections[i]);v.setTextColor(Color.WHITE);tabButtons[i]=v;v.setBackgroundColor(i==1?0xffeeeeee:0xff28292b);v.setTextColor(i==1?Color.BLACK:Color.WHITE);tabs.addView(v,new android.widget.LinearLayout.LayoutParams(0,-2,1));v.setOnClickListener(w->{for(int j=0;j<tabButtons.length;j++){tabButtons[j].setBackgroundColor(j==k?0xffeeeeee:0xff28292b);tabButtons[j].setTextColor(j==k?Color.BLACK:Color.WHITE);}actions[k].run();});}
