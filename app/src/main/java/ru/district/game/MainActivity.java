@@ -799,11 +799,11 @@ public final class MainActivity extends Activity {
                     int e=yardBeacon[i][color];
                     boolean on=yardFlash&&(color==0?(phase<.10f||(phase>=.19f&&phase<.29f)):((phase>=.60f&&phase<.70f)||(phase>=.79f&&phase<.89f)));
                     if(e!=0){if(on)scene.addEntity(e);else scene.removeEntity(e);}
-                    int l=lm.getInstance(yardLights[i][color]);
-                    float a=gameState[145+i*3],cx=gameState[143+i*3],cz=gameState[144+i*3];
+                    int yardLight=lm.getInstance(yardLights[i][color]);
+                    float yardAngle=gameState[145+i*3],cx=gameState[143+i*3],cz=gameState[144+i*3];
                     float side=color==0?-.28f:.28f;
-                    lm.setPosition(l,cx+side*(float)Math.cos(a),vehicleGround(cx,cz,a)+1.65f,cz+side*(float)Math.sin(a));
-                    lm.setIntensity(l,on?24000f:0f);
+                    lm.setPosition(yardLight,cx+side*(float)Math.cos(yardAngle),vehicleGround(cx,cz,yardAngle)+1.65f,cz+side*(float)Math.sin(yardAngle));
+                    lm.setIntensity(yardLight,on?24000f:0f);
                     lightActive(yardLights[i][color],on&&!indoors);
                 }
             }
