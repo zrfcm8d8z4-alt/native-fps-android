@@ -124,3 +124,13 @@ for root in ('CitySeat0','SeatedPlayer','SeatedOfficer','CityPatrolDriver'):
             a=j['accessors'][prim['attributes']['POSITION']]
             assert a['min'][1]>=.249 and a['max'][1]<1.40,(root,a['min'],a['max'])
 print('Steering pivots, rotating wheels and seated character heights verified.')
+# Every police stripe must inherit its door's transform, including yard cars.
+node_by_name={n.get('name'):i for i,n in enumerate(j['nodes'])}
+for car in ('PoliceCar','CityPatrol','YardPolice0','YardPolice1'):
+    for side in ('FL','FR','RL','RR'):
+        door=j['nodes'][node_by_name[car+'_door_'+side]]
+        stripe=node_by_name[car+'_DoorStripe'+side]
+        assert stripe in door.get('children',[]), (car,side)
+for car in list(range(15))+list(range(24,28)):
+    assert all(name+str(car) in names for name in ('TrunkLid','Cargo','SmokeGrey','SmokeDark')),car
+print('Door-mounted police stripes and all accessible vehicle trunks verified.')

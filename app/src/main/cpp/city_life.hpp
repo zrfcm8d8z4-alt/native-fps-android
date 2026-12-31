@@ -177,7 +177,7 @@ struct CityLife {
     // Patrol alternates between driving and waiting in a free parking space.
     // 0 cruising, 1 approaching, 2 entering, 3 waiting, 4 backing out.
     int patrolRestState=0,patrolRestSlot=-1;
-    float patrolDriveTime=0,patrolRestTime=0,patrolRestProgress=0,patrolRestRoad=0;
+    float patrolDriveTime=0,patrolRestTime=0,patrolRestProgress=0,patrolRestRoad=0,patrolRestBlocked=0;
     enum TowMode {TowIdle,TowApproach,TowLoad,TowHaul,TowUnload};
     TowMode towMode=TowIdle;int towCar=-1;float towS=0,towYaw=0,towTimer=0,towProgress=0;
     CityPoint towPos{},impound{30,45};
@@ -205,7 +205,10 @@ struct CityLife {
         if(caseCar==i){caseCar=-1;policeMode=ReturnPatrol;}
         auto &person=people[2*i];
         if(person.visible==2){c.mode=Shop;c.timer=0;return;}
-        if(person.visible==3||person.visible==0){person.pos=door(c.slot);person.visible=1;}
+        if(person.visible==3||person.visible==0){
+            auto offset=driverDoorOffset(c.yaw);
+            person.pos=c.pos+CityPoint{offset.x,offset.z};person.visible=1;
+        }
         c.mode=ToShop;c.timer=0;shopRoute(i,false);
     }
     // Fixed offsets keep each parking space slightly different on every visit.
@@ -524,7 +527,12 @@ struct CityLife {
                     policeS=patrolRestRoad;policeAvoidance=RoadAvoidance{};
                     patrolRestState=0;patrolRestSlot=-1;patrolDriveTime=0;policeSpeed=0;
                 }
-            }else policeSpeed=0;
+                patrolRestBlocked=0;
+            }else {
+                policeSpeed=0;patrolRestBlocked+=dt;
+                // Abort an obstructed entry and retrace the checked spur.
+                if(entering && patrolRestBlocked>1.5f){patrolRestState=4;patrolRestBlocked=0;}
+            }
             return;
         }
         if(policeMode!=Patrol && patrolRestState==1){
@@ -618,7 +626,7 @@ struct CityLife {
                     if(!clear(q,-1,true,a))ok=false;
                     previous=q;
                 }
-                if(ok){patrolRestState=2;patrolRestProgress=0;policeSpeed=0;}
+                if(ok){patrolRestState=2;patrolRestProgress=patrolRestBlocked=0;policeSpeed=0;}
                 else{patrolRestState=0;patrolRestSlot=-1;patrolDriveTime=15.f;}
             }
             if(policeMode==Approach&&caseCar>=0&&cars[caseCar].mode==StopWait&&distance<.25f){
@@ -633,7 +641,8 @@ struct CityLife {
             auto &c=cars[caseCar];auto &p=people[caseCar*2];policeTimer+=dt;
             CityPoint patrolDoor=policePos+CityPoint{std::cos(policeYaw),std::sin(policeYaw)}*1.35f;
             if(escortStage==0){
-                if(move(officer,door(c.slot),dt*2,officerYaw)){escortStage=1;policeTimer=0;}
+                auto offset=driverDoorOffset(c.yaw);
+                if(move(officer,c.pos+CityPoint{offset.x,offset.z},dt*2,officerYaw)){escortStage=1;policeTimer=0;}
             }else if(escortStage==1){
                 p.visible=1;
                 bool arrived=move(officer,patrolDoor,dt*1.65f,officerYaw);

@@ -30,6 +30,34 @@ struct BeaconTiming {
     bool on()const{return onTime>0;}
     bool ready()const{return onTime>=.8f;}
 };
+struct DriverDoorOffset {float x,z;};
+// Every car in the district is left-hand drive. Back is measured from the
+// front seat towards the rear, in the vehicle's local coordinates.
+inline DriverDoorOffset driverDoorOffset(float yaw){
+    return {-1.72f*std::cos(yaw)-.22f*std::sin(yaw),
+            -1.72f*std::sin(yaw)+.22f*std::cos(yaw)};
+}
+// Track displacement over time so a blocked patrol can reverse and try
+// another steering direction without oscillating on every frame.
+struct DriveRecovery {
+    float elapsed=0,anchorX=0,anchorZ=0,reverse=0;
+    int attempts=0;
+    bool anchored=false;
+    void update(float x,float z,float dt){
+        if(!anchored){anchorX=x;anchorZ=z;anchored=true;}
+        elapsed+=dt;reverse=std::max(0.f,reverse-dt);
+        if(elapsed<2.5f)return;
+        float moved=std::hypot(x-anchorX,z-anchorZ);
+        if(moved<1.6f){attempts=std::min(6,attempts+1);reverse=1.5f;}
+        else if(moved>4.f){attempts=0;}
+        anchorX=x;anchorZ=z;elapsed=0;
+    }
+    void reset(){*this=DriveRecovery{};}
+};
+inline double fuelBurn(double metres,float throttle,float speedRatio,float seconds){
+    return std::abs(metres)*(.0030+.0018*std::clamp(throttle,0.f,1.f)
+        +.00075*std::clamp(speedRatio,0.f,1.f))+(18.0/3600.0)*std::max(0.f,seconds);
+}
 struct SeatPosition {float side,back;};
 inline constexpr SeatPosition seatPosition(int seat){
     constexpr SeatPosition positions[]={{-.38f,.22f},{.38f,.22f},{-.38f,.98f},{.38f,.98f}};

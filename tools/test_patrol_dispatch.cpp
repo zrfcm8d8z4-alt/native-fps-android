@@ -22,6 +22,17 @@ int main(){
     assert(seatDoorSide(0)==-1 && seatDoorSide(1)==1);
     assert(seatDoorSide(2)==-1 && seatDoorSide(3)==1);
     assert(seatPosition(2).back>seatPosition(0).back);
+    auto door=driverDoorOffset(0);
+    assert(std::abs(door.x+1.72f)<.001f && std::abs(door.z-.22f)<.001f);
+    door=driverDoorOffset(1.57079633f);
+    assert(std::abs(door.x+.22f)<.001f && std::abs(door.z+1.72f)<.001f);
+    assert(fuelBurn(100,1,1,0)>fuelBurn(100,0,0,0));
+    assert(fuelBurn(100,1,1,1)>0.55);
+    assert(fuelBurn(0,0,0,3600)>17.99);
+    DriveRecovery recovery;
+    for(int i=0;i<130;i++)recovery.update(0,0,.02f);
+    assert(recovery.attempts==1 && recovery.reverse>0);
+    recovery.reset();assert(!recovery.anchored && recovery.attempts==0);
     CityLife city;
     assert(city.people[1].seat==2 && city.people[3].seat==1);
     assert(cityLength(city.seatDoor(0,0)-city.seatDoor(0,2))>.7f);

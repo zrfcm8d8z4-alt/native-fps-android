@@ -485,8 +485,6 @@ for side in (-1,1):
 colliders.append((-9.4,.68,6,2.05,1.36,4.55))
 police_blue=mat('Police blue stripe',(.025,.12,.55),.32)
 police_mark=sign('ДПС',(235,235,230),(15,45,130))
-for side in (-1,1):
-    box('PoliceLivery',police_blue,-9.4+side*1.025,.80,6,.026,.11,2.25)
 box('PoliceLivery',black,-9.4,1.49,6,1.12,.07,.29)
 bar_red=mat('Red lightbar lens',(.36,.012,.02),.22)
 bar_blue=mat('Blue lightbar lens',(.012,.035,.40),.22)
@@ -996,7 +994,7 @@ def mesh(name,gm):
 # Separate animated trunk lids, smoke and cargo for vehicle poses.
 smokeGrey=mat('Engine smoke grey',(.48,.49,.50),1)
 smokeDark=mat('Engine smoke dark',(.12,.13,.14),1)
-for i in list(range(9))+list(range(24,28)):
+for i in list(range(15))+list(range(24,28)):
     box('TrunkLid'+str(i),steel,0,0,.48,1.68,.065,.96)
     ellipsoid('SmokeGrey'+str(i),smokeGrey,0,0,0,.24,.22,.24,10,6)
     ellipsoid('SmokeDark'+str(i),smokeDark,0,0,0,.24,.22,.24,10,6)
@@ -1234,7 +1232,7 @@ def array_values(index,fmt):
     return [struct.unpack_from(fmt,blob,offset+i*stride) for i in range(ac['count'])]
 # Bake a seated character in vehicle-local space. Feet are above the
 # road surface and knees project forward into the footwell.
-def seated_pose(label):
+def seated_pose(label,grip=False):
     for n in g['nodes']:
         if not n.get('name','').startswith(label+'_') or 'mesh' not in n:continue
         model=copy.deepcopy(g['meshes'][n['mesh']])
@@ -1262,13 +1260,26 @@ def seated_pose(label):
                     nz=z*(1-w)+leg_z*w
                     # Keep all vertices above the underside of the vehicle.
                     ny=max(.25,ny)
+                if grip and .70<=y<=1.53:
+                    # Blend only the outer arms. The wrists converge on the
+                    # wheel while the shoulders retain their original pose.
+                    side=1 if x>=0 else -1
+                    edge=max(0.,min(1.,(abs(x)-.245)/.075))
+                    low=max(0.,min(1.,(y-.70)/.10))
+                    shoulder=max(0.,min(1.,(1.53-y)/.12))
+                    w=edge*low*shoulder
+                    t=max(0.,min(1.,(1.43-y)/.63))
+                    targetX=x*(1-t)+side*.29*t
+                    targetY=ny*(1-t)+(1.12+(y-.95)*.18)*t
+                    targetZ=nz*(1-t)+(-.54+(z*.30))*t
+                    x=x*(1-w)+targetX*w;ny=ny*(1-w)+targetY*w;nz=nz*(1-w)+targetZ*w
                 p.extend((x,ny,nz))
             mins=[min(p[k::3]) for k in range(3)];maxs=[max(p[k::3]) for k in range(3)]
             prim['attributes']['POSITION']=accessor(array.array('f',p).tobytes(),'VEC3',len(p)//3,5126,34962,(mins,maxs))
         g['meshes'].append(model);n['mesh']=len(g['meshes'])-1
 seated_pose('CitySeat0')
 models.instance('inspector','SeatedOfficer')
-seated_pose('SeatedOfficer')
+seated_pose('SeatedOfficer',True)
 # Baked crouch poses derived from the existing idle mesh, retaining its materials.
 import copy
 idle=next((n for n in g['nodes'] if n.get('name')=='PlayerRoot_Idle' and 'mesh' in n),None)
@@ -1344,6 +1355,16 @@ for i,xx in enumerate((-64,-58)):
         name='Yard'+str(i)+source
         extras.append(node(name,mesh(name,shifted)))
     models.instance('sedan','YardPolice'+str(i),(xx,0,64),rotation=(0,1,0,0),scale=(.975,1,.93),paint=(.72,.74,.72),extra=extras)
+# Door stripes are children of the hinges, so they open with the doors.
+for side,suffixes in ((1,('FL','RL')),(-1,('FR','RR'))):
+    for suffix in suffixes:
+        label='DoorStripe'+suffix
+        box(label,police_blue,side*.067,.14,-.615 if suffix[0]=='F' else -.425,
+            .026,.11,1.18 if suffix[0]=='F' else .80)
+        stripe_mesh=mesh(label,groups[label])
+        for car in ('PoliceCar','CityPatrol','YardPolice0','YardPolice1'):
+            door=next(n for n in g['nodes'] if n.get('name')==car+'_door_'+suffix)
+            door.setdefault('children',[]).append(node(car+'_'+label,stripe_mesh))
 models.instance('inspector','YardGuard',(0,0,0))
 models.instance('inspector','PlayerDisguise',(0,0,0))
 models.instance('inspector','Inspector')
