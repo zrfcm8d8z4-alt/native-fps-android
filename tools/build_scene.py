@@ -1014,6 +1014,7 @@ for i in range(6,15):
 fpSkin=mat('View hands skin',(.55,.35,.235),.72)
 fpCivil=mat('View civilian sleeve',(.26,.28,.31),.94)
 fpUniform=mat('View DPS sleeve',(.035,.065,.115),.9)
+fpGlove=mat('View white uniform gloves',(.76,.78,.75),.88)
 fpCuff=mat('View cuff seam',(.045,.052,.065),.93)
 def finger_segment(group,material,a,b,r1,r2):
     axis=tuple(b[i]-a[i] for i in range(3)); length=math.sqrt(sum(v*v for v in axis))
@@ -1028,24 +1029,41 @@ def finger_segment(group,material,a,b,r1,r2):
         t=j*math.tau/12;tt=(j+1)*math.tau/12
         quad(group,material,point(a,r1,t),point(a,r1,tt),point(b,r2,tt),point(b,r2,t))
 for outfit,sleeve in enumerate((fpCivil,fpUniform)):
+    handMat=fpGlove if outfit else fpSkin
     for side in (-1,1):
         for pose in range(3):  # fist, pistol grip, rifle support
             name='ViewArm%d_%d_%d'%(outfit,side+1,pose)
-            finger_segment(name,sleeve,(0,-.045,.34),(0,0,.025),.081,.055)
+            # Extend the forearm down out of view, keeping it beyond the near plane.
+            finger_segment(name,sleeve,(side*.055,-.23,.15),(0,0,.025),.078,.055)
             finger_segment(name,fpCuff,(0,0,.048),(0,0,.019),.057,.054)
-            ellipsoid(name,fpSkin,0,0,-.055,.052,.034,.087,16,10)
+            ellipsoid(name,handMat,0,0,-.055,.052,.034,.087,16,10)
             for digit in range(4):
                 xx=(digit-1.5)*.022
                 if pose==0:
-                    ellipsoid(name,fpSkin,xx,.018,-.115,.014,.026,.032,10,7)
+                    ellipsoid(name,handMat,xx,.018,-.115,.014,.026,.032,10,7)
                 else:
                     tip=(xx,-.018,-.145+(abs(digit-1)*.008))
-                    finger_segment(name,fpSkin,(xx,.004,-.096),tip,.014,.011)
-                    ellipsoid(name,fpSkin,*tip,.011,.012,.014,10,6)
+                    finger_segment(name,handMat,(xx,.004,-.096),tip,.014,.011)
+                    ellipsoid(name,handMat,*tip,.011,.012,.014,10,6)
             thumb=(-side*.047,-.005,-.072)
-            finger_segment(name,fpSkin,thumb,(-side*.026,-.025,-.112),.019,.014)
-            ellipsoid(name,fpSkin,-side*.026,-.025,-.112,.014,.014,.018,10,6)
+            finger_segment(name,handMat,thumb,(-side*.026,-.025,-.112),.019,.014)
+            ellipsoid(name,handMat,-side*.026,-.025,-.112,.014,.014,.018,10,6)
             node(name,mesh(name,groups[name]),scene=True)
+# Baton grips are built in item space so the hand encloses the handle.
+for outfit,sleeve in enumerate((fpCivil,fpUniform)):
+    name='ViewBatonGrip'+str(outfit)
+    hand=fpGlove if outfit else fpSkin
+    finger_segment(name,sleeve,(.085,-.23,.16),(.040,-.055,.085),.078,.053)
+    finger_segment(name,fpCuff,(.040,-.055,.085),(.032,-.041,.075),.054,.049)
+    ellipsoid(name,hand,.031,-.032,.043,.032,.042,.066,16,10)
+    for k in range(4):
+        z=.001+k*.025
+        finger_segment(name,hand,(.043,-.032,z),(.009,-.038,z-.002),.013,.012)
+        finger_segment(name,hand,(.009,-.038,z-.002),(-.025,-.014,z-.003),.012,.010)
+        ellipsoid(name,hand,-.025,-.014,z-.003,.011,.012,.011,10,6)
+    finger_segment(name,hand,(.035,-.004,.072),(-.010,.019,.036),.018,.014)
+    ellipsoid(name,hand,-.010,.019,.036,.014,.014,.018,10,6)
+    node(name,mesh(name,groups[name]),scene=True)
 # Interior geometry is shared by all cars in the driver's view.
 dash='ViewDashboard';wheel='ViewSteering'
 dashMat=mat('Dashboard charcoal',(.055,.062,.07),.88)
