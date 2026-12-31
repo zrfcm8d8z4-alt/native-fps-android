@@ -526,10 +526,10 @@ public final class MainActivity extends Activity {
                 Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(a),0,1,0);
                 tm.setTransform(tm.getInstance(exitSeats[i]),tempMatrix);
             }
-            int frame=mode==1?(int)gameState[k+4]%8:8;
+            int exitFrame=mode==1?(int)gameState[k+4]%8:8;
             for(int j=0;j<9;j++)if(exitFrames[i][j]!=0){
                 Matrix.setIdentityM(tempMatrix,0);
-                Matrix.translateM(tempMatrix,0,0,j==frame?0:-100,0);
+                Matrix.translateM(tempMatrix,0,0,j==exitFrame?0:-100,0);
                 tm.setTransform(tm.getInstance(exitFrames[i][j]),tempMatrix);
             }
         }
