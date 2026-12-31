@@ -27,6 +27,8 @@ jobs:
         run: g++ -std=c++20 -O2 -Wall -Wextra tools/test_city_life.cpp -o /tmp/test-city-life && /tmp/test-city-life
       - name: Verify vehicle surfaces and traffic scenarios
         run: g++ -std=c++20 -O2 -Wall -Wextra tools/test_traffic.cpp -o /tmp/test-traffic && /tmp/test-traffic
+      - name: Verify save layout
+        run: g++ -std=c++20 -O2 -Wall -Wextra tools/test_save_layout.cpp -o /tmp/test-save && /tmp/test-save
       - name: Verify joystick axes
         run: g++ -std=c++20 tools/test_controls.cpp -o /tmp/test-controls && /tmp/test-controls
       - name: Verify pole collisions and station payment
@@ -36,6 +38,11 @@ jobs:
           mkdir -p /tmp/game-java-check
           javac -d /tmp/game-java-check app/src/main/java/ru/district/game/FramePacer.java app/src/main/java/ru/district/game/TerrainQueries.java tools/RuntimeChecks.java
           java -cp /tmp/game-java-check ru.district.game.RuntimeChecks
+      - name: Verify engine audio lifecycle
+        run: |
+          mkdir -p /tmp/audio-check
+          javac -d /tmp/audio-check $(find tools/audio_stubs -name '*.java') app/src/main/java/ru/district/game/EngineAudio.java tools/EngineAudioChecks.java
+          java -cp /tmp/audio-check ru.district.game.EngineAudioChecks
       - name: Prepare offline scene
         run: |
           python3 -m pip install --break-system-packages pillow
@@ -83,8 +90,8 @@ jobs:
           unzip -l app/build/outputs/apk/debug/app-debug.apk > /tmp/apk-contents.txt
           for item in lib/arm64-v8a/libdistrict.so lib/arm64-v8a/libfilament-jni.so assets/district0.glb assets/district1.glb assets/district2.glb assets/colliders.bin assets/loading_art.jpg assets/assets_ibl.ktx assets/assets_skybox.ktx; do grep -F "$item" /tmp/apk-contents.txt; done
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/Svoy-Rayon-0.7.49-arm64.apk
-          (cd dist && zip -j Svoy-Rayon-0.7.49-arm64.zip Svoy-Rayon-0.7.49-arm64.apk)
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Svoy-Rayon-0.7.50-arm64.apk
+          (cd dist && zip -j Svoy-Rayon-0.7.50-arm64.zip Svoy-Rayon-0.7.50-arm64.apk)
           sha256sum dist/*.apk dist/*.zip
       - uses: actions/upload-artifact@v4
         with:
@@ -98,5 +105,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="prototype-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" dist/Svoy-Rayon-0.7.49-arm64.apk dist/Svoy-Rayon-0.7.49-arm64.zip --title "Свой район 0.7.49 • build ${GITHUB_RUN_NUMBER}" --notes "ARM64 Android offline test build. Native C++20 logic, Filament OpenGL." --prerelease --target "$GITHUB_SHA"
+          gh release create "$tag" dist/Svoy-Rayon-0.7.50-arm64.apk dist/Svoy-Rayon-0.7.50-arm64.zip --title "Свой район 0.7.50 • build ${GITHUB_RUN_NUMBER}" --notes "ARM64 Android offline test build. Native C++20 logic, Filament OpenGL." --prerelease --target "$GITHUB_SHA"
 

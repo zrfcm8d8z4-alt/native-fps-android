@@ -50,6 +50,21 @@ public final class RuntimeChecks {
         TerrainQueries wall=new TerrainQueries(new float[]{0,1.2f,0,.15f,2.4f,2});
         check(!wall.worldClear(0,0),"Walls still block pedestrians");
     }
+    private static void footprints(){
+        check(VehicleFootprint.blocks(0,0,0,0,0),"Vehicle centre");
+        check(VehicleFootprint.blocks(1.24f,2.49f,0,0,0),"Vehicle corner");
+        check(!VehicleFootprint.blocks(1.26f,0,0,0,0),"Outside side");
+        check(!VehicleFootprint.blocks(0,2.51f,0,0,0),"Outside end");
+        float a=(float)Math.PI/2;
+        check(VehicleFootprint.blocks(2.49f,1.24f,0,0,a),"Rotated corner");
+        check(!VehicleFootprint.blocks(2.51f,0,0,0,a),"Rotated end");
+        for(int i=0;i<360;i++){
+            a=(float)Math.toRadians(i);
+            float x=17+(float)Math.cos(a)*1.1f+(float)Math.sin(a)*2.3f;
+            float z=-9+(float)Math.sin(a)*1.1f-(float)Math.cos(a)*2.3f;
+            check(VehicleFootprint.blocks(x,z,17,-9,a),"Rotated footprint "+i);
+        }
+    }
     private static void pacing(){
         for(int refresh:new int[]{60,90,120})for(int target:new int[]{30,60}){
             FramePacer p=new FramePacer(target);int rendered=0;
@@ -67,5 +82,5 @@ public final class RuntimeChecks {
         p.setFps(60);check(p.advance(2_016_666_667L),"FPS switch resets deadline");
         p.reset();check(p.advance(2_016_666_668L),"Resume resets deadline");
     }
-    public static void main(String[] args){terrain();pacing();System.out.println("PASS: terrain matches original queries at 13,000 positions; 30/60 FPS pacing, jitter, stall and resume.");}
+    public static void main(String[] args){terrain();footprints();pacing();System.out.println("PASS: terrain matches original queries at 13,000 positions; 30/60 FPS pacing, jitter, stall and resume.");}
 }

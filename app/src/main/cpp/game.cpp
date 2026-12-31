@@ -26,6 +26,7 @@
 #include "traffic_path.hpp"
 #include "city_life.hpp"
 #include "vehicle_surface.hpp"
+#include "save_layout.hpp"
 
 using namespace JPH;
 struct Broad final: BroadPhaseLayerInterface {
@@ -376,6 +377,17 @@ struct Game {
         __android_log_print(ANDROID_LOG_INFO,"DistrictNative","Physics bodies ready; building navigation");
         makeNavGrid(boxes);
         __android_log_print(ANDROID_LOG_INFO,"DistrictNative","Navigation ready");
+    }
+    bool createSpawnedCar(int slot,int type,float cx,float cz,float a){
+        if(slot<0||slot>=6||type<0||type>=6||spawned[slot].exists
+           ||!district::save::validPose(cx,cz,a))return false;
+        BodyCreationSettings bs(new BoxShape(Vec3(1.025f,.68f,2.275f)),
+            RVec3(cx,.68f,cz),Quat::sRotation(Vec3::sAxisY(),-a),EMotionType::Static,0);
+        auto &car=spawned[slot];
+        BodyID id=physics.GetBodyInterface().CreateAndAddBody(bs,EActivation::DontActivate);
+        if(id.IsInvalid())return false;
+        car.x=cx;car.z=cz;car.yaw=a;car.fuel=45;car.body=id;car.exists=true;
+        spawnType[slot]=type;bodies.push_back(id);return true;
     }
     ~Game() {
         auto &bi=physics.GetBodyInterface();
@@ -1729,7 +1741,7 @@ struct Game {
         if(hasYardGate){float a=std::clamp(yardGateLift/2.8f,0.f,1.f)*1.48352986f;physics.GetBodyInterface().SetPositionAndRotation(yardGateBody,RVec3(-63.35f+2.35f*std::cos(a),1.05f+2.35f*std::sin(a),54),Quat::sRotation(Vec3(0,0,1),a),EActivation::DontActivate);}
         if(enter && interior==0)toggleVehicle();
         if((flags&16) && policeState!=3)interact();
-        if((flags&32) && (interior==3||interior==4) && money>=150){money-=150;health=std::min(100.f,health+25);}
+        if((flags&32) && (interior==3||interior==4) && money>=150 && health<100){money-=150;health=std::min(100.f,health+25);}
         impact=0;
         if(interior==6&&prompt()==23){int order=(flags>>17)&7;if(order>=1&&order<=6){int pump=(order-1)/3;double liters=5.0*(1+(order-1)%3);if(money>=liters*70){money-=liters*70;prepaidFuel[pump]+=liters;}}}
         if((flags&8) && atPump() && std::abs(carVelocity)<.5f){
@@ -1951,15 +1963,19 @@ extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeDestr
 extern "C" JNIEXPORT jfloatArray JNICALL Java_ru_district_game_MainActivity_nativeSnapshot(JNIEnv* env,jclass,jlong ptr){
     if(!ptr)return nullptr;
     Game &g=*reinterpret_cast<Game*>(ptr);
-    float v[154]={9,g.worldTime,float(g.money),g.health,g.returnX,g.returnZ};
-    for(int i=0;i<6;i++){int b=6+i*5;v[b]=g.cars[i].x;v[b+1]=g.cars[i].z;v[b+2]=g.cars[i].yaw;v[b+3]=float(g.cars[i].fuel);v[b+4]=g.damage[i];}
+    float v[district::save::count]={float(district::save::version),g.worldTime,float(g.money),g.health,g.returnX,g.returnZ};
+    for(int i=0;i<6;i++){
+        int b=6+i*5;float x,z,a;g.vehiclePose(i,x,z,a);
+        v[b]=x;v[b+1]=z;v[b+2]=a;v[b+3]=float(g.inCar&&g.activeCar==i?g.preciseFuel:g.cars[i].fuel);v[b+4]=g.damage[i];
+    }
     for(int i=0;i<6;i++){v[40+i]=g.paint[i];v[46+i]=g.noseDamage[i];v[52+i]=g.tailDamage[i];}
     v[58]=g.interior==5?1.f:0.f;v[59]=g.fineDue?1.f:0.f;v[60]=g.weaponConfiscated?1.f:0.f;v[61]=g.cellTime;v[62]=g.x;v[63]=g.z;
     v[64]=g.communityWork?1.f:0.f;v[65]=float(g.trashMask);
     v[66]=float(g.prepaidFuel[0]);v[67]=float(g.prepaidFuel[1]);
     for(int i=0;i<9;i++){
         int b=68+i*5;float x,z,a;g.vehiclePose(i,x,z,a);
-        v[b]=float(g.equipment(i));v[b+1]=x;v[b+2]=z;v[b+3]=a;v[b+4]=float(g.vehicleFuel(i));
+        v[b]=float(g.equipment(i));v[b+1]=x;v[b+2]=z;v[b+3]=a;
+        v[b+4]=float(g.inCar&&g.activeCar==i?g.preciseFuel:g.vehicleFuel(i));
     }
     v[113]=float(g.fineAmount);
     for(int i=0;i<3;i++){
@@ -1970,14 +1986,28 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_ru_district_game_MainActivity_nati
     }
     v[144]=g.damage[27];v[145]=g.noseDamage[27];v[146]=g.tailDamage[27];
     v[147]=g.lampDamage[27][0];v[148]=g.lampDamage[27][1];v[149]=float(g.cityPoliceFuel);
-    jfloatArray result=env->NewFloatArray(154);env->SetFloatArrayRegion(result,0,154,v);return result;
+    for(int i=0;i<district::save::spawnSlots;i++){
+        if(!g.spawned[i].exists)continue;
+        int id=9+i,b=district::save::spawn(i);float x,z,a;g.vehiclePose(id,x,z,a);
+        v[district::save::spawnType+i]=float(g.spawnType[i]+1);
+        v[b]=x;v[b+1]=z;v[b+2]=a;
+        v[b+3]=float(g.inCar&&g.activeCar==id?g.preciseFuel:g.spawned[i].fuel);
+        v[b+4]=g.damage[id];v[b+5]=g.noseDamage[id];v[b+6]=g.tailDamage[id];v[b+7]=float(g.paint[id]);
+        v[district::save::spawnEquipment+i]=float(g.equipment(id));
+    }
+    for(int i=0;i<district::save::vehicleSlots;i++){
+        int b=district::save::extra(i);
+        v[b]=g.doorLocked[i]?1.f:0.f;v[b+1]=g.lampDamage[i][0];v[b+2]=g.lampDamage[i][1];
+    }
+    jfloatArray result=env->NewFloatArray(district::save::count);
+    if(result)env->SetFloatArrayRegion(result,0,district::save::count,v);return result;
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeRestore(JNIEnv* env,jclass,jlong ptr,jfloatArray input){
     if(!ptr||!input)return false;
-    int size=env->GetArrayLength(input);if(size!=40&&size!=58&&size!=64&&size!=66&&size!=68&&size!=113&&size!=114&&size!=144&&size!=154)return false;
-    float v[154]{};env->GetFloatArrayRegion(input,0,size,v);
+    int size=env->GetArrayLength(input);if(size!=40&&size!=58&&size!=64&&size!=66&&size!=68&&size!=113&&size!=114&&size!=144&&size!=154&&size!=district::save::count)return false;
+    float v[district::save::count]{};env->GetFloatArrayRegion(input,0,size,v);
     for(float a:v)if(!std::isfinite(a))return false;
-    if(v[0]!=(size==40?1:size==58?2:size==64?3:size==66?4:size==68?5:size==113?6:size==114?7:size==144?8:9)||v[2]<0||v[2]>10000000)return false;
+    if(v[0]!=(size==40?1:size==58?2:size==64?3:size==66?4:size==68?5:size==113?6:size==114?7:size==144?8:size==154?9:district::save::version)||v[2]<0||v[2]>10000000)return false;
     for(int i=0;i<6;i++){int b=6+i*5;if(std::abs(v[b])>70||std::abs(v[b+1])>70||v[b+3]<0||v[b+3]>45)return false;}
     Game &g=*reinterpret_cast<Game*>(ptr);
     if(g.inCar)return false;
@@ -1988,7 +2018,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeR
     if(size>=66&&g.interior==5&&g.fineDue){g.communityWork=v[64]>.5f;g.trashMask=int(std::clamp(v[65],0.f,1023.f));}
     if(size>=68){g.prepaidFuel[0]=std::max(0.f,v[66]);g.prepaidFuel[1]=std::max(0.f,v[67]);}
     auto &bi=g.physics.GetBodyInterface();
-    for(int i=0;i<6;i++){int b=6+i*5;auto &c=g.cars[i];c.x=v[b];c.z=v[b+1];c.yaw=v[b+2];/* Keep this session's randomized fuel. */g.damage[i]=std::clamp(v[b+4],0.f,1.f);
+    for(int i=0;i<6;i++){int b=6+i*5;auto &c=g.cars[i];c.x=v[b];c.z=v[b+1];c.yaw=v[b+2];/* Fuel is restored below when present in the save. */g.damage[i]=std::clamp(v[b+4],0.f,1.f);
         g.paint[i]=int(std::clamp(v[40+i],0.f,5.f));g.noseDamage[i]=std::clamp(v[46+i],0.f,1.f);g.tailDamage[i]=std::clamp(v[52+i],0.f,1.f);
         if(c.exists)bi.SetPositionAndRotation(c.body,RVec3(c.x,.68f,c.z),Quat::sRotation(Vec3::sAxisY(),-c.yaw),EActivation::DontActivate);}
     if(size>=113){
@@ -2009,7 +2039,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeR
                 if(c.exists)bi.SetPositionAndRotation(c.body,RVec3(x,.68f,z),Quat::sRotation(Vec3::sAxisY(),-a),EActivation::DontActivate);
             }
         }
-        for(int i=0;i<6;i++)g.cars[i].fuel=v[68+i*5+4];
+        for(int i=0;i<6;i++)if(district::save::validFuel(v[68+i*5+4]))g.cars[i].fuel=v[68+i*5+4];
     }
     if(size>=144)for(int i=0;i<3;i++){
         int b=114+i*10,id=24+i;
@@ -2025,6 +2055,30 @@ extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeR
         g.damage[27]=std::clamp(v[144],0.f,1.f);g.noseDamage[27]=std::clamp(v[145],0.f,1.f);
         g.tailDamage[27]=std::clamp(v[146],0.f,1.f);g.lampDamage[27][0]=std::clamp(v[147],0.f,1.f);
         g.lampDamage[27][1]=std::clamp(v[148],0.f,1.f);g.cityPoliceFuel=std::clamp(v[149],0.f,45.f);
+    }
+    if(size>=district::save::count){
+        for(int i=0;i<district::save::spawnSlots;i++){
+            int b=district::save::spawn(i);
+            float type=v[district::save::spawnType+i];
+            if(type<1||type>6||std::floor(type)!=type
+               ||!district::save::validPose(v[b],v[b+1],v[b+2])||!district::save::validFuel(v[b+3]))continue;
+            if(!g.createSpawnedCar(i,int(type)-1,v[b],v[b+1],v[b+2]))continue;
+            int id=9+i;g.spawned[i].fuel=v[b+3];
+            g.damage[id]=std::clamp(v[b+4],0.f,1.f);
+            g.noseDamage[id]=std::clamp(v[b+5],0.f,1.f);
+            g.tailDamage[id]=std::clamp(v[b+6],0.f,1.f);
+            g.paint[id]=int(std::clamp(v[b+7],0.f,5.f));
+            int bits=int(std::clamp(v[district::save::spawnEquipment+i],0.f,127.f));
+            g.parkedEngine[id]=(bits&1)&&g.spawned[i].fuel>0;
+            g.vehicleLight[id]=std::clamp((bits>>1)&3,0,2);
+            g.vehicleSignal[id]=(bits>>3)&3;g.equipmentUsed[id]=(bits&64)!=0;
+        }
+        for(int i=0;i<district::save::vehicleSlots;i++){
+            int b=district::save::extra(i);
+            g.doorLocked[i]=v[b]>.5f;
+            g.lampDamage[i][0]=std::clamp(v[b+1],0.f,1.f);
+            g.lampDamage[i][1]=std::clamp(v[b+2],0.f,1.f);
+        }
     }
     return true;
 }
@@ -2149,7 +2203,6 @@ extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeC
         int slot=-1;
         for(int i=0;i<6;i++)if(!g.spawned[i].exists){slot=i;break;}
         if(slot<0)return false;
-        auto &car=g.spawned[slot];
         float a=g.yaw;
         for(float distance:{6.f,8.f,10.f,12.f})for(float angle:{0.f,.5f,-.5f,1.f,-1.f,1.57f,-1.57f}){
             float x=g.x+std::sin(a+angle)*distance,z=g.z-std::cos(a+angle)*distance;
@@ -2163,12 +2216,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeC
             for(const auto &q:g.trafficPose)if(std::hypot(x-q.x,z-q.z)<5.4f)clear=false;
             for(int j=0;j<4;j++)if(std::hypot(x-g.npcPositions[j*2],z-g.npcPositions[j*2+1])<3.f)clear=false;
             if(!clear)continue;
-            car.x=x;car.z=z;car.yaw=a;car.fuel=45;car.exists=true;g.spawnType[slot]=value;
-            BodyCreationSettings bs(new BoxShape(Vec3(1.025f,.68f,2.275f)),RVec3(x,.68f,z),Quat::sRotation(Vec3::sAxisY(),-a),EMotionType::Static,0);
-            car.body=g.physics.GetBodyInterface().CreateAndAddBody(bs,EActivation::DontActivate);
-            if(car.body.IsInvalid()){car.exists=false;return false;}
-            g.bodies.push_back(car.body);
-            return true;
+            return g.createSpawnedCar(slot,value,x,z,a);
         }
     }
     return false;
