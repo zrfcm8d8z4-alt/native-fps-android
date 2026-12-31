@@ -1,0 +1,397 @@
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <vector>
+#include <cstdint>
+
+namespace district {
+struct CityPoint { float x=0,z=0; };
+inline CityPoint operator+(CityPoint a,CityPoint b){return {a.x+b.x,a.z+b.z};}
+inline CityPoint operator-(CityPoint a,CityPoint b){return {a.x-b.x,a.z-b.z};}
+inline CityPoint operator*(CityPoint a,float k){return {a.x*k,a.z*k};}
+inline float cityLength(CityPoint a){return std::hypot(a.x,a.z);}
+inline CityPoint cityUnit(CityPoint a){float n=cityLength(a);return n>.0001f?a*(1/n):CityPoint{0,-1};}
+inline float cityYaw(CityPoint a){return std::atan2(a.x,-a.z);}
+inline CityPoint cityForward(float a){return {std::sin(a),-std::cos(a)};}
+inline CityPoint cityBezier(CityPoint a,CityPoint b,CityPoint c,CityPoint d,float t){
+    float u=1-t;return a*(u*u*u)+b*(3*u*u*t)+c*(3*u*t*t)+d*(t*t*t);
+}
+// Rounded, closed right-hand road circuit. Distances are in metres.
+struct CityRoad {
+    std::vector<CityPoint> p;std::vector<float> s;
+    void add(CityPoint q){if(!p.empty()&&cityLength(q-p.back())<.001f)return;
+        s.push_back(p.empty()?0:s.back()+cityLength(q-p.back()));p.push_back(q);}
+    CityRoad(){
+        std::vector<CityPoint> corners={{2.35f,43},{2.35f,-16.35f},{-48,-16.35f},{-53,-14},
+            {-48,-11.65f},{-2.35f,-11.65f},{-2.35f,53.35f},{48,53.35f},
+            {53,51},{48,48.65f},{2.35f,48.65f}};
+        int n=int(corners.size());
+        for(int i=0;i<n;i++){
+            CityPoint prev=corners[(i+n-1)%n],cur=corners[i],next=corners[(i+1)%n];
+            float r=std::min({4.2f,cityLength(cur-prev)*.42f,cityLength(next-cur)*.42f});
+            CityPoint a=cur+cityUnit(prev-cur)*r,b=cur+cityUnit(next-cur)*r;
+            for(int j=0;j<=16;j++){float t=j/16.f,u=1-t;add(a*(u*u)+cur*(2*u*t)+b*(t*t));}
+        }
+        add(p.front());
+    }
+    float total()const{return s.back();}
+    float wrap(float d)const{d=std::fmod(d,total());return d<0?d+total():d;}
+    CityPoint at(float d)const{d=wrap(d);auto it=std::upper_bound(s.begin(),s.end(),d);
+        int i=std::clamp(int(it-s.begin()),1,int(p.size())-1);
+        float t=(d-s[i-1])/(s[i]-s[i-1]);return p[i-1]+(p[i]-p[i-1])*t;}
+    CityPoint tangent(float d)const{return cityUnit(at(d+.4f)-at(d-.4f));}
+    float nearest(CityPoint q)const{
+        float best=1e20f,d=0;
+        for(size_t i=1;i<p.size();i++){
+            CityPoint v=p[i]-p[i-1],w=q-p[i-1];float l=v.x*v.x+v.z*v.z;
+            float t=std::clamp((w.x*v.x+w.z*v.z)/l,0.f,1.f);
+            float e=cityLength(q-(p[i-1]+v*t));if(e<best){best=e;d=s[i-1]+t*(s[i]-s[i-1]);}
+        }return d;
+    }
+    float ahead(float from,float to)const{return wrap(to-from);}
+};
+struct CityLife {
+    static constexpr int N=3,People=6,Slots=7;
+    enum Mode {ToCar,Board,Merge,Drive,Park,Unboard,ToShop,Shop,FromShop,StopWait,Escort,InPatrol,StationWalk,Processing,ReturnWalk,TowWait,Towed,Impound};
+    enum PoliceMode {Patrol,Chase,Approach,EscortBack,Transport,Station,ReturnPatrol};
+    struct Car {CityPoint pos;float yaw=0,s=0,speed=0,progress=0,phase=0,timer=0,join=0,exit=0,blocked=0;
+        int slot=0,dest=0;Mode mode=ToCar;bool offender=false,damaged=false,bag=false,passenger=false;
+        std::vector<CityPoint> foot;int footNext=0;};
+    struct Person {CityPoint pos;float yaw=0,phase=0;int visible=1;}; // 0 hidden, 1 outside, 2 shop, 3 seated
+    CityRoad road;
+    std::array<CityPoint,Slots> slots={CityPoint{9.5f,5}, {9.5f,24},{9.5f,44},
+                                      {-9.5f,5},{-9.5f,20},{-9.5f,34},{30,45}};
+    std::array<Car,N> cars;
+    std::array<Person,People> people;
+    CityPoint policePos{},officer{};float policeYaw=0,officerYaw=0,policeS=0,policeSpeed=0,
+        policeTimer=0,officerPhase=0,policeDoor=0,policeJoin=0,policeExit=0;
+    PoliceMode policeMode=Patrol;int caseCar=-1;uint32_t seed=92841;
+    bool officerVisible=false;int officerVisibleMode=0,chaseOutcome=0,escortStage=0;
+    float clock=0,reportCooldown=0;
+    enum TowMode {TowIdle,TowApproach,TowLoad,TowHaul,TowUnload};
+    TowMode towMode=TowIdle;int towCar=-1;float towS=0,towYaw=0,towTimer=0,towProgress=0;
+    CityPoint towPos{},impound{30,45};
+    float impoundRoad(){return road.nearest({30,48.65f});}
+    CityPoint stationRoad{-46,53.35f},stationDoor{-46,55.7f};
+    float random(){seed=1664525u*seed+1013904223u;return float((seed>>8)&0xffffff)/16777216.f;}
+    CityLife(){
+        for(int i=0;i<N;i++){auto &c=cars[i];c.slot=i;c.dest=i;c.pos=slots[i];
+            c.yaw=0;c.passenger=i!=1;c.timer=1.f+i*3;
+            people[2*i].pos={150.f+float(i),0};people[2*i].visible=2;
+            c.mode=FromShop;c.timer=2.f+i*16.f;c.foot={{150,3}};c.footNext=0;}
+        towS=impoundRoad();towPos=road.at(towS);towYaw=cityYaw(road.tangent(towS));
+        policeS=road.nearest({2.35f,30});policePos=road.at(policeS);policeYaw=cityYaw(road.tangent(policeS));
+    }
+    float slotYaw(int slot)const{return slot==6?-1.57079633f:slot<3?0.f:3.14159265f;}
+    float slotRoad(int slot)const{
+        if(slot==6)return road.nearest({30,48.65f});
+        auto q=slots[slot];return road.nearest({slot<3?2.35f:-2.35f,q.z});
+    }
+    CityPoint door(int slot)const{
+        auto p=slots[slot];float a=slotYaw(slot);
+        return p-CityPoint{std::cos(a),std::sin(a)}*1.8f;
+    }
+    void setFootToCar(int i){auto &c=cars[i];c.foot={door(c.slot)};c.footNext=0;}
+    void shopRoute(int i,bool back){
+        auto &c=cars[i];int sl=c.slot;
+        std::vector<CityPoint> r={door(sl),{sl<3?6.2f:-6.2f,slots[sl].z}};
+        if(sl>=3){r.push_back({-6.2f,-7.f});r.push_back({6.2f,-7.f});}
+        r.push_back({6.2f,-6.8f});r.push_back({13,-6.8f});
+        r.push_back({13,5.5f});r.push_back({25,5.1f});
+        if(back)std::reverse(r.begin(),r.end());
+        c.foot=r;c.footNext=0;
+    }
+    bool freeSlot(int slot,int except)const{
+        for(int i=0;i<N;i++)if(i!=except&&(cars[i].slot==slot||cars[i].dest==slot))return false;
+        return true;
+    }
+    int chooseSlot(int i){
+        int best=-1;float score=1e9f;
+        for(int s=0;s<6;s++)if(s!=cars[i].slot&&freeSlot(s,i)){
+            float d=road.ahead(cars[i].s,slotRoad(s)-8);
+            float v=d+random()*30;if(v<score){score=v;best=s;}
+        }return best;
+    }
+    static bool move(CityPoint &p,CityPoint target,float step,float &yaw){
+        CityPoint d=target-p;float n=cityLength(d);if(n<.001f)return true;
+        yaw=cityYaw(d);if(n<=step){p=target;return true;}p=p+d*(step/n);return false;
+    }
+    template<class Clear> bool footStep(int i,float dt,Clear clear){
+        auto &c=cars[i];if(c.footNext>=int(c.foot.size()))return true;
+        Person &p=people[2*i];CityPoint dest=c.foot[c.footNext],q=p.pos;float a=p.yaw;
+        bool done=move(q,dest,dt*1.55f,a);
+        if(clear(q,i,false,a)){
+            p.pos=q;p.yaw=a;p.phase+=dt*8;c.blocked=0;if(done)c.footNext++;
+        }else if(cityLength(dest-p.pos)<.30f){c.footNext++;c.blocked=0;}
+        else {
+            c.blocked+=dt;
+            CityPoint d=cityUnit(dest-p.pos);
+            int side=((i%2)?-1:1)*((int(c.blocked/3)%2)?-1:1);
+            for(float angle:{.785398f,1.570796f,2.35619f}){
+                float co=std::cos(angle),si=std::sin(angle)*side;
+                CityPoint v={d.x*co-d.z*si,d.x*si+d.z*co};
+                CityPoint trial=p.pos+v*(dt*1.35f);float heading=cityYaw(v);
+                if(clear(trial,i,false,heading)){p.pos=trial;p.yaw=heading;p.phase+=dt*7;break;}
+            }
+        }
+        return c.footNext>=int(c.foot.size());
+    }
+    void placeCompanion(int i){
+        auto &a=people[2*i];auto &b=people[2*i+1];b=a;
+        if(!cars[i].passenger){b.visible=0;return;}
+        if(a.visible==1||a.visible==2){CityPoint right={std::cos(a.yaw),std::sin(a.yaw)};b.pos=a.pos+right*.78f;}
+    }
+    void startMerge(int i){
+        auto &c=cars[i];c.join=road.wrap(slotRoad(c.slot)+8.f);
+        c.progress=0;c.mode=Merge;c.timer=0;c.s=c.join;
+    }
+    CityPoint spur(int slot,float s0,float t,bool leaving)const{
+        CityPoint a=slots[slot],b=road.at(s0),f=road.tangent(s0);
+        CityPoint q=cityBezier(a,a+cityForward(slotYaw(slot))*4,b-f*4,b,t);
+        return leaving?q:cityBezier(b,b+f*4,a-cityForward(slotYaw(slot))*4,a,t);
+    }
+    template<class Clear,class Signal,class Witness>
+    void step(float dt,Clear clear,Signal signal,Witness witness,bool night=false){
+        clock+=dt;reportCooldown=std::max(0.f,reportCooldown-dt);
+        for(int i=0;i<N;i++){
+            auto &c=cars[i];auto &p=people[2*i];
+            switch(c.mode){
+            case ToCar:
+                p.visible=1;
+                if(c.timer>0){c.timer-=dt;p.pos=door(c.slot);p.yaw=0;break;}
+                if(footStep(i,dt,clear)){c.mode=Board;c.timer=0;}break;
+            case Board:
+                p.visible=1;
+                p.pos=door(c.slot);p.yaw=c.yaw;c.timer+=dt;
+                if(c.timer>.85f){p.visible=3;c.s=slotRoad(c.slot);c.dest=chooseSlot(i);
+                    if(c.dest<0){c.mode=Unboard;c.timer=0;}else{
+                        c.offender=random()<.22f;c.bag=false;startMerge(i);}}
+                break;
+            case Merge:case Park:{
+                bool leave=c.mode==Merge;float t=std::min(1.f,c.progress+dt/2.5f);
+                float rs=leave?c.join:road.wrap(slotRoad(c.dest)-8.f);
+                CityPoint q=spur(leave?c.slot:c.dest,rs,t,leave);
+                CityPoint ahead=spur(leave?c.slot:c.dest,rs,std::min(1.f,t+.01f),leave);
+                float heading=cityYaw(ahead-c.pos);
+                if(clear(q,i,true,heading)){c.yaw=heading;c.pos=q;c.progress=t;c.speed=2.5f;}
+                p.visible=3;
+                if(t>=1&&c.progress>=1){
+                    c.progress=0;
+                    if(leave){c.mode=Drive;c.s=c.join;}
+                    else{c.slot=c.dest;c.mode=StopWait;c.speed=0;c.timer=0;}
+                }break;}
+            case Drive:{
+                p.visible=3;
+                float speed=c.offender?10.f:6.f+float(i)*.45f;
+                float target=road.wrap(slotRoad(c.dest)-8.f);
+                float remain=road.ahead(c.s,target);
+                float stop=signal(c.pos,c.yaw);
+                if(night && i==2 && clock<90)speed*=.75f;
+                if((policeMode==Chase||policeMode==Transport)&&caseCar!=i){
+                    CityPoint d=policePos-c.pos,f=cityForward(c.yaw);
+                    float ahead=d.x*f.x+d.z*f.z,side=std::abs(d.x*f.z-d.z*f.x);
+                    if(ahead>0&&ahead<16&&side<2.5f)speed=std::min(speed,std::max(0.f,(ahead-5)*.8f));
+                }
+                if(std::isfinite(stop)&&!c.offender)speed=std::min(speed,std::sqrt(std::max(0.f,7*stop)));
+                c.speed+=std::clamp(speed-c.speed,-5*dt,2*dt);
+                float d=std::min(std::max(0.f,c.speed)*dt,remain);
+                CityPoint q=road.at(c.s+d);
+                if(clear(q,i,true,cityYaw(road.tangent(c.s+d)))){c.s=road.wrap(c.s+d);c.pos=q;c.yaw=cityYaw(road.tangent(c.s));}
+                else c.speed=0;
+                if(c.offender&&reportCooldown<=0&&witness(c.pos)){
+                    reportCooldown=2.f;c.offender=false;
+                    if(caseCar<0){
+                        caseCar=i;c.timer=0;
+                        if(random()>.80f){
+                            policeMode=Chase;float outcome=random();chaseOutcome=outcome<.75f?0:outcome<.90f?1:2;
+                        }else policeMode=Approach;
+                        int dest=chooseSlot(i);if(dest>=0)c.dest=dest;
+                    }
+                }
+                if(remain<.03f){c.mode=Park;c.progress=0;c.speed=0;}
+                break;}
+            case StopWait:
+                p.visible=3;c.timer+=dt;
+                if(caseCar!=i && c.timer>1){c.mode=Unboard;c.timer=0;}break;
+            case Unboard:
+                p.visible=1;
+                p.pos=door(c.slot);p.yaw=cityYaw(CityPoint{25-p.pos.x,5.1f-p.pos.z});
+                c.timer+=dt;if(c.timer>.85f){c.mode=ToShop;c.timer=0;shopRoute(i,false);}break;
+            case ToShop:
+                p.visible=1;
+                if(footStep(i,dt,clear)){c.mode=Shop;c.timer=0;p.pos={150,3};p.visible=2;c.foot={{150,3},{150,0}};c.footNext=0;}break;
+            case Shop:
+                p.visible=2; if(c.footNext<int(c.foot.size()))footStep(i,dt,[](CityPoint,int,bool,float){return true;});
+                c.timer+=dt;if(c.timer>5.f+i*2){c.bag=true;c.foot={{150,3}};c.footNext=0;c.mode=FromShop;}break;
+            case FromShop:
+                if(c.timer>0){c.timer-=dt;break;}
+                if(p.visible==2){p.visible=2;if(footStep(i,dt,[](CityPoint,int,bool,float){return true;})){
+                    p.visible=1;p.pos={25,5.1f};shopRoute(i,true);}}
+                else if(footStep(i,dt,clear)){c.mode=ToCar;c.timer=1;setFootToCar(i);}
+                break;
+            case ReturnWalk:
+                p.visible=1;
+                if(footStep(i,dt,clear)){c.mode=Unboard;c.timer=0;
+                    // The owner has returned to the car and will start a new trip.
+                    c.mode=ToCar;c.timer=0;setFootToCar(i);}
+                break;
+            case TowWait:case Towed:case Impound:
+                p.visible=0;break;
+            case Escort:case InPatrol:case StationWalk:
+                p.visible=0;break;
+            case Processing:p.visible=2;break;
+            }
+            placeCompanion(i);
+            if(caseCar==i && c.mode==StopWait)people[2*i+1].visible=0;
+        }
+        stepPolice(dt,clear,signal);
+        stepTow(dt,clear,signal);
+    }
+    template<class Clear,class Signal> void stepTow(float dt,Clear clear,Signal signal){
+        if(towMode==TowIdle){
+            for(int i=0;i<N;i++)if(cars[i].damaged && caseCar!=i && cars[i].mode==Processing){
+                towCar=i;cars[i].mode=TowWait;towMode=TowApproach;towTimer=0;towProgress=0;
+                towS=impoundRoad();towPos=road.at(towS);towYaw=cityYaw(road.tangent(towS));break;
+            }
+            return;
+        }
+        if(towCar<0)return;
+        auto &c=cars[towCar];
+        if(towMode==TowApproach||towMode==TowHaul){
+            float target=towMode==TowApproach?road.wrap(slotRoad(c.slot)-6):impoundRoad();
+            float left=road.ahead(towS,target),v=6.f;
+            float stop=signal(towPos,towYaw);if(std::isfinite(stop))v=std::min(v,std::sqrt(std::max(0.f,7*stop)));
+            float d=std::min(left,v*dt);CityPoint q=road.at(towS+d);
+            float a=cityYaw(road.tangent(towS+d));
+            if(clear(q,-3,true,a)){towS=road.wrap(towS+d);towPos=q;towYaw=a;
+                if(towMode==TowHaul){c.pos=towPos+CityPoint{-std::sin(a),std::cos(a)}*2.f;c.yaw=a;}}
+
+            if(left<.15f){towMode=towMode==TowApproach?TowLoad:TowUnload;towTimer=0;}
+        }else{
+            towTimer+=dt;towProgress=std::min(1.f,towTimer/3.f);
+            if(towMode==TowLoad){
+                CityPoint bed=towPos+CityPoint{-std::sin(towYaw),std::cos(towYaw)}*2.0f;
+                CityPoint start=slots[c.slot];c.pos=start+(bed-start)*towProgress;
+                c.yaw+=std::remainder(towYaw-c.yaw,6.2831853f)*std::min(1.f,dt*2);
+                if(towProgress>=1){c.mode=Towed;towMode=TowHaul;towProgress=0;}
+            }else{
+                CityPoint bed=towPos+CityPoint{-std::sin(towYaw),std::cos(towYaw)}*2.0f;
+                c.pos=bed+(impound-bed)*towProgress;c.yaw=towYaw;
+                if(towProgress>=1){
+                    c.mode=Impound;c.pos=impound;c.damaged=false;
+                    auto &p=people[2*towCar];p.visible=1;p.pos=stationDoor;
+                    c.foot={stationDoor,{-6.2f,56.f},{-6.2f,-7.f},{6.2f,-7.f},{13,-6.8f},{13,45},door(6)};
+                    c.footNext=0;c.mode=ReturnWalk;c.slot=6;c.dest=6;c.yaw=slotYaw(6);
+                    towMode=TowIdle;towCar=-1;towProgress=0;
+                }
+            }
+        }
+    }
+    template<class Clear,class Signal> void stepPolice(float dt,Clear clear,Signal signal){
+        if(caseCar>=0 && policeMode==Chase){
+            auto &c=cars[caseCar];c.timer+=dt;
+            // Outcomes are selected once when the chase starts.
+            if(c.timer>(chaseOutcome==1?8.f:12.f)){
+                c.offender=false;c.timer=0;
+                if(chaseOutcome==2){caseCar=-1;policeMode=ReturnPatrol;}
+                else {c.damaged=chaseOutcome==1;policeMode=Approach;}
+            }
+        }
+        if(policeMode==Patrol || policeMode==Chase || policeMode==Approach ||
+           policeMode==Transport || policeMode==ReturnPatrol){
+            float targetS=policeS;
+            if(policeMode==Transport)targetS=road.nearest(stationRoad);
+            if(policeMode==ReturnPatrol)targetS=road.nearest({2.35f,30});
+            if(caseCar>=0&&(policeMode==Chase||policeMode==Approach)){
+                auto &c=cars[caseCar];
+                if(c.mode==StopWait)targetS=road.wrap(slotRoad(c.slot)-6);
+                else targetS=road.wrap(c.s-10);
+            }
+            float distance=road.ahead(policeS,targetS);
+            float v=policeMode==Chase?11.f:policeMode==Transport?7.f:5.8f;
+            if(policeMode==Patrol)targetS=road.wrap(policeS+v*dt);
+            else v=std::min(v,std::max(0.f,distance/dt));
+            float stop=signal(policePos,policeYaw);
+            if(std::isfinite(stop)&&policeMode!=Chase)v=std::min(v,std::sqrt(std::max(0.f,7*stop)));
+            float d=std::min(v*dt,11.f*dt);
+            CityPoint q=road.at(policeS+d);
+            if(clear(q,-1,true,cityYaw(road.tangent(policeS+d)))){
+                policeS=road.wrap(policeS+d);policePos=q;policeYaw=cityYaw(road.tangent(policeS));
+                policeSpeed=v;
+            }else policeSpeed=0;
+            if(policeMode==Approach&&caseCar>=0&&cars[caseCar].mode==StopWait&&distance<.25f){
+                policeMode=EscortBack;policeTimer=0;escortStage=0;officer=policePos;officerVisible=true;
+                officerVisibleMode=1;policeDoor=1;
+            }
+            if(policeMode==Transport&&distance<.25f){policeMode=Station;policeTimer=0;
+                officer=policePos;officerVisible=true;officerVisibleMode=1;policeDoor=1;}
+            if(policeMode==ReturnPatrol&&distance<.25f)policeMode=Patrol;
+        }
+        if(policeMode==EscortBack&&caseCar>=0){
+            auto &c=cars[caseCar];auto &p=people[caseCar*2];policeTimer+=dt;
+            CityPoint patrolDoor=policePos+CityPoint{std::cos(policeYaw),std::sin(policeYaw)}*1.35f;
+            if(escortStage==0){
+                if(move(officer,door(c.slot),dt*2,officerYaw)){escortStage=1;policeTimer=0;}
+            }else if(escortStage==1){
+                p.visible=1;
+                bool arrived=move(officer,patrolDoor,dt*1.65f,officerYaw);
+                float a=p.yaw;move(p.pos,officer,dt*1.65f,a);p.yaw=a;
+                if(arrived&&cityLength(p.pos-patrolDoor)<.65f){escortStage=2;policeTimer=0;}
+            }else if(policeTimer>.9f){
+                p.visible=3;officerVisible=false;policeDoor=0;policeMode=Transport;policeTimer=0;
+            }
+        }else if(policeMode==Station && caseCar>=0){
+            auto &c=cars[caseCar];auto &p=people[caseCar*2];policeTimer+=dt;
+            if(policeTimer<4){
+                move(officer,stationDoor,dt*2,officerYaw);p.visible=1;
+                float a=p.yaw;move(p.pos,officer,dt*1.7f,a);p.yaw=a;
+            }else if(policeTimer<9){p.visible=2;p.pos={190,2.7f};officerVisible=false;policeDoor=0;}
+            else {
+                if(c.damaged){
+                    p.visible=2;p.pos={190,2.7f};c.mode=Processing;
+                    caseCar=-1;policeMode=ReturnPatrol;officerVisible=false;policeDoor=0;policeTimer=0;return;
+                }
+                p.visible=1;p.pos=stationDoor;c.mode=ReturnWalk;c.footNext=0;
+                c.foot={stationDoor,{-6.2f,56.f},{-6.2f,-7.f},{6.2f,-7.f},{6.2f,5.5f},{13,5.5f}, {25,5.1f}};
+                // Return to the parked vehicle using the sidewalk network.
+                auto tail=std::vector<CityPoint>{ {6.2f,5.5f},door(c.slot) };
+                if(c.slot>=3)tail={{6.2f,-7.f},{-6.2f,-7.f},{-6.2f,slots[c.slot].z},door(c.slot)};
+                c.foot={stationDoor,{-6.2f,56.f}};
+                if(c.slot>=3)c.foot.push_back({-6.2f,slots[c.slot].z});
+                else {c.foot.push_back({-6.2f,-7.f});c.foot.push_back({6.2f,-7.f});c.foot.push_back({6.2f,slots[c.slot].z});}
+                c.foot.push_back(door(c.slot));
+                caseCar=-1;policeMode=ReturnPatrol;officerVisible=false;policeDoor=0;policeTimer=0;
+            }
+        }
+    }
+    bool overlap(CityPoint q,bool car,float yaw,int ignore)const{
+        auto hit=[&](CityPoint p,bool otherCar,float a){
+            CityPoint d=p-q;
+            if(!car&&!otherCar)return cityLength(d)<.62f;
+            if(car&&otherCar){
+                CityPoint r{std::cos(yaw),std::sin(yaw)},f=cityForward(yaw);
+                CityPoint rr{std::cos(a),std::sin(a)},ff=cityForward(a);
+                auto dot=[](CityPoint x,CityPoint y){return x.x*y.x+x.z*y.z;};
+                for(auto axis:{r,f,rr,ff})if(std::abs(dot(d,axis))>=
+                    1.08f*std::abs(dot(r,axis))+2.4f*std::abs(dot(f,axis))+
+                    1.08f*std::abs(dot(rr,axis))+2.4f*std::abs(dot(ff,axis)))return false;
+                return true;
+            }
+            CityPoint cp=car?q:p,pp=car?p:q;float angle=car?yaw:a;
+            float dx=pp.x-cp.x,dz=pp.z-cp.z;
+            return std::abs(dx*std::cos(angle)+dz*std::sin(angle))<1.38f &&
+                   std::abs(dx*std::sin(angle)-dz*std::cos(angle))<2.70f;
+        };
+        for(int i=0;i<N;i++)if(i!=ignore && !(ignore==-3&&i==towCar&&towMode>=TowLoad) && hit(cars[i].pos,true,cars[i].yaw))return true;
+        if(ignore!=-1 && hit(policePos,true,policeYaw))return true;
+        for(int i=0;i<People;i++)if(i/2!=ignore && people[i].visible==1 && hit(people[i].pos,false,0))return true;
+        if(ignore!=-1 && officerVisible && hit(officer,false,0))return true;
+        if(towMode!=TowIdle&&ignore!=-3){
+            CityPoint f=cityForward(towYaw);
+            if(hit(towPos+f*1.1f,true,towYaw)||hit(towPos-f*1.3f,true,towYaw))return true;
+        }
+        return false;
+    }
+};
+}

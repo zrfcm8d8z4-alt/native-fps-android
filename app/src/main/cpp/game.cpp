@@ -23,6 +23,7 @@
 #include "station.hpp"
 #include "walk_support.hpp"
 #include "traffic_rules.hpp"
+#include "city_life.hpp"
 
 using namespace JPH;
 struct Broad final: BroadPhaseLayerInterface {
@@ -40,6 +41,7 @@ struct Against final: ObjectVsBroadPhaseLayerFilter {
 };
 
 struct Game {
+    district::CityLife city;
     Broad broad;
     Pair pair;
     Against against;
@@ -459,6 +461,13 @@ struct Game {
                 fraction=std::min(fraction,std::max(0.f,enter-.02f));
             }
         }
+        int samples=std::max(1,int(std::ceil(std::hypot(dx,dz)/.16f)));
+        for(int i=1;i<=samples;i++){
+            float t=float(i)/samples;
+            if(city.overlap({px+dx*t,pz+dz*t},hw>.5f,yaw,-2)){
+                fraction=std::min(fraction,std::max(0.f,float(i-1)/samples));break;
+            }
+        }
         return fraction;
     }
     float travel(float dx,float dz) const {
@@ -628,7 +637,8 @@ struct Game {
         wanted=std::min(12,wanted+amount);
         violationCooldown=7;if(policeState!=2 && policeState!=4)policeState=1;stopTimer=0;
     }
-    bool policeClear(float px,float pz,float angle,int ignore=6) const {
+    bool policeClear(float px,float pz,float angle,int ignore=6,bool includeCity=true) const {
+        if(includeCity && city.overlap({px,pz},true,angle,-2))return false;
         if(std::abs(px)>65 || std::abs(pz)>65)return false;
         float sx=std::sin(angle),sz=-std::cos(angle),rx=std::cos(angle),rz=std::sin(angle);
         auto overlaps=[&](float bx,float bz,float hw,float hl){
@@ -762,7 +772,8 @@ struct Game {
         float retry=0,goalX=999,goalZ=999;
     };
     WalkRoute officerPath,guardPath;
-    bool walkClear(float xx,float zz) const {
+    bool walkClear(float xx,float zz,bool includeCity=true) const {
+        if(includeCity && city.overlap({xx,zz},false,0,-2))return false;
         if(std::abs(xx)>69 || std::abs(zz)>69 || !pedestrianClear(xx,zz))return false;
         if(!inCar && !interior && std::hypot(xx-x,zz-z)<.62f)return false;
         float dx=xx-policeX,dz=zz-policeZ;
@@ -983,7 +994,8 @@ struct Game {
             float safe=0;
             for(int k=1;k<=samples;k++){
                 float d=travel*k/samples;
-                if(!trafficStaticClear(trafficLanePose(path.at(trafficDistance[i]+d))))break;
+                auto q=trafficLanePose(path.at(trafficDistance[i]+d));
+                if(!trafficStaticClear(q)||city.overlap({q.x,q.z},true,q.yaw,-2))break;
                 safe=d;
             }
             if(safe+0.001f<travel)trafficVelocity[i]=0;
@@ -1498,6 +1510,22 @@ struct Game {
         if(grabbed==6||grabbed==22||grabbed==23){
             trafficStep(dt);
         }else policeStep(dt);
+        city.step(dt,[&](district::CityPoint q,int id,bool car,float a){
+            if(city.overlap(q,car,a,id))return false;
+            if(car){
+                if(!policeClear(q.x,q.z,a,6,false))return false;
+                float dx=q.x-policeX,dz=q.z-policeZ;
+                if(std::hypot(dx,dz)<4.9f && !(inCar&&activeCar==6))return false;
+                return true;
+            }
+            return walkClear(q.x,q.z,false);
+        },[&](district::CityPoint q,float a){
+            auto stop=district::stopApproach(q.x,q.z,a);
+            return district::signalPhase(worldTime,stop.cross)==0?stop.distance:std::numeric_limits<float>::infinity();
+        },[&](district::CityPoint q){
+            return std::hypot(q.x-policeX,q.z-policeZ)<32.f ||
+                std::hypot(q.x-city.policePos.x,q.z-city.policePos.z)<32.f;
+        },(flags&134217728)!=0);
         if(policeState==3)carVelocity=0;
         crouchPose += ((crouch&&!inCar?1.f:0.f)-crouchPose)*(1.f-std::exp(-11.f*dt));
         float eyeX=x,eyeY=1.68f-.63f*crouchPose+jumpY,eyeZ=z;
@@ -1553,6 +1581,23 @@ struct Game {
         out[64]=officerX;out[65]=officerZ;out[66]=officerYaw;
         for(int i=0;i<6;i++){out[67+i]=paint[i];out[73+i]=noseDamage[i];out[79+i]=tailDamage[i];}
         out[130]=float(nearbyVehicle(false)+1);out[131]=float(nearbyVehicle(true)+1);
+        for(int i=0;i<3;i++){
+            const auto &c=city.cars[i];int k=267+i*6;
+            out[k]=c.pos.x;out[k+1]=c.pos.z;out[k+2]=c.yaw;out[k+3]=c.speed;
+            out[k+4]=c.mode==district::CityLife::Board?std::sin(std::min(1.f,c.timer/.85f)*3.14159265f):c.mode==district::CityLife::Unboard?std::sin(std::min(1.f,c.timer/.85f)*3.14159265f):0;
+            out[k+5]=float(c.mode);
+        }
+        for(int i=0;i<6;i++){
+            const auto &p=city.people[i];int k=285+i*6;
+            out[k]=p.pos.x;out[k+1]=p.pos.z;out[k+2]=p.yaw;out[k+3]=float(p.visible);
+            out[k+4]=p.phase;out[k+5]=city.cars[i/2].bag?1.f:0.f;
+        }
+        out[321]=city.policePos.x;out[322]=city.policePos.z;out[323]=city.policeYaw;out[324]=city.policeSpeed;
+        out[325]=city.policeDoor;out[326]=float(city.policeMode);
+        out[327]=city.officer.x;out[328]=city.officer.z;out[329]=city.officerYaw;
+        out[330]=city.officerVisible?1.f:0.f;out[331]=city.officerPhase;
+        out[332]=city.towPos.x;out[333]=city.towPos.z;out[334]=city.towYaw;
+        out[335]=float(city.towMode);out[336]=float(city.towCar);out[337]=city.towProgress;
         out[265]=float(fineAmount);out[266]=falseOfficerCase?1.f:0.f;
         out[260]=float(grabbed+1);
         out[261]=grabX;out[262]=grabY;out[263]=grabZ;
@@ -1582,9 +1627,9 @@ extern "C" JNIEXPORT jlong JNICALL Java_ru_district_game_MainActivity_nativeCrea
     return reinterpret_cast<jlong>(new Game(boxes));
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeStep(JNIEnv* env,jclass,jlong ptr,jfloat dt,jfloat side,jfloat forward,jfloat dx,jfloat dy,jboolean sprint,jboolean third,jboolean enter,jint flags,jfloatArray output){
-    if(!ptr)return;float result[267]{};
+    if(!ptr)return;float result[338]{};
     reinterpret_cast<Game*>(ptr)->step(dt,side,forward,dx,dy,sprint,third,enter,flags,result);
-    env->SetFloatArrayRegion(output,0,std::min<jsize>(267,env->GetArrayLength(output)),result);
+    env->SetFloatArrayRegion(output,0,std::min<jsize>(338,env->GetArrayLength(output)),result);
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong ptr){
     delete reinterpret_cast<Game*>(ptr);

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import copy
 """Offline GLB generator for an original Russian residential block. No game assets copied."""
 import argparse, array, hashlib, io, json, math, os, random, struct, urllib.request
 from pathlib import Path
@@ -1084,6 +1085,27 @@ for j in range(32):
 for a in (0,math.pi,1.5*math.pi):
     finger_segment(wheel,dashMat,(0,0,0),(.19*math.cos(a),.19*math.sin(a),0),.026,.018)
 ellipsoid(wheel,dashMat,0,0,0,.075,.058,.032,16,8)
+# Cabin trim, vents, glove box, console and mirror.
+trim=mat('Cabin trim satin',(.13,.15,.16),.42,.25)
+seatmat=mat('Cabin upholstery',(.075,.078,.084),.92)
+for xx in (-.67,.67):
+    box(dash,seatmat,xx,.90,.48,.12,.43,1.35)
+    box(dash,trim,xx,1.10,-.62,.19,.035,.065)
+    for j in range(4):box(dash,black,xx+(j-1.5)*.034,1.124,-.62,.018,.012,.06)
+box(dash,trim,.37,1.12,-.66,.47,.018,.025)
+box(dash,black,.37,1.07,-.647,.11,.025,.02)
+box(dash,trim,0,1.13,-.45,.19,.035,.28)
+for zz in (-.51,-.42):
+    box(dash,black,0,1.155,zz,.13,.025,.06)
+finger_segment(dash,black,(0,1.13,-.31),(0,1.26,-.28),.018,.018)
+ellipsoid(dash,black,0,1.27,-.28,.035,.035,.035,12,8)
+finger_segment(dash,black,(0,1.68,-.70),(0,1.59,-.64),.018,.018)
+box(dash,black,0,1.58,-.63,.24,.085,.045)
+box(dash,trim,0,1.58,-.603,.21,.062,.012)
+for xx in (-.49,-.29):
+    for j in range(9):
+        a=math.pi*(.18+.64*j/8)
+        box(dash,dial,xx+.055*math.cos(a),1.20+.048*math.sin(a),-.752,.008,.012,.008)
 node(dash,mesh(dash,groups[dash]),scene=True)
 node(wheel,mesh(wheel,groups[wheel]),scene=True)
 from import_models import ModelLibrary
@@ -1104,6 +1126,44 @@ models.instance('sedan','PoliceCar',(-9.4,0,6),rotation=(0,1,0,0),scale=(.975,1,
 # Moving civilian traffic uses independent vehicle transforms.
 for i,paint in enumerate([(.24,.29,.34),(.48,.45,.37),(.20,.27,.25)]):
     models.instance('sedan','TrafficCar'+str(i),rotation=(0,1,0,0),scale=(.975,1,.93),paint=paint)
+# City residents use the same vehicle assets as the rest of the world.
+for i,paint in enumerate([(.30,.34,.38),(.34,.055,.035),(.14,.24,.18)]):
+    models.instance('sedan','CityCar'+str(i),rotation=(0,1,0,0),scale=(.975,1,.93),paint=paint)
+city_lights=[]
+for source in ('PoliceLivery','BeaconRedMesh','BeaconBlueMesh'):
+    child=node('City'+source,mesh(source,groups[source]))
+    city_lights.append(node('CityLocal'+source,translation=(9.4,0,-6),children=[child]))
+models.instance('sedan','CityPatrol',(-9.4,0,6),rotation=(0,1,0,0),scale=(.975,1,.93),
+                paint=(.72,.74,.72),extra=city_lights)
+# Compact flatbed recovery truck, facing local -Z.
+tow='CityTow'
+box(tow,black,0,.49,.5,1.9,.26,6.6)
+box(tow,steel,0,.91,1.65,2.25,.18,4.9)
+box(tow,garagePaint,0,1.34,-2.05,2.05,1.65,2.25)
+box(tow,garagePaint,0,2.19,-2.05,2.10,.14,2.3)
+box(tow,window_mats[1],0,1.78,-3.19,1.78,.65,.045)
+for side in (-1,1):
+    box(tow,window_mats[1],side*1.035,1.79,-2.18,.035,.61,1.60)
+    box(tow,chrome,side*1.055,1.35,-1.55,.04,.055,.25)
+    box(tow,steel,side*1.08,1.05,1.65,.10,.22,4.8)
+    for zz in (-2.25,2.85):
+        ellipsoid(tow,rubber,side*1.01,.46,zz,.19,.44,.44,16,10)
+        ellipsoid(tow,steel,side*1.17,.46,zz,.045,.23,.23,16,10)
+    box(tow,white,side*.73,.94,-3.2,.38,.20,.06)
+    box(tow,stationGreen,side*.85,.83,4.10,.30,.15,.06)
+for zz in [j*.35-.55 for j in range(14)]:
+    box(tow,black,0,1.01,zz,1.85,.018,.025)
+box(tow,stationGreen,0,2.31,-2.05,.60,.15,.25)
+node(tow,mesh(tow,groups[tow]),scene=True)
+models.instance('player','CitySeat0')
+for i in range(6):
+    models.instance('player-cycle','CityPerson'+str(i))
+    bag='CityBag'+str(i)
+    box(bag,bark,0,.98,.20,.27,.25,.13)
+    for xx in (-.08,.08):
+        finger_segment(bag,black,(xx,1.08,.20),(xx,1.18,.20),.012,.012)
+    finger_segment(bag,black,(-.08,1.18,.20),(.08,1.18,.20),.012,.012)
+    node(bag,mesh(bag,groups[bag]),scene=True)
 # Additional independently positioned vehicles for the developer menu.
 for i in range(6):
     models.instance('sedan','SpawnCar'+str(i),rotation=(0,1,0,0),scale=(.975,1,.93),paint=colors[0])
@@ -1117,6 +1177,21 @@ def array_values(index,fmt):
     offset=view.get('byteOffset',0)+ac.get('byteOffset',0)
     stride=view.get('byteStride',struct.calcsize(fmt))
     return [struct.unpack_from(fmt,blob,offset+i*stride) for i in range(ac['count'])]
+# Seated occupants use the same material and a bent hip and knee pose.
+for n in g['nodes']:
+    if not n.get('name','').startswith('CitySeat0_') or 'mesh' not in n:continue
+    model=copy.deepcopy(g['meshes'][n['mesh']])
+    for prim in model['primitives']:
+        coords=array_values(prim['attributes']['POSITION'],'<fff')
+        p=[]
+        for x,y,z in coords:
+            if y>=.88:ny=y-.40;nz=z
+            elif y>=.44:ny=.48;nz=z-(.88-y)*.90
+            else:ny=.04+y;nz=z-.396
+            p.extend((x,ny,nz))
+        mins=[min(p[k::3]) for k in range(3)];maxs=[max(p[k::3]) for k in range(3)]
+        prim['attributes']['POSITION']=accessor(array.array('f',p).tobytes(),'VEC3',len(p)//3,5126,34962,(mins,maxs))
+    g['meshes'].append(model);n['mesh']=len(g['meshes'])-1
 # Baked crouch poses derived from the existing idle mesh, retaining its materials.
 import copy
 idle=next((n for n in g['nodes'] if n.get('name')=='PlayerRoot_Idle' and 'mesh' in n),None)
@@ -1274,11 +1349,15 @@ def clone_officer_pose(index,old_prefix,new_prefix):
         node_copy['children']=[clone_officer_pose(c,old_prefix,new_prefix) for c in original['children']]
     g['nodes'].append(node_copy)
     return len(g['nodes'])-1
+seatroot=next(i for i,n in enumerate(g['nodes']) if n.get('name')=='CitySeat0')
+for i in range(1,6):
+    g['scenes'][0]['nodes'].append(clone_officer_pose(seatroot,'CitySeat0','CitySeat'+str(i)))
 for frame in range(9):
     suffix='Idle' if frame==8 else 'Walk'+str(frame)
     source='OfficerWalk_'+suffix
     root=next(i for i,n in enumerate(g['nodes']) if n.get('name')==source)
     g['scenes'][0]['nodes'].append(clone_officer_pose(root,source,'PlayerOfficer_'+suffix))
+    g['scenes'][0]['nodes'].append(clone_officer_pose(root,source,'CityOfficer_'+suffix))
 # Match paint primitives by name offline, including paint on the articulated doors.
 paintRows=[]
 for n in g['nodes']:
