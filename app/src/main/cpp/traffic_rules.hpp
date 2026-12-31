@@ -14,20 +14,21 @@ inline StopApproach stopApproach(float x,float z,float yaw) {
         if(d<0 || d>28)return {};
         return {std::max(0.f,d-2.25f),cross};
     };
-    if(x>=0 && x<=5 && dz<-.75f && z>-9.5f)return result((z+9.5f)/-dz,false);
-    if(x<=0 && x>=-5 && dz>.75f && z<-18.5f)return result((-18.5f-z)/dz,false);
-    if(z>=-14 && z<=-10 && dx>.75f && x<-5.5f)return result((-5.5f-x)/dx,true);
-    if(z>=-18 && z<=-14 && dx<-.75f && x>5.5f)return result((x-5.5f)/-dx,true);
+    if(x>=0 && x<=5 && dz<-.75f && z>-6.1f)return result((z+6.1f)/-dz,false);
+    if(x<=0 && x>=-5 && dz>.75f && z<-22.5f)return result((-22.5f-z)/dz,false);
+    if(z>=-14 && z<=-10 && dx>.75f && x<-8.4f)return result((-8.4f-x)/dx,true);
+    if(z>=-18 && z<=-14 && dx<-.75f && x>8.4f)return result((x-8.4f)/-dx,true);
     return {};
 }
 // Front-bumper sweep over the painted line. Only forward travel is penalized.
 inline int crossedRedStop(float ox,float oz,float nx,float nz,float yaw,float time) {
     float dx=std::sin(yaw)*2.25f,dz=-std::cos(yaw)*2.25f;
     ox+=dx;nx+=dx;oz+=dz;nz+=dz;
-    if(nx>=0&&nx<=5&&oz>-9.5f&&nz<=-9.5f&&signalPhase(time,false)==0)return 1;
-    if(nx<=0&&nx>=-5&&oz<-18.5f&&nz>=-18.5f&&signalPhase(time,false)==0)return 1;
-    if(nz>=-14&&nz<=-10&&ox<-5.5f&&nx>=-5.5f&&signalPhase(time,true)==0)return 1;
-    if(nz>=-18&&nz<=-14&&ox>5.5f&&nx<=5.5f&&signalPhase(time,true)==0)return 1;
+    if(nx>=0&&nx<=5&&oz>-6.1f&&nz<=-6.1f&&signalPhase(time,false)==0)return 1;
+    if(nx<=0&&nx>=-5&&oz<-22.5f&&nz>=-22.5f&&signalPhase(time,false)==0)return 1;
+    if(nz>=-14&&nz<=-10&&ox<-8.4f&&nx>=-8.4f&&signalPhase(time,true)==0)return 1;
+    if(nz>=-18&&nz<=-14&&ox>8.4f&&nx<=8.4f&&signalPhase(time,true)==0)return 1;
     return 0;
 }
 }
+

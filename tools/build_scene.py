@@ -205,23 +205,29 @@ box('Ground',soil,0,-.17,0,144,.32,144,3)
 box('Road',asphalt,0,.005,0,10,.06,140,5)
 box('Road',asphalt,0,.009,-14,140,.06,8,5)
 for s in (-1,1):
-    box('Road',pavement,s*6.2,.053,7.25,2.4,.15,85.5,1.3,solid=True)
-    box('Road',curb,s*5.10,.08,7.25,.18,.18,85.5,1,solid=True)
+    # Break the sidewalk and curb at the transverse carriageway.
+    for lo,hi in ((-35.5,-18.),(-10.,50.)):
+        box('Road',pavement,s*6.2,.053,(lo+hi)/2,2.4,.15,hi-lo,1.3,solid=True)
+        box('Road',curb,s*5.10,.08,(lo+hi)/2,.18,.18,hi-lo,1,solid=True)
+    # A zebra across the road connects the two sidewalk ends at each side.
+    for j in range(12):
+        box('Road',white if j%2==0 else yellow,s*6.2,.053,-17.65+j*.65,2.25,.008,.37)
     box('Road',asphalt,s*9.6,.02,17,4.2,.065,42,4)
     for z in range(-30,49,6):box('Road',white,s*7.7,.064,z,.10,.006,2.5)
 for z in range(-47,48,7):
     if z>-35 and abs(z+14)>7 and abs(z-1)>4:box('Road',white,0,.042,z,.095,.006,3.8)
 for x in range(-46,46,6):
     if abs(x)>7:box('Road',white,x,.045,-14,3.5,.006,.10)
-for z in (-8,2):
+for z in (-20.5,-8,2):
     for i in range(15):
         box('Road',white if i%2==0 else yellow,-4.55+i*.65,.044,z,.37,.008,2.7)
 joint=mat('Paving joints',(.22,.215,.20),.97)
 for side in (-1,1):
     for zz in range(-35,49):
-        box('Paving joints',joint,side*6.2,.131,zz,2.18,.006,.018)
+        if not -18<=zz<=-10:box('Paving joints',joint,side*6.2,.131,zz,2.18,.006,.018)
     for xx in (5.65,6.22,6.78):
-        box('Paving joints',joint,side*xx,.131,7.25,.014,.006,84.5)
+        for lo,hi in ((-35.5,-18.),(-10.,50.)):
+            box('Paving joints',joint,side*xx,.131,(lo+hi)/2,.014,.006,hi-lo)
 for z in (-32,-5,19,40):
     for s in (-1,1):
         box('Path',pavement,s*14,.03,z,14,.075,1.7,1.3,solid=True)
@@ -293,12 +299,12 @@ for bi,(bx,bz,bw,bd,bf,bs) in enumerate([(-26,23,24,12,5,0),(27,22,25,11,5,1),(-
                 for k in range(7):
                     box(group,steel,xx-.84+k*.28,1.95+f*2.85-.40,zz+side*1.10,.025,.66,.025)
 # Solid stop bars, set back from the intersection on each approach.
-for x,z,w,d in ((2.5,-9.5,4.75,.34),(-2.5,-18.5,4.75,.34),
-                 (-5.5,-11.65,.34,4.45),(5.5,-16.35,.34,4.45)):
+for x,z,w,d in ((2.5,-6.1,4.75,.34),(-2.5,-22.5,4.75,.34),
+                 (-8.4,-11.65,.34,4.45),(8.4,-16.35,.34,4.45)):
     box('StopMarkings',white,x,.052,z,w,.008,d)
 # Traffic signal housings with separate named lamp meshes.
 signal_colors=[mat('Signal red',(.65,.015,.008),.25,emissive=(.7,.01,.005)),mat('Signal amber',(.8,.35,.01),.25,emissive=(.8,.32,.01)),mat('Signal green',(.015,.65,.08),.25,emissive=(.01,.7,.08))]
-for i,(xx,zz,side) in enumerate([(5.7,-9.5,1),(-5.7,-18.5,-1),(-5.7,-10.0,1),(5.7,-18.0,-1)]):
+for i,(xx,zz,side) in enumerate([(5.7,-6.1,1),(-5.7,-22.5,-1),(-8.4,-9.7,1),(8.4,-18.3,-1)]):
     cyl('SignalBody'+str(i),steel,xx,1.9,zz,.075,3.8,16)
     if i>=2:box('SignalBody'+str(i),steel,xx,1.9,zz,.12,3.8,.12,solid=True)
 
@@ -1041,14 +1047,17 @@ for outfit,sleeve in enumerate((fpCivil,fpUniform)):
             for digit in range(4):
                 xx=(digit-1.5)*.022
                 if pose==0:
-                    ellipsoid(name,handMat,xx,.018,-.115,.014,.026,.032,10,7)
+                    finger_segment(name,handMat,(xx,.012,-.083),(xx,.015,-.115),.014,.014)
+                    finger_segment(name,handMat,(xx,.015,-.115),(xx,-.017,-.113),.014,.012)
+                    ellipsoid(name,handMat,xx,-.017,-.108,.012,.014,.016,12,8)
                 else:
                     tip=(xx,-.018,-.145+(abs(digit-1)*.008))
                     finger_segment(name,handMat,(xx,.004,-.096),tip,.014,.011)
                     ellipsoid(name,handMat,*tip,.011,.012,.014,10,6)
             thumb=(-side*.047,-.005,-.072)
-            finger_segment(name,handMat,thumb,(-side*.026,-.025,-.112),.019,.014)
-            ellipsoid(name,handMat,-side*.026,-.025,-.112,.014,.014,.018,10,6)
+            thumb_end=(-side*.014,-.027,-.108) if pose==0 else (-side*.026,-.025,-.112)
+            finger_segment(name,handMat,thumb,thumb_end,.019,.014)
+            ellipsoid(name,handMat,*thumb_end,.014,.014,.018,10,6)
             node(name,mesh(name,groups[name]),scene=True)
 # Baton grips are built in item space so the hand encloses the handle.
 for outfit,sleeve in enumerate((fpCivil,fpUniform)):

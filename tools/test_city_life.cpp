@@ -83,4 +83,21 @@ int main(){
         [](CityPoint,int,bool,float){return true;},[](CityPoint,float){return INFINITY;});
     assert(cityLength(angled.policePos-before)>1.f);
 
+    // A blocked exit must wait, then depart when the obstruction clears.
+    CityLife departure;
+    for(auto &c:departure.cars)c.mode=CityLife::Processing;
+    departure.cars[0].mode=CityLife::Board;
+    departure.cars[0].timer=1;
+    auto clearExit=[](CityPoint,int,bool,float){return true;};
+    for(int tick=0;tick<150;tick++)departure.step(.02f,
+        [](CityPoint,int,bool,float){return false;},
+        [](CityPoint,float){return INFINITY;},[](CityPoint){return false;});
+    assert(departure.cars[0].mode==CityLife::Board);
+    bool left=false;
+    for(int tick=0;tick<500;tick++){
+        departure.step(.02f,clearExit,[](CityPoint,float){return INFINITY;},[](CityPoint){return false;});
+        left|=departure.cars[0].mode==CityLife::Drive;
+    }
+    assert(left);
+
 }

@@ -113,7 +113,7 @@ struct CityLife {
     enum Mode {ToCar,Board,Merge,Drive,Park,Unboard,ToShop,Shop,FromShop,StopWait,Escort,InPatrol,StationWalk,Processing,ReturnWalk,TowWait,Towed,Impound};
     enum PoliceMode {Patrol,Chase,Approach,EscortBack,Transport,Station,ReturnPatrol};
     struct Car {CityPoint pos;float yaw=0,s=0,speed=0,progress=0,phase=0,timer=0,join=0,exit=0,blocked=0;
-        int slot=0,dest=0;Mode mode=ToCar;bool offender=false,damaged=false,bag=false,passenger=false,taken=false;double fuel=35;
+        float bend=2.f;int slot=0,dest=0;Mode mode=ToCar;bool offender=false,damaged=false,bag=false,passenger=false,taken=false;double fuel=35;
         std::vector<CityPoint> foot;int footNext=0;RoadAvoidance avoidance;};
     struct Person {CityPoint pos;float yaw=0,phase=0;int visible=1;}; // 0 hidden, 1 outside, 2 shop, 3 seated
     CityRoad road;
@@ -225,14 +225,25 @@ struct CityLife {
         if(!cars[i].passenger){b.visible=0;return;}
         if(a.visible==1||a.visible==2){CityPoint right={std::cos(a.yaw),std::sin(a.yaw)};b.pos=a.pos+right*.78f;}
     }
-    void startMerge(int i){
-        auto &c=cars[i];c.join=road.wrap(slotRoad(c.slot)+8.f);
-        c.progress=0;c.mode=Merge;c.timer=0;c.s=c.join;
+    template<class Clear> bool startMerge(int i,Clear clear){
+        auto &c=cars[i];
+        // Test the whole swept departure before committing to a parking exit.
+        for(float lead:{8.f,13.f,19.f,5.f})for(float bend:{2.f,1.f,3.5f}){
+            float join=road.wrap(slotRoad(c.slot)+lead);
+            CityPoint prev=c.pos;bool ok=true;
+            for(int k=1;k<=32;k++){
+                float t=k/32.f;CityPoint q=spur(c.slot,join,t,true,bend);
+                float a=cityYaw(q-prev);
+                if(!clear(q,i,true,a)){ok=false;break;}prev=q;
+            }
+            if(ok){c.join=join;c.bend=bend;c.progress=0;c.mode=Merge;c.timer=0;c.s=join;c.blocked=0;return true;}
+        }
+        return false;
     }
-    CityPoint spur(int slot,float s0,float t,bool leaving)const{
+    CityPoint spur(int slot,float s0,float t,bool leaving,float bend=2.f)const{
         CityPoint a=slotPos(slot),b=road.at(s0),f=road.tangent(s0);
-        CityPoint q=cityBezier(a,a+cityForward(slotYaw(slot))*4,b-f*4,b,t);
-        return leaving?q:cityBezier(b,b+f*4,a-cityForward(slotYaw(slot))*4,a,t);
+        CityPoint q=cityBezier(a,a+cityForward(slotYaw(slot))*bend,b-f*bend,b,t);
+        return leaving?q:cityBezier(b,b+f*bend,a-cityForward(slotYaw(slot))*bend,a,t);
     }
     template<class Clear,class Signal,class Witness>
     void step(float dt,Clear clear,Signal signal,Witness witness,bool night=false){
@@ -254,18 +265,32 @@ struct CityLife {
             case Board:
                 p.visible=1;
                 p.pos=door(c.slot);p.yaw=c.yaw;c.timer+=dt;
-                if(c.timer>.85f){p.visible=3;c.s=slotRoad(c.slot);c.dest=chooseSlot(i);
-                    if(c.dest<0){c.mode=Unboard;c.timer=0;}else{
-                        c.offender=random()<.22f;c.bag=false;startMerge(i);}}
+                if(c.timer>.85f){c.timer=.85f;
+                    if(c.dest==c.slot || c.dest<0)c.dest=chooseSlot(i);
+                    if(c.dest<0){c.mode=Unboard;c.timer=0;}
+                    else {
+                        c.blocked+=dt;
+                        if(c.blocked>=.5f){
+                            c.blocked=0;
+                            if(startMerge(i,clear)){p.visible=3;c.offender=random()<.22f;c.bag=false;}
+                        }
+                    }
+                }
                 break;
             case Merge:case Park:{
                 bool leave=c.mode==Merge;float t=std::min(1.f,c.progress+dt/2.5f);
                 float rs=leave?c.join:road.wrap(slotRoad(c.dest)-8.f);
-                CityPoint q=spur(leave?c.slot:c.dest,rs,t,leave);
-                CityPoint ahead=spur(leave?c.slot:c.dest,rs,std::min(1.f,t+.01f),leave);
+                CityPoint q=spur(leave?c.slot:c.dest,rs,t,leave,leave?c.bend:2.f);
+                CityPoint ahead=spur(leave?c.slot:c.dest,rs,std::min(1.f,t+.01f),leave,leave?c.bend:2.f);
                 float heading=cityYaw(ahead-c.pos);
                 if(!leave&&t>=1)heading=slotYaw(c.dest);
-                if(clear(q,i,true,heading)){c.yaw=heading;c.pos=q;c.progress=t;c.speed=2.5f;}
+                if(clear(q,i,true,heading)){c.yaw=heading;c.pos=q;c.progress=t;c.speed=2.5f;c.blocked=0;}
+                else {c.speed=0;c.blocked+=dt;
+                    if(c.blocked>4.f && leave && c.progress==0){c.mode=Board;c.timer=.85f;c.blocked=0;}
+                    if(c.blocked>6.f && !leave && c.progress==0){
+                        int alt=chooseSlot(i);if(alt>=0&&alt!=c.dest){c.dest=alt;c.mode=Drive;c.blocked=0;}
+                    }
+                }
                 p.visible=3;
                 if(t>=1&&c.progress>=1){
                     c.progress=0;
@@ -304,7 +329,7 @@ struct CityLife {
                         int dest=chooseSlot(i);if(dest>=0)c.dest=dest;
                     }
                 }
-                if(remain<.03f){c.mode=Park;c.progress=0;c.speed=0;}
+                if(remain<.03f){c.mode=Park;c.progress=0;c.speed=0;c.blocked=0;}
                 break;}
             case StopWait:
                 p.visible=3;c.timer+=dt;

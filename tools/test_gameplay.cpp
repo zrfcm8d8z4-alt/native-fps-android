@@ -12,13 +12,13 @@ int main(){
     assert(signalPhase(0,false)==2 && signalPhase(0,true)==0);
     assert(signalPhase(10,false)==1 && signalPhase(12,false)==0);
     assert(signalPhase(12,true)==2 && signalPhase(22,true)==1);
-    auto north=stopApproach(2.35f,-5.f,0.f);
+    auto north=stopApproach(2.35f,-1.6f,0.f);
     assert(!north.cross && std::abs(north.distance-2.25f)<.001f);
-    auto east=stopApproach(-10.f,-11.65f,1.5707963f);
+    auto east=stopApproach(-12.9f,-11.65f,1.5707963f);
     assert(east.cross && std::abs(east.distance-2.25f)<.001f);
-    assert(crossedRedStop(2,-7,2,-7.3f,0,13)==1);
-    assert(crossedRedStop(2,-7,2,-7.3f,0,3)==0);
-    assert(crossedRedStop(-7.9f,-11.65f,-7.5f,-11.65f,1.5707963f,3)==1);
+    assert(crossedRedStop(2,-3.7f,2,-4.1f,0,13)==1);
+    assert(crossedRedStop(2,-3.7f,2,-4.1f,0,3)==0);
+    assert(crossedRedStop(-10.9f,-11.65f,-10.5f,-11.65f,1.5707963f,3)==1);
     assert(crossedRedStop(2,-12,2,-13,0,13)==0);
     auto poles=district::streetPoles();
     assert(poles.size()==17);
@@ -51,3 +51,4 @@ int main(){
     assert(!district::payStationFine(11,money,due) && money==1500);
     std::cout<<"Pole sweeps and station payment checks passed.\n";
 }
+

@@ -238,16 +238,21 @@ struct Game {
     bool officerVisible()const{return officerX>-900;}
     float supportHeight()const{
         float surface=groundHeight(x,z);
-        for(int i=0;i<=carCount;i++){
-            if(i<carCount && !cars[i].exists)continue;
-            float cx=i==carCount?policeX:cars[i].x,cz=i==carCount?policeZ:cars[i].z,a=i==carCount?policeYaw:cars[i].yaw;
+        auto support=[&](float cx,float cz,float a){
             float dx=x-cx,dz=z-cz;
             float lx=std::cos(a)*dx+std::sin(a)*dz,lz=-std::sin(a)*dx+std::cos(a)*dz;
-            if(std::abs(lx)<1.02f && std::abs(lz)<2.35f){
-                float top=std::abs(lz)<1.18f?1.52f:1.02f;
-                if(jumpY>=top-.16f || (jumpY>.65f && jumpV<=0))surface=std::max(surface,top);
-            }
-        }
+            if(std::abs(lx)>1.02f || std::abs(lz)>2.35f)return;
+            float top=groundHeight(cx,cz)+(std::abs(lz)<1.18f?1.52f:1.02f);
+            if(jumpY>=top-.16f)surface=std::max(surface,top);
+        };
+        if(interior)return surface;
+        for(const auto &c:cars)if(c.exists)support(c.x,c.z,c.yaw);
+        for(const auto &c:yardCars)if(c.exists)support(c.x,c.z,c.yaw);
+        for(const auto &c:spawned)if(c.exists)support(c.x,c.z,c.yaw);
+        support(policeX,policeZ,policeYaw);
+        for(const auto &c:trafficPose)support(c.x,c.z,c.yaw);
+        for(const auto &c:city.cars)support(c.pos.x,c.pos.z,c.yaw);
+        support(city.policePos.x,city.policePos.z,city.policeYaw);
         return surface;
     }
     Game(const std::vector<float>& boxes) {
@@ -473,9 +478,9 @@ struct Game {
     }
     float trafficSweep(float px,float pz,float dx,float dz,float yaw,float hw,float hl)const{
         float fraction=1.f,c=std::cos(yaw),s=std::sin(yaw);
-        for(const auto &q:trafficPose){
-            float qc=std::cos(q.yaw),qs=std::sin(q.yaw);
-            float rx=px-q.x,rz=pz-q.z,enter=0,leave=1;
+        auto sweepCar=[&](float qx,float qz,float qa){
+            float qc=std::cos(qa),qs=std::sin(qa);
+            float rx=px-qx,rz=pz-qz,enter=0,leave=1;
             bool hit=true,overlap=true;
             for(auto axis: {std::pair<float,float>{c,s},{s,-c},{qc,qs},{qs,-qc}}){
                 float ax=axis.first,az=axis.second;
@@ -490,14 +495,26 @@ struct Game {
                 if(enter>leave){hit=false;break;}
             }
             if(hit && leave>=0 && enter<=1){
-                if(overlap && rx*dx+rz*dz>=0)continue;
+                if(overlap && rx*dx+rz*dz>=0)return;
                 fraction=std::min(fraction,std::max(0.f,enter-.02f));
+            }
+        };
+        // Walkers can clear the body once above the side sill and land on the roof.
+        if(hw>.5f || jumpY<.96f){
+            for(const auto &q:trafficPose)sweepCar(q.x,q.z,q.yaw);
+            if(hw<.5f){
+                for(const auto &c:cars)if(c.exists)sweepCar(c.x,c.z,c.yaw);
+                for(const auto &c:yardCars)if(c.exists)sweepCar(c.x,c.z,c.yaw);
+                for(const auto &c:spawned)if(c.exists)sweepCar(c.x,c.z,c.yaw);
+                sweepCar(policeX,policeZ,policeYaw);
+                for(const auto &c:city.cars)sweepCar(c.pos.x,c.pos.z,c.yaw);
+                sweepCar(city.policePos.x,city.policePos.z,city.policeYaw);
             }
         }
         int samples=std::max(1,int(std::ceil(std::hypot(dx,dz)/.16f)));
         for(int i=1;i<=samples;i++){
             float t=float(i)/samples;
-            if(city.overlap({px+dx*t,pz+dz*t},hw>.5f,yaw,(inCar&&activeCar>=24)?activeCar-24:-2)){
+            if((hw>.5f || jumpY<.96f) && city.overlap({px+dx*t,pz+dz*t},hw>.5f,yaw,(inCar&&activeCar>=24)?activeCar-24:-2)){
                 fraction=std::min(fraction,std::max(0.f,float(i-1)/samples));break;
             }
         }
@@ -1049,6 +1066,10 @@ struct Game {
             if(std::abs(dx*rx+dz*rz)>=1.08f+b[2]*std::abs(rx)+b[3]*std::abs(rz))continue;
             return false;
         }
+        for(const auto &pole:poles)if(!pole.falling){
+            float dx=pole.x-p.x,dz=pole.z-p.z;
+            if(std::abs(dx*rx+dz*rz)<1.25f && std::abs(dx*sx+dz*sz)<2.57f)return false;
+        }
         return true;
     }
     void trafficStep(float dt){
@@ -1101,6 +1122,14 @@ struct Game {
                 for(int j=0;j<2;j++)if(yardCars[j].exists&&hit(yardCars[j].x,yardCars[j].z,yardCars[j].yaw))return false;
                 for(const auto &c:spawned)if(c.exists&&hit(c.x,c.z,c.yaw))return false;
                 if(hit(policeX,policeZ,policeYaw)||(inCar&&hit(carX,carZ,carYaw)))return false;
+                auto personHit=[&](float x,float z){
+                    float dx=x-q.x,dz=z-q.z;
+                    return std::abs(dx*c+dz*sn)<1.40f && std::abs(dx*sn-dz*c)<2.72f;
+                };
+                if(!inCar&&!interior&&personHit(x,z))return false;
+                if(npcReady)for(int j=0;j<4;j++)if(npcFall[j]<=0&&personHit(npcPositions[j*2],npcPositions[j*2+1]))return false;
+                if(officerVisible()&&npcFall[4]<=0&&personHit(officerX,officerZ))return false;
+                if(npcFall[5]<=0&&personHit(guardX,guardZ))return false;
                 return true;
             };
             district::CityPoint q{p.x,p.z};float a=p.yaw;
