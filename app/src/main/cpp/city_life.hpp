@@ -124,7 +124,7 @@ struct CityLife {
     CityPoint policePos{},officer{};float policeYaw=0,officerYaw=0,policeS=0,policeSpeed=0,
         policeTimer=0,officerPhase=0,policeDoor=0,policeJoin=0,policeExit=0;
     PoliceMode policeMode=Patrol;bool playerControl=false;int caseCar=-1;uint32_t seed=92841;
-    bool officerVisible=false;int officerVisibleMode=0,chaseOutcome=0,escortStage=0;
+    bool officerVisible=false,patrolTrunkOpen=false;int officerVisibleMode=0,chaseOutcome=0,escortStage=0;
     float clock=0,reportCooldown=0;
     enum TowMode {TowIdle,TowApproach,TowLoad,TowHaul,TowUnload};
     TowMode towMode=TowIdle;int towCar=-1;float towS=0,towYaw=0,towTimer=0,towProgress=0;
@@ -133,8 +133,8 @@ struct CityLife {
     CityPoint stationRoad{-46,53.35f},stationDoor{-46,55.7f};
     float random(){seed=1664525u*seed+1013904223u;return float((seed>>8)&0xffffff)/16777216.f;}
     CityLife(){
-        for(int i=0;i<N;i++){auto &c=cars[i];c.slot=i;c.dest=i;c.pos=slots[i];
-            c.yaw=0;c.passenger=i!=1;c.timer=1.f+i*3;
+        for(int i=0;i<N;i++){auto &c=cars[i];c.slot=i;c.dest=i;c.pos=slotPos(i);
+            c.yaw=slotYaw(i);c.passenger=i!=1;c.timer=1.f+i*3;
             people[2*i].pos={150.f+float(i),0};people[2*i].visible=2;
             c.mode=FromShop;c.timer=2.f+i*16.f;c.foot={{150,3}};c.footNext=0;}
         towS=impoundRoad();towPos=road.at(towS);towYaw=cityYaw(road.tangent(towS));
@@ -155,19 +155,30 @@ struct CityLife {
         if(person.visible==3||person.visible==0){person.pos=door(c.slot);person.visible=1;}
         c.mode=ToShop;c.timer=0;shopRoute(i,false);
     }
-    float slotYaw(int slot)const{return slot==6?-1.57079633f:slot<3?0.f:3.14159265f;}
+    // Fixed offsets keep each parking space slightly different on every visit.
+    float slotYaw(int slot)const{
+        constexpr float skew[Slots]={-.13f,.08f,-.17f,.11f,-.15f,.06f,0.f};
+        return (slot==6?-1.57079633f:slot<3?0.f:3.14159265f)+skew[slot];
+    }
+    CityPoint slotPos(int slot)const{
+        constexpr float lateral[Slots]={.12f,-.18f,.09f,-.12f,.16f,-.08f,0.f};
+        constexpr float longitudinal[Slots]={-.30f,.22f,-.16f,.34f,-.25f,.18f,0.f};
+        float a=slotYaw(slot);
+        return slots[slot]+CityPoint{std::cos(a),std::sin(a)}*lateral[slot]
+            +cityForward(a)*longitudinal[slot];
+    }
     float slotRoad(int slot)const{
         if(slot==6)return road.nearest({30,48.65f});
         auto q=slots[slot];return road.nearest({slot<3?2.35f:-2.35f,q.z});
     }
     CityPoint door(int slot)const{
-        auto p=slots[slot];float a=slotYaw(slot);
+        auto p=slotPos(slot);float a=slotYaw(slot);
         return p-CityPoint{std::cos(a),std::sin(a)}*1.8f;
     }
     void setFootToCar(int i){auto &c=cars[i];c.foot={door(c.slot)};c.footNext=0;}
     void shopRoute(int i,bool back){
         auto &c=cars[i];int sl=c.slot;
-        std::vector<CityPoint> r={door(sl),{sl<3?6.2f:-6.2f,slots[sl].z}};
+        std::vector<CityPoint> r={door(sl),{sl<3?6.2f:-6.2f,slotPos(sl).z}};
         if(sl>=3){r.push_back({-6.2f,-7.f});r.push_back({6.2f,-7.f});}
         r.push_back({6.2f,-6.8f});r.push_back({13,-6.8f});
         r.push_back({13,5.5f});r.push_back({25,5.1f});
@@ -219,7 +230,7 @@ struct CityLife {
         c.progress=0;c.mode=Merge;c.timer=0;c.s=c.join;
     }
     CityPoint spur(int slot,float s0,float t,bool leaving)const{
-        CityPoint a=slots[slot],b=road.at(s0),f=road.tangent(s0);
+        CityPoint a=slotPos(slot),b=road.at(s0),f=road.tangent(s0);
         CityPoint q=cityBezier(a,a+cityForward(slotYaw(slot))*4,b-f*4,b,t);
         return leaving?q:cityBezier(b,b+f*4,a-cityForward(slotYaw(slot))*4,a,t);
     }
@@ -253,6 +264,7 @@ struct CityLife {
                 CityPoint q=spur(leave?c.slot:c.dest,rs,t,leave);
                 CityPoint ahead=spur(leave?c.slot:c.dest,rs,std::min(1.f,t+.01f),leave);
                 float heading=cityYaw(ahead-c.pos);
+                if(!leave&&t>=1)heading=slotYaw(c.dest);
                 if(clear(q,i,true,heading)){c.yaw=heading;c.pos=q;c.progress=t;c.speed=2.5f;}
                 p.visible=3;
                 if(t>=1&&c.progress>=1){
@@ -355,7 +367,7 @@ struct CityLife {
             towTimer+=dt;towProgress=std::min(1.f,towTimer/3.f);
             if(towMode==TowLoad){
                 CityPoint bed=towPos+CityPoint{-std::sin(towYaw),std::cos(towYaw)}*2.0f;
-                CityPoint start=slots[c.slot];c.pos=start+(bed-start)*towProgress;
+                CityPoint start=slotPos(c.slot);c.pos=start+(bed-start)*towProgress;
                 c.yaw+=std::remainder(towYaw-c.yaw,6.2831853f)*std::min(1.f,dt*2);
                 if(towProgress>=1){c.mode=Towed;towMode=TowHaul;towProgress=0;}
             }else{
@@ -372,6 +384,10 @@ struct CityLife {
         }
     }
     template<class Clear,class Signal> void stepPolice(float dt,Clear clear,Signal signal){
+        // Keep the patrol car stationary while its trunk is being used.
+        if(patrolTrunkOpen && (policeMode==Patrol||policeMode==ReturnPatrol)){
+            policeSpeed=0;return;
+        }
         if(caseCar>=0 && policeMode==Chase){
             auto &c=cars[caseCar];c.timer+=dt;
             // Outcomes are selected once when the chase starts.

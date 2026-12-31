@@ -990,7 +990,7 @@ def mesh(name,gm):
 # Separate animated trunk lids, smoke and cargo for vehicle poses.
 smokeGrey=mat('Engine smoke grey',(.48,.49,.50),1)
 smokeDark=mat('Engine smoke dark',(.12,.13,.14),1)
-for i in list(range(9))+list(range(24,27)):
+for i in list(range(9))+list(range(24,28)):
     box('TrunkLid'+str(i),steel,0,0,.48,1.68,.065,.96)
     ellipsoid('SmokeGrey'+str(i),smokeGrey,0,0,0,.24,.22,.24,10,6)
     ellipsoid('SmokeDark'+str(i),smokeDark,0,0,0,.24,.22,.24,10,6)
@@ -1005,10 +1005,10 @@ for side,label in ((-1,'Left'),(1,'Right')):
         box('Indicator'+label,amber,side*.79,.70,zz,.16,.065,.045)
 for name,gm in groups.items():
     if name not in ('PoliceLivery','BeaconRedMesh','BeaconBlueMesh','IndicatorLeft','IndicatorRight','LocalHeadlamp','LocalTail'):node(name,mesh(name,gm),scene=True)
-for i in list(range(15))+list(range(24,27)):
+for i in list(range(15))+list(range(24,28)):
     for side in ('Left','Right'):
         node('Indicator'+str(i)+side,mesh('Indicator'+side,groups['Indicator'+side]),scene=True)
-for i in list(range(6,15))+list(range(24,27)):
+for i in list(range(6,15))+list(range(24,28)):
     node('ParkedHeadlamp'+str(i),mesh('LocalHeadlamp',groups['LocalHeadlamp']),scene=True)
     node('ParkedTail'+str(i),mesh('LocalTail',groups['LocalTail']),scene=True)
 # First-person meshes use separate sleeves and skin for the civilian and DPS outfits.

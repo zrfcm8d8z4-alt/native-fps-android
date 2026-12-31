@@ -64,4 +64,23 @@ int main(){
     assert(cityLength(ownership.cars[0].pos-CityPoint{12,12})<.001f);
     assert(cityLength(original-CityPoint{12,12})>1);
 
+    // Parked cars retain their angled pose and the same door geometry.
+    CityLife angled;
+    for(int slot=0;slot<6;slot++){
+        auto p=angled.slotPos(slot);
+        auto end=angled.spur(slot,angled.slotRoad(slot),1.f,false);
+        assert(cityLength(p-end)<.001f);
+        assert(std::abs(cityLength(angled.door(slot)-p)-1.8f)<.001f);
+        assert(std::abs(std::sin(angled.slotYaw(slot)))>.03f);
+    }
+    auto before=angled.policePos;
+    angled.patrolTrunkOpen=true;
+    for(int i=0;i<100;i++)angled.stepPolice(.02f,
+        [](CityPoint,int,bool,float){return true;},[](CityPoint,float){return INFINITY;});
+    assert(cityLength(angled.policePos-before)<.001f);
+    angled.patrolTrunkOpen=false;
+    for(int i=0;i<100;i++)angled.stepPolice(.02f,
+        [](CityPoint,int,bool,float){return true;},[](CityPoint,float){return INFINITY;});
+    assert(cityLength(angled.policePos-before)>1.f);
+
 }
