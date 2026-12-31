@@ -41,4 +41,27 @@ int main(){
     }
     assert(dispatched&&loaded&&hauled&&unloaded&&returned);
 
+    // A parked obstacle is passed without overlap and the lane is recovered.
+    RoadAvoidance avoid;
+    auto straight=[](float d){return CityPoint{0,-d};};
+    auto clear=[](CityPoint p,float){
+        return std::abs(p.z+30)>5.1f || std::abs(p.x)>2.25f;
+    };
+    CityPoint pos=straight(0);float yaw=0,dist=0;
+    for(int tick=0;tick<600;tick++){
+        if(avoid.advance(straight,clear,dist,.12f,.02f,pos,yaw))dist+=.12f;
+        assert(clear(pos,yaw));
+    }
+    assert(dist>60 && std::abs(avoid.offset)<.02f);
+    CityLife ownership;
+    assert(ownership.canTake(0));
+    auto original=ownership.cars[0].pos;
+    ownership.take(0);assert(ownership.cars[0].taken);
+    ownership.cars[0].pos={12,12};
+    for(int tick=0;tick<2000;tick++)ownership.step(.02f,
+        [](CityPoint,int,bool,float){return true;},[](CityPoint,float){return INFINITY;},
+        [](CityPoint){return false;});
+    assert(cityLength(ownership.cars[0].pos-CityPoint{12,12})<.001f);
+    assert(cityLength(original-CityPoint{12,12})>1);
+
 }

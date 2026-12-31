@@ -51,13 +51,70 @@ struct CityRoad {
     }
     float ahead(float from,float to)const{return wrap(to-from);}
 };
+// A bounded lateral manoeuvre. All positions, including the return to the
+// lane centre, are checked against the caller's full vehicle footprint.
+struct RoadAvoidance {
+    float offset=0,side=0,clearTime=0,stuck=0,reverseTime=0;
+    template<class Path> static CityPoint point(Path path,float s,float lateral){
+        CityPoint f=cityUnit(path(s+.3f)-path(s-.3f));
+        return path(s)+CityPoint{-f.z,f.x}*lateral;
+    }
+    template<class Path,class Clear>
+    void recover(Path path,Clear clear,float &s,float dt,CityPoint &pos,float &yaw){
+        stuck+=dt;
+        if(stuck<3.f)return;
+        // Back up only while the rear footprint is clear, then retry forward.
+        float d=std::min(.9f*dt,.12f);
+        auto q=point(path,s-d,offset);
+        float a=cityYaw(point(path,s-d+.3f,offset)-point(path,s-d-.3f,offset));
+        if(clear(q,a)){s-=d;pos=q;yaw=a;reverseTime+=dt;}
+        if(reverseTime>1.3f){stuck=0;reverseTime=0;side=0;clearTime=0;}
+    }
+    template<class Path,class Clear>
+    bool advance(Path path,Clear clear,float s,float distance,float dt,CityPoint &pos,float &yaw){
+        auto fits=[&](float at,float off){
+            auto q=point(path,at,off);
+            float a=cityYaw(point(path,at+.35f,off)-point(path,at-.35f,off));
+            return clear(q,a);
+        };
+        bool centreBlocked=false;
+        for(float d:{2.f,5.f,8.f,11.f,14.f})if(!fits(s+d,0)){centreBlocked=true;break;}
+        if(centreBlocked){
+            clearTime=0;
+            if(side==0){
+                for(float candidate:{-2.5f,1.3f}){
+                    bool ok=true;
+                    for(float d:{3.f,6.f,9.f,12.f,15.f})if(!fits(s+d,candidate)){ok=false;break;}
+                    if(ok){side=candidate;break;}
+                }
+            }
+        }else if(side!=0){
+            clearTime+=dt;
+            // Keep the offset until the obstacle is behind the rear bumper.
+            if(clearTime>1.3f)side=0;
+        }
+        float next=offset+std::clamp(side-offset,-1.7f*dt,1.7f*dt);
+        if(distance<=0)return false;
+        int n=std::max(1,int(std::ceil(distance/.16f)));
+        CityPoint start=pos;float old=offset;
+        for(int k=1;k<=n;k++){
+            float t=float(k)/n,off=old+(next-old)*t;
+            auto q=point(path,s+distance*t,off);
+            float a=cityYaw(q-start);
+            if(!clear(q,a))return false;
+        }
+        auto q=point(path,s+distance,next);
+        if(cityLength(q-pos)>.0001f)yaw=cityYaw(q-pos);
+        pos=q;offset=next;stuck=reverseTime=0;return true;
+    }
+};
 struct CityLife {
     static constexpr int N=3,People=6,Slots=7;
     enum Mode {ToCar,Board,Merge,Drive,Park,Unboard,ToShop,Shop,FromShop,StopWait,Escort,InPatrol,StationWalk,Processing,ReturnWalk,TowWait,Towed,Impound};
     enum PoliceMode {Patrol,Chase,Approach,EscortBack,Transport,Station,ReturnPatrol};
     struct Car {CityPoint pos;float yaw=0,s=0,speed=0,progress=0,phase=0,timer=0,join=0,exit=0,blocked=0;
-        int slot=0,dest=0;Mode mode=ToCar;bool offender=false,damaged=false,bag=false,passenger=false;
-        std::vector<CityPoint> foot;int footNext=0;};
+        int slot=0,dest=0;Mode mode=ToCar;bool offender=false,damaged=false,bag=false,passenger=false,taken=false;double fuel=35;
+        std::vector<CityPoint> foot;int footNext=0;RoadAvoidance avoidance;};
     struct Person {CityPoint pos;float yaw=0,phase=0;int visible=1;}; // 0 hidden, 1 outside, 2 shop, 3 seated
     CityRoad road;
     std::array<CityPoint,Slots> slots={CityPoint{9.5f,5}, {9.5f,24},{9.5f,44},
@@ -66,7 +123,7 @@ struct CityLife {
     std::array<Person,People> people;
     CityPoint policePos{},officer{};float policeYaw=0,officerYaw=0,policeS=0,policeSpeed=0,
         policeTimer=0,officerPhase=0,policeDoor=0,policeJoin=0,policeExit=0;
-    PoliceMode policeMode=Patrol;int caseCar=-1;uint32_t seed=92841;
+    PoliceMode policeMode=Patrol;bool playerControl=false;int caseCar=-1;uint32_t seed=92841;
     bool officerVisible=false;int officerVisibleMode=0,chaseOutcome=0,escortStage=0;
     float clock=0,reportCooldown=0;
     enum TowMode {TowIdle,TowApproach,TowLoad,TowHaul,TowUnload};
@@ -82,6 +139,21 @@ struct CityLife {
             c.mode=FromShop;c.timer=2.f+i*16.f;c.foot={{150,3}};c.footNext=0;}
         towS=impoundRoad();towPos=road.at(towS);towYaw=cityYaw(road.tangent(towS));
         policeS=road.nearest({2.35f,30});policePos=road.at(policeS);policeYaw=cityYaw(road.tangent(policeS));
+    }
+    bool canTake(int i)const{
+        const auto &c=cars[i];
+        return c.taken || c.mode==ToCar || c.mode==Board || c.mode==StopWait ||
+            c.mode==Unboard || c.mode==ToShop || c.mode==Shop || c.mode==FromShop ||
+            c.mode==ReturnWalk || c.mode==Impound;
+    }
+    void take(int i){
+        auto &c=cars[i];if(c.taken)return;
+        c.taken=true;c.offender=false;c.speed=0;
+        if(caseCar==i){caseCar=-1;policeMode=ReturnPatrol;}
+        auto &person=people[2*i];
+        if(person.visible==2){c.mode=Shop;c.timer=0;return;}
+        if(person.visible==3||person.visible==0){person.pos=door(c.slot);person.visible=1;}
+        c.mode=ToShop;c.timer=0;shopRoute(i,false);
     }
     float slotYaw(int slot)const{return slot==6?-1.57079633f:slot<3?0.f:3.14159265f;}
     float slotRoad(int slot)const{
@@ -156,6 +228,13 @@ struct CityLife {
         clock+=dt;reportCooldown=std::max(0.f,reportCooldown-dt);
         for(int i=0;i<N;i++){
             auto &c=cars[i];auto &p=people[2*i];
+            if(c.taken){
+                if(c.mode==ToShop){
+                    p.visible=1;
+                    if(footStep(i,dt,clear)){c.mode=Shop;p.pos={150,3};p.visible=2;c.foot={{150,3},{150,0}};c.footNext=0;}
+                }else{p.visible=2;if(c.footNext<int(c.foot.size()))footStep(i,dt,[](CityPoint,int,bool,float){return true;});}
+                placeCompanion(i);continue;
+            }
             switch(c.mode){
             case ToCar:
                 p.visible=1;
@@ -178,7 +257,7 @@ struct CityLife {
                 p.visible=3;
                 if(t>=1&&c.progress>=1){
                     c.progress=0;
-                    if(leave){c.mode=Drive;c.s=c.join;}
+                    if(leave){c.mode=Drive;c.s=c.join;c.avoidance=RoadAvoidance{};}
                     else{c.slot=c.dest;c.mode=StopWait;c.speed=0;c.timer=0;}
                 }break;}
             case Drive:{
@@ -196,9 +275,13 @@ struct CityLife {
                 if(std::isfinite(stop)&&!c.offender)speed=std::min(speed,std::sqrt(std::max(0.f,7*stop)));
                 c.speed+=std::clamp(speed-c.speed,-5*dt,2*dt);
                 float d=std::min(std::max(0.f,c.speed)*dt,remain);
-                CityPoint q=road.at(c.s+d);
-                if(clear(q,i,true,cityYaw(road.tangent(c.s+d)))){c.s=road.wrap(c.s+d);c.pos=q;c.yaw=cityYaw(road.tangent(c.s));}
-                else c.speed=0;
+                auto path=[&](float s){return road.at(s);};
+                auto free=[&](CityPoint q,float a){return clear(q,i,true,a);};
+                if(c.avoidance.advance(path,free,c.s,d,dt,c.pos,c.yaw))c.s=road.wrap(c.s+d);
+                else {
+                    if(d>0.00001f){c.avoidance.recover(path,free,c.s,dt,c.pos,c.yaw);c.s=road.wrap(c.s);}
+                    c.speed=0;
+                }
                 if(c.offender&&reportCooldown<=0&&witness(c.pos)){
                     reportCooldown=2.f;c.offender=false;
                     if(caseCar<0){
@@ -245,7 +328,7 @@ struct CityLife {
             placeCompanion(i);
             if(caseCar==i && c.mode==StopWait)people[2*i+1].visible=0;
         }
-        stepPolice(dt,clear,signal);
+        if(!playerControl)stepPolice(dt,clear,signal);
         stepTow(dt,clear,signal);
     }
     template<class Clear,class Signal> void stepTow(float dt,Clear clear,Signal signal){

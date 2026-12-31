@@ -990,7 +990,7 @@ def mesh(name,gm):
 # Separate animated trunk lids, smoke and cargo for vehicle poses.
 smokeGrey=mat('Engine smoke grey',(.48,.49,.50),1)
 smokeDark=mat('Engine smoke dark',(.12,.13,.14),1)
-for i in range(9):
+for i in list(range(9))+list(range(24,27)):
     box('TrunkLid'+str(i),steel,0,0,.48,1.68,.065,.96)
     ellipsoid('SmokeGrey'+str(i),smokeGrey,0,0,0,.24,.22,.24,10,6)
     ellipsoid('SmokeDark'+str(i),smokeDark,0,0,0,.24,.22,.24,10,6)
@@ -1005,10 +1005,10 @@ for side,label in ((-1,'Left'),(1,'Right')):
         box('Indicator'+label,amber,side*.79,.70,zz,.16,.065,.045)
 for name,gm in groups.items():
     if name not in ('PoliceLivery','BeaconRedMesh','BeaconBlueMesh','IndicatorLeft','IndicatorRight','LocalHeadlamp','LocalTail'):node(name,mesh(name,gm),scene=True)
-for i in range(15):
+for i in list(range(15))+list(range(24,27)):
     for side in ('Left','Right'):
         node('Indicator'+str(i)+side,mesh('Indicator'+side,groups['Indicator'+side]),scene=True)
-for i in range(6,15):
+for i in list(range(6,15))+list(range(24,27)):
     node('ParkedHeadlamp'+str(i),mesh('LocalHeadlamp',groups['LocalHeadlamp']),scene=True)
     node('ParkedTail'+str(i),mesh('LocalTail',groups['LocalTail']),scene=True)
 # First-person meshes use separate sleeves and skin for the civilian and DPS outfits.
@@ -1132,7 +1132,7 @@ for i,paint in enumerate([(.30,.34,.38),(.34,.055,.035),(.14,.24,.18)]):
 city_lights=[]
 for source in ('PoliceLivery','BeaconRedMesh','BeaconBlueMesh'):
     child=node('City'+source,mesh(source,groups[source]))
-    city_lights.append(node('CityLocal'+source,translation=(9.4,0,-6),children=[child]))
+    city_lights.append(child)
 models.instance('sedan','CityPatrol',(-9.4,0,6),rotation=(0,1,0,0),scale=(.975,1,.93),
                 paint=(.72,.74,.72),extra=city_lights)
 # Compact flatbed recovery truck, facing local -Z.
@@ -1373,6 +1373,14 @@ for n in g['nodes']:
     for i,pr in enumerate(g['meshes'][n['mesh']]['primitives']):
         if g['materials'][pr['material']]['name'] in ('paint','paint_body'):
             spawnRows.append(f"{name} {i}")
+cityPaint=[]
+for n in g['nodes']:
+    name=n.get('name','')
+    if not name.startswith('CityCar') or 'mesh' not in n:continue
+    for i,pr in enumerate(g['meshes'][n['mesh']]['primitives']):
+        if g['materials'][pr['material']]['name'] in ('paint','paint_body'):
+            cityPaint.append(f"{name} {i}")
+(out/'city_paints.txt').write_text('\n'.join(cityPaint))
 (out/'spawn_paints.txt').write_text('\n'.join(spawnRows))
 (out/'paint_parts.txt').write_text('\n'.join(paintRows))
 # Select wheel assembly roots, not their individual child meshes.
