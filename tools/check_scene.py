@@ -122,5 +122,5 @@ for root in ('CitySeat0','SeatedPlayer','SeatedOfficer','CityPatrolDriver'):
     for part in parts:
         for prim in j['meshes'][part['mesh']]['primitives']:
             a=j['accessors'][prim['attributes']['POSITION']]
-            assert a['min'][1]>=.249 and a['max'][1]<1.50,(root,a['min'],a['max'])
+            assert a['min'][1]>=.249 and a['max'][1]<1.40,(root,a['min'],a['max'])
 print('Steering pivots, rotating wheels and seated character heights verified.')

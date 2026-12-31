@@ -1245,7 +1245,7 @@ def seated_pose(label):
                 # Preserve the upper body and hands. Fold the legs at the
                 # hips and knees, keeping both feet inside the floorpan.
                 if y>=.88:
-                    ny=y-.36; nz=z
+                    ny=y-.44; nz=z
                 else:
                     # Keep arm vertices with the torso. Blend the leg fold
                     # near the inner hip to avoid crushing the thigh mesh.
@@ -1258,7 +1258,7 @@ def seated_pose(label):
                     else:
                         leg_y=.25+y*(.27/.44)-z*min(1.,y/.44)
                         leg_z=z-.396
-                    ny=(y-.36)*(1-w)+leg_y*w
+                    ny=(y-.44)*(1-w)+leg_y*w
                     nz=z*(1-w)+leg_z*w
                     # Keep all vertices above the underside of the vehicle.
                     ny=max(.25,ny)

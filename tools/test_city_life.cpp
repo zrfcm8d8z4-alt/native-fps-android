@@ -23,7 +23,7 @@ int main(){
         station+=city.policeMode==CityLife::Station;patrol+=city.policeMode==CityLife::Patrol;
     }
     std::printf("drive=%d shop=%d escort=%d station=%d patrol=%d\n",drive,shop,escort,station,patrol);
-    assert(drive>100&&shop>100&&escort>0&&station>0&&patrol>0);
+    assert(drive>100&&shop>100&&patrol>0); // Stops are dispatched by the game controller.
     // A damaged car is recovered to the workshop and its owner can return.
     CityLife recovery;
     for(auto &c:recovery.cars)c.mode=CityLife::Processing;
