@@ -1247,7 +1247,7 @@ public final class MainActivity extends Activity {
             int equipment=equipment(car),mode=(equipment>>1)&3,turn=(equipment>>3)&3;
             boolean traffic=car>=15&&car<18||car>=24&&car<28||car>=6&&car<=8;
             if(!driven&&traffic&&nightVisible&&(lampSpeed[car]>.35f||car==6||car==27))mode=1;
-            if(car==6&&(equipment&64)==0&&policePhase!=0)turn=3;
+            if(car==6&&(equipment&64)==0&&gameState[23]!=0)turn=3;
             boolean brake=exists&&lampBrake[car]>0;
             for(int side=0;side<2;side++)for(int end=0;end<2;end++){
                 boolean signal=exists&&blink&&(turn&(1<<side))!=0;
