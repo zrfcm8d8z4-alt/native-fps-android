@@ -23,6 +23,7 @@
 #include "station.hpp"
 #include "walk_support.hpp"
 #include "traffic_rules.hpp"
+#include "traffic_path.hpp"
 #include "city_life.hpp"
 #include "vehicle_surface.hpp"
 
@@ -272,6 +273,18 @@ struct Game {
             }
         });
         return surface;
+    }
+    void followVehicle(float oldX,float oldZ){
+        if(interior || jumpV>0)return;
+        eachVehicle([&](int,float cx,float cz,float a){
+            using S=district::VehicleSurface;
+            float next=jumpY;
+            if(S::follow(S::localX(oldX-cx,oldZ-cz,a),S::localZ(oldX-cx,oldZ-cz,a),
+                         S::localX(x-cx,z-cz,a),S::localZ(x-cx,z-cz,a),
+                         jumpY,groundHeight(cx,cz),true,next)){
+                jumpY=next;jumpV=0;
+            }
+        });
     }
     Game(const std::vector<float>& boxes) {
         // Avoid blocking or failing on device entropy initialization during startup.
@@ -532,16 +545,18 @@ struct Game {
         float ux=dx/len,uz=dz/len,f=interior?1.f:trafficSweep(x,z,dx,dz,0,.27f,.27f),rad=.27f;
         if(!interior){
             int count=std::max(1,int(std::ceil(len/.06f)));
-            int standingId=-1;
-            float standingTop=supportHeight(&standingId);
-            float stepAllowance=standingId>=0 && jumpV<=0 && std::abs(jumpY-standingTop)<.08f?.20f:0.f;
             eachVehicle([&](int,float cx,float cz,float a){
                 float ground=groundHeight(cx,cz);
+                using S=district::VehicleSurface;
+                float next=jumpY;
+                if(S::follow(S::localX(x-cx,z-cz,a),S::localZ(x-cx,z-cz,a),
+                             S::localX(x+dx-cx,z+dz-cz,a),S::localZ(x+dx-cx,z+dz-cz,a),
+                             jumpY,ground,jumpV<=0,next))return;
                 for(int k=1;k<=count;k++){
                     float t=float(k)/count;
                     float lx=district::VehicleSurface::localX(x+dx*t-cx,z+dz*t-cz,a);
                     float lz=district::VehicleSurface::localZ(x+dx*t-cx,z+dz*t-cz,a);
-                    if(district::VehicleSurface::blocks(lx,lz,jumpY+stepAllowance,ground)){
+                    if(district::VehicleSurface::blocks(lx,lz,jumpY,ground)){
                         // Allow an actor already touching a car to move away from it.
                         float ox=district::VehicleSurface::localX(x-cx,z-cz,a);
                         float oz=district::VehicleSurface::localZ(x-cx,z-cz,a);
@@ -783,8 +798,8 @@ struct Game {
         wanted=std::min(12,wanted+amount);
         violationCooldown=7;if(policeState!=2 && policeState!=4)policeState=1;stopTimer=0;
     }
-    bool policeClear(float px,float pz,float angle,int ignore=6,bool includeCity=true) const {
-        if(includeCity && city.overlap({px,pz},true,angle,ignore>=24?ignore-24:(inCar&&activeCar>=24)?activeCar-24:-2))return false;
+    bool policeClear(float px,float pz,float angle,int ignore=6,bool includeCity=true,float future=0) const {
+        if(includeCity && city.overlap({px,pz},true,angle,ignore>=24?ignore-24:(inCar&&activeCar>=24)?activeCar-24:-2,future))return false;
         if(std::abs(px)>65 || std::abs(pz)>65)return false;
         float sx=std::sin(angle),sz=-std::cos(angle),rx=std::cos(angle),rz=std::sin(angle);
         auto overlaps=[&](float bx,float bz,float hw,float hl){
@@ -823,11 +838,11 @@ struct Game {
         if(inCar && carOverlap(carX,carZ,carYaw))return false;
         if(npcReady)for(int i=0;i<4;i++)if(npcFall[i]<=0&&overlaps(npcPositions[i*2],npcPositions[i*2+1],.32f,.32f))return false;
         if(overlaps(guardX,guardZ,.32f,.32f))return false;
-        for(const auto &q:trafficPose)if(carOverlap(q.x,q.z,q.yaw))return false;
+        for(int i=0;i<3;i++){auto q=trafficAt(i,future);if(carOverlap(q.x,q.z,q.yaw))return false;}
         if(!inCar&&!interior&&overlaps(x,z,.32f,.32f))return false;
         return true;
     }
-    struct TrafficPoint {float x,z,yaw;};
+    using TrafficPoint=district::TrafficPoint;
     void policeDriveTo(float tx,float tz,float pace,float dt){
         if(pace<=0)return;
         // Test a short arc with the whole car footprint before moving.
@@ -1031,54 +1046,7 @@ struct Game {
         officerX=oldX;officerZ=oldZ;
         walkToward(officerPath,officerX,officerZ,officerYaw,tx,tz,stride, std::max(.001f,stride/2.4f));
     }
-    struct TrafficPath {
-        std::vector<std::pair<float,float>> points;
-        std::vector<float> length;
-        TrafficPath(bool cross=false){
-            auto add=[&](float x,float z){
-                if(!points.empty()&&std::hypot(x-points.back().first,z-points.back().second)<.0001f)return;
-                float d=points.empty()?0.f:length.back()+std::hypot(x-points.back().first,z-points.back().second);
-                points.emplace_back(x,z);length.push_back(d);
-            };
-            auto line=[&](float x,float z,float u,float v){
-                for(int i=0;i<=100;i++){float t=i/100.f;add(x+(u-x)*t,z+(v-z)*t);}
-            };
-            auto curve=[&](float x,float z,float a,float b,float c,float d,float u,float v){
-                for(int i=0;i<=80;i++){float t=i/80.f,q=1-t;add(q*q*q*x+3*q*q*t*a+3*q*t*t*c+t*t*t*u,q*q*q*z+3*q*q*t*b+3*q*t*t*d+t*t*t*v);}
-            };
-            if(cross){
-                // Two independent right-hand lanes on the cross street.
-                line(-52,-11.65f,52,-11.65f);
-                curve(52,-11.65f,55.15f,-11.65f,55.15f,-16.35f,52,-16.35f);
-                line(52,-16.35f,-52,-16.35f);
-                curve(-52,-16.35f,-55.15f,-16.35f,-55.15f,-11.65f,-52,-11.65f);
-                return;
-            }
-            constexpr float r=8.2f, start=.34f, end=2.1f-6.283185307f;
-            float ax=r*std::cos(start),az=-45+r*std::sin(start);
-            float bx=r*std::cos(end),bz=-45+r*std::sin(end);
-            line(2.35f,40,2.35f,-30);
-            curve(2.35f,-30,2.35f,-35.4f,ax-.36f,az+.98f,ax,az);
-            for(int i=1;i<=360;i++){float a=start+(end-start)*i/360.f;add(r*std::cos(a),-45+r*std::sin(a));}
-            curve(bx,bz,bx+2.6f,bz+1.52f,-2.35f,-34.2f,-2.35f,-30);
-            line(-2.35f,-30,-2.35f,40);
-            curve(-2.35f,40,-2.35f,44.5f,2.35f,44.5f,2.35f,40);
-        }
-        float total()const{return length.back();}
-        TrafficPoint at(float s)const{
-            s=std::fmod(s,total());if(s<0)s+=total();
-            auto it=std::upper_bound(length.begin(),length.end(),s);
-            int i=std::clamp(int(it-length.begin()),1,int(points.size())-1);
-            float t=(s-length[i-1])/(length[i]-length[i-1]);
-            auto a=points[i-1],b=points[i];
-            return {a.first+(b.first-a.first)*t,a.second+(b.second-a.second)*t,std::atan2(b.first-a.first,-(b.second-a.second))};
-        }
-        float nearest(float x,float z)const{
-            float best=1e20f,dist=0;
-            for(size_t i=0;i<points.size();i++){float d=std::hypot(x-points[i].first,z-points[i].second);if(d<best){best=d;dist=length[i];}}
-            return dist;
-        }
-    };
+    using TrafficPath=district::TrafficPath;
     district::RoadAvoidance primaryPatrolAvoidance;
     bool patrolJoined=false;
     float trafficDistance[3]={12,78,144},trafficSpeed[3]={5.8f,6.4f,5.4f},policeRouteDistance=-1;
@@ -1092,6 +1060,23 @@ struct Game {
         return trafficRoute[i]?cross:trafficPath();
     }
     TrafficPoint trafficLanePose(TrafficPoint p)const{return p;}
+    TrafficPoint trafficAt(int i,float future)const{
+        if(future<=0 || trafficDetached[i] || grabbed==15+i || (inCar&&activeCar==15+i))return trafficPose[i];
+        const auto &path=trafficPathFor(i);
+        float s=trafficDistance[i]+trafficVelocity[i]*std::min(future,4.f);
+        auto p=path.at(s);
+        auto point=[&](float d){auto q=path.at(d);return district::CityPoint{q.x,q.z};};
+        auto q=district::RoadAvoidance::point(point,s,trafficAvoid[i].offset);
+        return {q.x,q.z,p.yaw};
+    }
+    TrafficPoint primaryAt(float future)const{
+        if(future<=0 || !patrolJoined || policeRouteDistance<0)return {policeX,policeZ,policeYaw};
+        const auto &path=trafficPath();float s=policeRouteDistance+5.2f*std::min(future,4.f);
+        auto p=path.at(s);
+        auto point=[&](float d){auto q=path.at(d);return district::CityPoint{q.x,q.z};};
+        auto q=district::RoadAvoidance::point(point,s,primaryPatrolAvoidance.offset);
+        return {q.x,q.z,p.yaw};
+    }
     bool trafficStaticClear(TrafficPoint p) const {
         const float sx=std::sin(p.yaw),sz=-std::cos(p.yaw);
         const float rx=std::cos(p.yaw),rz=std::sin(p.yaw);
@@ -1114,13 +1099,15 @@ struct Game {
             if(grabbed==15+i || trafficDetached[i])continue;
             const auto &path=trafficPathFor(i);
             auto p=trafficPose[i];float speed=trafficSpeed[i];
-            auto slow=[&](float x,float z,float width=2.1f){
+            auto slow=[&](float x,float z,float width=2.1f,float leadSpeed=0.f){
                 float dx=x-p.x,dz=z-p.z;
                 float ahead=dx*std::sin(p.yaw)-dz*std::cos(p.yaw);
                 float side=std::abs(dx*std::cos(p.yaw)+dz*std::sin(p.yaw));
-                if(ahead>0&&side<width)speed=std::min(speed,std::max(0.f,(ahead-trafficGap[i])*1.3f));
+                if(ahead>0&&side<width)speed=std::min(speed,std::max(0.f,leadSpeed+(ahead-trafficGap[i])*1.3f));
             };
-            for(int j=0;j<3;j++)if(i!=j){auto q=trafficPose[j];if(std::abs(trafficAvoid[i].offset-trafficAvoid[j].offset)<1.9f)slow(q.x,q.z);}
+            for(int j=0;j<3;j++)if(i!=j){auto q=trafficPose[j];
+                if(std::cos(q.yaw-p.yaw)>.7f && std::abs(trafficAvoid[i].offset-trafficAvoid[j].offset)<1.9f)
+                    slow(q.x,q.z,2.1f,trafficVelocity[j]);}
             for(int j=0;j<6;j++)if(cars[j].exists&&!(inCar&&activeCar==j))slow(cars[j].x,cars[j].z);
             for(int j=0;j<2;j++)if(yardCars[j].exists&&!(inCar&&activeCar==7+j))slow(yardCars[j].x,yardCars[j].z);
             for(int j=0;j<6;j++)if(spawned[j].exists&&!(inCar&&activeCar==9+j))slow(spawned[j].x,spawned[j].z);
@@ -1129,7 +1116,8 @@ struct Game {
             if(npcReady)for(int j=0;j<4;j++)if(npcFall[j]<=0)slow(npcPositions[j*2],npcPositions[j*2+1],1.65f);
             if(officerVisible()&&npcFall[4]<=0)slow(officerX,officerZ,1.65f);
             if(npcFall[5]<=0)slow(guardX,guardZ,1.65f);
-            slow(policeX,policeZ,1.35f);
+            if(!patrolJoined)slow(policeX,policeZ,1.35f);
+            else if(std::cos(policeYaw-p.yaw)>.7f)slow(policeX,policeZ,1.35f,5.2f);
             auto base=path.at(trafficDistance[i]);
             auto stop=district::stopApproach(base.x,base.z,base.yaw);
             if((district::signalPhase(worldTime,stop.cross)==0 || junctionBlocked(base.x,base.z,base.yaw,15+i)) && std::isfinite(stop.distance)){
@@ -1142,9 +1130,9 @@ struct Game {
             auto pathPoint=[&](float s){
                 auto q=trafficLanePose(path.at(s));return district::CityPoint{q.x,q.z};
             };
-            auto clear=[&](district::CityPoint q,float a){
+            auto clear=[&](district::CityPoint q,float a,float future=0.f){
                 TrafficPoint test{q.x,q.z,a};
-                if(!trafficStaticClear(test)||city.overlap(q,true,a,-2))return false;
+                if(!trafficStaticClear(test)||city.overlap(q,true,a,-2,future))return false;
                 float c=std::cos(a),sn=std::sin(a);
                 auto hit=[&](float x,float z,float b){
                     float bc=std::cos(b),bs=std::sin(b),dx=x-q.x,dz=z-q.z;
@@ -1163,15 +1151,21 @@ struct Game {
                     for(float extra:{0.f,1.f})if(hit(x+std::sin(b)*speed*(t+extra),z-std::cos(b)*speed*(t+extra),b))return true;
                     return false;
                 };
-                for(int j=0;j<3;j++)if(j!=i&&(hit(trafficPose[j].x,trafficPose[j].z,trafficPose[j].yaw) ||
-                    oncoming(trafficPose[j].x,trafficPose[j].z,trafficPose[j].yaw,trafficVelocity[j])))return false;
-                for(const auto &c:city.cars)if(oncoming(c.pos.x,c.pos.z,c.yaw,c.speed))return false;
-                if(oncoming(policeX,policeZ,policeYaw,5.f) ||
-                   oncoming(city.policePos.x,city.policePos.z,city.policeYaw,city.policeSpeed))return false;
+                for(int j=0;j<3;j++)if(j!=i){
+                    auto other=trafficAt(j,future);
+                    if(hit(other.x,other.z,other.yaw) ||
+                       (future<=0 && oncoming(other.x,other.z,other.yaw,trafficVelocity[j])))return false;
+                }
+                if(future<=0){
+                    for(const auto &c:city.cars)if(oncoming(c.pos.x,c.pos.z,c.yaw,c.speed))return false;
+                    if(oncoming(policeX,policeZ,policeYaw,patrolJoined?5.f:0.f) ||
+                       oncoming(city.policePos.x,city.policePos.z,city.policeYaw,city.policeSpeed))return false;
+                }
                 for(int j=0;j<6;j++)if(cars[j].exists&&hit(cars[j].x,cars[j].z,cars[j].yaw))return false;
                 for(int j=0;j<2;j++)if(yardCars[j].exists&&hit(yardCars[j].x,yardCars[j].z,yardCars[j].yaw))return false;
                 for(const auto &c:spawned)if(c.exists&&hit(c.x,c.z,c.yaw))return false;
-                if(hit(policeX,policeZ,policeYaw)||(inCar&&hit(carX,carZ,carYaw)))return false;
+                auto primary=primaryAt(future);
+                if(hit(primary.x,primary.z,primary.yaw)||(inCar&&hit(carX,carZ,carYaw)))return false;
                 auto personHit=[&](float x,float z){
                     float dx=x-q.x,dz=z-q.z;
                     return std::abs(dx*c+dz*sn)<1.40f && std::abs(dx*sn-dz*c)<2.72f;
@@ -1357,6 +1351,9 @@ struct Game {
                 officerYaw=std::remainder(policeYaw+3.14159265f,6.2831853f);
             patrolClock+=dt;
             bool driving=std::fmod(patrolClock,150.f)>=120.f;
+            if(!driving && patrolJoined){
+                patrolJoined=false;primaryPatrolAvoidance={};policeRouteDistance=-1;
+            }
             if(inCar&&activeCar==6){parkedPost=-1;return;}
             if(driving){
                 parkedPost=-1;
@@ -1381,7 +1378,7 @@ struct Game {
                     float v=5.2f;
                     if((district::signalPhase(worldTime,stop.cross)==0 || junctionBlocked(base.x,base.z,base.yaw,6)) && std::isfinite(stop.distance))
                         v=std::min(v,std::min(std::sqrt(7.f*stop.distance),stop.distance/std::max(dt,.001f)));
-                    auto free=[&](district::CityPoint q,float a){return policeClear(q.x,q.z,a,6);};
+                    auto free=[&](district::CityPoint q,float a,float future=0.f){return policeClear(q.x,q.z,a,6,true,future);};
                     district::CityPoint pos{policeX,policeZ};
                     v=primaryPatrolAvoidance.safeSpeed(pathPoint,free,policeRouteDistance,v,dt);
                     float moved=primaryPatrolAvoidance.advance(pathPoint,free,policeRouteDistance,v*dt,dt,pos,policeYaw);
@@ -1747,6 +1744,8 @@ struct Game {
             float dx=vx*dt,dz=vz*dt;
             float minX=interior==5?180.35f:interior?90+interior*20-4.7f:-69.f,maxX=interior?90+interior*20+4.7f:69.f;
             x=std::clamp(x+dx*travel(dx,0),minX,maxX);
+            followVehicle(oldX,oldZ);
+            float afterX=x,afterZ=z;
             z=std::clamp(z+dz*travel(0,dz),interior?-4.7f:-69.f,interior?4.7f:69.f);
             if(interior==5 && (cellTime>0 || std::abs(x-190)>1.0f)){
                 if(oldZ<0 && z>-.28f)z=-.28f;
@@ -1757,15 +1756,8 @@ struct Game {
                 if(!staffOpen && oldX>185 && oldZ>=4.05f && z<4.05f)z=4.05f;
                 if(!lockerOpen && std::abs(z-2.1f)<1.05f && ((oldX>=185.32f && x<185.32f)||(oldX<=184.68f && x>184.68f)))x=oldX;
             }
+            followVehicle(afterX,afterZ);
             float surface=supportHeight();
-            if(jumpV<=0 && jumpY>groundHeight(oldX,oldZ)+.4f){
-                eachVehicle([&](int,float cx,float cz,float a){
-                    float h=district::VehicleSurface::height(district::VehicleSurface::localX(x-cx,z-cz,a),
-                        district::VehicleSurface::localZ(x-cx,z-cz,a));
-                    float top=groundHeight(cx,cz)+h;
-                    if(h>=0 && top<=jumpY+.20f && top>surface)surface=top;
-                });
-            }
             jumpY=std::max(surface,jumpY+jumpV*dt);if(jumpY<=surface)jumpV=0;
             speed=dt>0?std::hypot(x-oldX,z-oldZ)/dt:0;
             if(speed>.05f){heading+=std::remainder(std::atan2(vx,-vz)-heading,6.2831853f)*(1.f-std::exp(-14.f*dt));walk+=dt*speed*3.1f;}
@@ -1776,11 +1768,12 @@ struct Game {
         if(grabbed==6||grabbed==22||grabbed==23){
             trafficStep(dt);
         }else policeStep(dt);
-        city.step(dt,[&](district::CityPoint q,int id,bool car,float a){
-            if(city.overlap(q,car,a,id))return false;
+        city.step(dt,[&](district::CityPoint q,int id,bool car,float a,float future=0.f){
+            if(city.overlap(q,car,a,id,future))return false;
             if(car){
-                if(!policeClear(q.x,q.z,a,6,false))return false;
-                float dx=q.x-policeX,dz=q.z-policeZ;
+                if(!policeClear(q.x,q.z,a,6,false,future))return false;
+                auto primary=primaryAt(future);
+                float dx=q.x-primary.x,dz=q.z-primary.z;
                 if(std::hypot(dx,dz)<4.9f && !(inCar&&activeCar==6))return false;
                 return true;
             }

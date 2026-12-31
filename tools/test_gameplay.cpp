@@ -7,12 +7,27 @@
 #include <iostream>
 int main(){
     using Surface=district::VehicleSurface;
-    assert(Surface::height(0,0)>1.49f);
+    assert(Surface::height(0,0)>1.39f && Surface::height(0,0)<1.42f);
     assert(Surface::height(0,-2)>0.75f && Surface::height(0,-2)<.95f);
     assert(Surface::height(1.2f,0)<0);
     assert(Surface::height(0,-.8f)>Surface::height(0,-1.05f));
     assert(Surface::blocks(0,0,1.0f,0));
     assert(!Surface::blocks(0,0,1.55f,0));
+    // Walk both ways over both windscreens, with realistic frame distances.
+    for(float start:{-2.15f,2.15f,0.f})for(float end:{-2.15f,0.f,2.15f}){
+        float z=start,feet=Surface::height(0,z);
+        for(int i=1;i<=180;i++){
+            float next=start+(end-start)*i/180.f, h=feet;
+            assert(Surface::follow(0,z,0,next,feet,0,true,h));
+            feet=h;z=next;
+        }
+        assert(std::abs(feet-Surface::height(0,end))<.001f);
+    }
+    float step=0;
+    assert(!Surface::follow(0,-2.5f,0,-2.2f,0,0,true,step));
+    assert(!Surface::follow(0,-1.2f,0,-.9f,.2f,0,false,step));
+    assert(Surface::blocks(0,-2.2f,0,0));
+    assert(Surface::follow(0,2.28f,0,2.4f,Surface::height(0,2.28f),0,true,step));
     for(float a:{0.f,.7f,1.57f,3.14f}){
         float x=Surface::worldX(.7f,-1.2f,a),z=Surface::worldZ(.7f,-1.2f,a);
         assert(std::abs(Surface::localX(x,z,a)-.7f)<.001f);
