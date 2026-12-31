@@ -134,3 +134,9 @@ for car in ('PoliceCar','CityPatrol','YardPolice0','YardPolice1'):
 for car in list(range(15))+list(range(24,28)):
     assert all(name+str(car) in names for name in ('TrunkLid','Cargo','SmokeGrey','SmokeDark')),car
 print('Door-mounted police stripes and all accessible vehicle trunks verified.')
+
+for car in ([f'CarFallback{i}' for i in range(6)]+['PoliceCar']+
+            [f'YardPolice{i}' for i in range(2)]+[f'SpawnCar{i}' for i in range(6)]+
+            [f'CityCar{i}' for i in range(3)]+['CityPatrol']):
+    assert car+'_boot' in names and car+'_boot_body' in names,car
+print('All accessible cars have independent animated boot hinges.')

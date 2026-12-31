@@ -2400,12 +2400,27 @@ public final class MainActivity extends Activity {
     private final int[] trunkLids=new int[28],smokeGrey=new int[28],smokeDark=new int[28],cargoMesh=new int[28];
     private final int[][] extraCargo=new int[28][3];
     private final boolean[][] extraCargoVisible=new boolean[28][3];
-    private final float[] trunkOpen=new float[28];
+    private final int[] trunkBoots=new int[28];
+    private final float[][] trunkBootRest=new float[28][16];
+    private final float[] trunkOpen=new float[28],trunkApplied=new float[28];
+    private String trunkModel(int i){
+        if(i<6)return "CarFallback"+i;
+        if(i==6)return "PoliceCar";
+        if(i<9)return "YardPolice"+(i-7);
+        if(i<15)return "SpawnCar"+(i-9);
+        if(i<27)return "CityCar"+(i-24);
+        return "CityPatrol";
+    }
     private final boolean[] trunkTarget=new boolean[28];
     private float smokeClock;
     private void initVehicleEffects(){
         for(int i=0;i<28;i++){
             if(i>=15&&i<24)continue;
+            trunkBoots[i]=findSceneEntity(trunkModel(i)+"_boot");
+            if(trunkBoots[i]!=0){
+                TransformManager tm=engine.getTransformManager();
+                tm.getTransform(tm.getInstance(trunkBoots[i]),trunkBootRest[i]);
+            }
             trunkLids[i]=findSceneEntity("TrunkLid"+i);
             smokeGrey[i]=findSceneEntity("SmokeGrey"+i);
             smokeDark[i]=findSceneEntity("SmokeDark"+i);
@@ -2438,7 +2453,15 @@ public final class MainActivity extends Activity {
             float nose=vehicleNose(i);
             boolean lid=t>.01f, grey=nose>=.42f&&nose<.75f,dark=nose>=.75f;
             boolean cargo=t>.3f&&getPreferences(0).getInt(trunkKey(i,"repair_kit"),0)>0;
-            vehicleEffect(i,0,trunkLids[i],lid);vehicleEffect(i,1,smokeGrey[i],grey);
+            // Rotate the actual boot about its hinge. The generated lid is
+            // only a fallback for models without a separate boot mesh.
+            if(trunkBoots[i]!=0 && trunkApplied[i]!=t){
+                System.arraycopy(trunkBootRest[i],0,tempMatrix,0,16);
+                Matrix.rotateM(tempMatrix,0,65*t,1,0,0);
+                tm.setTransform(tm.getInstance(trunkBoots[i]),tempMatrix);
+                trunkApplied[i]=t;
+            }
+            vehicleEffect(i,0,trunkLids[i],lid&&trunkBoots[i]==0);vehicleEffect(i,1,smokeGrey[i],grey);
             vehicleEffect(i,2,smokeDark[i],dark);vehicleEffect(i,3,cargoMesh[i],cargo);
             float ground=vehicleGround(x,z,a);
             String[] keys={"food","chief_key","inspector_uniform"};
