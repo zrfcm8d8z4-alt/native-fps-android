@@ -4,13 +4,13 @@
 #include <cmath>
 #include <limits>
 namespace district {
-enum class Responder : int { None=-1, Street=0, City=1, Booth=2 };
+enum class Responder : int { None=-1, Street=0, City=1, Booth=2, Station=3 };
 struct WitnessCandidate { bool available=false, witnessed=false; float distance=0; };
 // A single incident is owned by exactly one available witness. Ties are stable.
-inline Responder nearestResponder(const std::array<WitnessCandidate,3>& candidates) {
+template<size_t N> inline Responder nearestResponderFor(const std::array<WitnessCandidate,N>& candidates) {
     Responder result=Responder::None;
     float best=std::numeric_limits<float>::infinity();
-    for(int i=0;i<3;i++){
+    for(size_t i=0;i<N;i++){
         const auto &c=candidates[i];
         if(c.available && c.witnessed && std::isfinite(c.distance) && c.distance>=0 && c.distance<best){
             best=c.distance;result=static_cast<Responder>(i);
@@ -18,6 +18,7 @@ inline Responder nearestResponder(const std::array<WitnessCandidate,3>& candidat
     }
     return result;
 }
+inline Responder nearestResponder(const std::array<WitnessCandidate,3>& c){return nearestResponderFor(c);}
 // Emergency lights must be visible before a red-light manoeuvre and remain
 // on briefly afterwards, even if the response ends immediately.
 struct BeaconTiming {

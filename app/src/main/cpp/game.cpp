@@ -26,6 +26,8 @@
 #include "traffic_path.hpp"
 #include "city_life.hpp"
 #include "patrol_dispatch.hpp"
+#include "vehicle_people.hpp"
+#include "station_social.hpp"
 #include "vehicle_surface.hpp"
 #include "save_layout.hpp"
 
@@ -66,7 +68,7 @@ struct Game {
     ParkedCar spawned[6]{}; int spawnType[6]{};
     BodyID cityBodies[3];bool cityBodyCreated[3]{},cityBodyInWorld[3]{};
     ParkedCar yardCars[2]={{-64,64},{-58,64}};
-    int activeCar=0,playerSeat=0,requestedSeat=0; double policeFuel=35; bool playerBeacon=false;
+    int activeCar=0,playerSeat=0,requestedSeat=-1; double policeFuel=35; bool playerBeacon=false;
     bool carInWorld=false, inCar=false;
     float carX=9.4f,carZ=32.f,carYaw=0,carVelocity=0,fuel=45.f,carLook=0;
     float carCenterY=.68f;
@@ -117,6 +119,15 @@ struct Game {
     }
     double preciseFuel=45; double prepaidFuel[2]{};
     bool lastJump=false; float worldTime=0; float crouchPose=0;
+    district::StationCheck stationCheck;
+    district::SupportWatch supportWatch;
+    district::DriverReaction driverReaction[6];
+    float stationX=district::stationOfficerX,stationZ=district::stationOfficerZ,stationYaw=0;
+    bool stationReturning=false,stationSupport=false,previousHorn=false;
+    int stationNpc=-1,stationSupportNpc=-1,supportEvent=0,supportSequence=0;
+    float stationPhase=8,stationNpcTime=0,stationNpcElapsed=0;bool npcSupportRequested[3]{};
+    int driverEvent=0,driverSequence=0,driverEventId=-1;bool driverHorn=false;
+    float driverEventX=0,driverEventZ=0,driverEventCooldown=0;
     int interior=0;float returnX=0,returnZ=0,health=100,brakeLevel=0;
     float damage[28]{},impact=0;
     float hiddenFromPolice=0;
@@ -139,8 +150,10 @@ struct Game {
     }
     void endCityPlayerCase(){
         if(!cityPlayerCase)return;
-        cityPlayerCase=false;city.playerControl=false;city.policeMode=district::CityLife::ReturnPatrol;
-        city.policeS=city.road.nearest(city.policePos);city.officerVisible=false;city.policeDoor=0;
+        cityPlayerCase=false;cityReturning=city.officerVisible;
+        city.playerControl=cityReturning;city.policeMode=district::CityLife::ReturnPatrol;
+        city.policeS=city.road.nearest(city.policePos);city.policeDoor=0;
+        if(!cityReturning)city.officerVisible=false;
         officerPath=WalkRoute{};
     }
     void clearCase(){
@@ -148,9 +161,10 @@ struct Game {
         endCityPlayerCase();
         falseOfficerCase=false;
         playerResponder=district::Responder::None;pendingFine=stopReason=0;wanted=policeState=0;stopTimer=evasion=violationCooldown=0;checkTimer=150;
+        if(previous==district::Responder::Station || stationSupport)stationReturning=true;
+        supportWatch.reset();stationSupport=false;stationSupportNpc=-1;
         if(previous==district::Responder::Street){
-            if(officerX<-900){officerX=policeX+std::copysign(2.2f,policeX);officerZ=policeZ;}
-            policeState=std::hypot(officerX-policeX,officerZ-policeZ)>3.f?4:0;
+            policeState=officerVisible()?4:0;
         }
         if(insidePoliceYard())yardReported=true;
         guardChasing=false;guardReturnStage=0;guardGoalX=district::guardHomeX;guardGoalZ=district::guardHomeZ;officerPath=WalkRoute{};guardPath=WalkRoute{};hiddenFromPolice=0;
@@ -183,6 +197,7 @@ struct Game {
         if(inCar&&activeCar==i){cx=carX;cz=carZ;a=carYaw;}
         else if(i==27){cx=city.policePos.x;cz=city.policePos.z;a=city.policeYaw;}
         else if(i>=24){const auto &c=city.cars[i-24];cx=c.pos.x;cz=c.pos.z;a=c.yaw;}
+        else if(i>=15&&i<18){auto p=trafficPose[i-15];cx=p.x;cz=p.z;a=p.yaw;}
         else if(i==6){cx=policeX;cz=policeZ;a=policeYaw;}
         else if(i>=9){cx=spawned[i-9].x;cz=spawned[i-9].z;a=spawned[i-9].yaw;}
         else if(i>=7){cx=yardCars[i-7].x;cz=yardCars[i-7].z;a=yardCars[i-7].yaw;}
@@ -433,6 +448,14 @@ struct Game {
     int grabbed=-1;
     float grabX=0,grabY=0,grabZ=0,grabDepth=0,grabDX=0,grabDY=0,grabDZ=0;
     bool trafficDetached[3]{};
+    bool trafficHasDriver[3]{true,true,true},streetPatrolDetached=false,cityPatrolDetached=false;
+    struct ExitActor {
+        int car=-1,seat=0,phase=0;
+        bool officer=false;
+        float x=0,z=0,yaw=0,time=0,originX=0,originZ=0,originYaw=0;
+        district::DoorTransfer transfer;
+    };
+    std::array<ExitActor,8> exitActors{};
     BodyID grabBody(int id) const {
         if(id==6)return policeBody;
         if(id>=9)return spawned[id-9].body;
@@ -455,6 +478,104 @@ struct Game {
         float a,z0,x0;vehiclePose(id,x0,z0,a);
         physics.GetBodyInterface().SetPositionAndRotation(grabBody(id),RVec3(xx,yy,zz),
             Quat::sRotation(Vec3::sAxisY(),-a),EActivation::DontActivate);
+    }
+    int startExitActor(int car,int seat,bool officer,float x,float z,float yaw,bool seated){
+        int first=officer?6:0,last=officer?8:6;
+        for(int i=first;i<last;i++)if(exitActors[i].phase==0){
+            auto &e=exitActors[i];e=ExitActor{};e.car=car;e.seat=seat;e.officer=officer;
+            e.originX=x;e.originZ=z;e.originYaw=yaw;e.yaw=yaw;
+            auto sp=district::seatPosition(seat);
+            e.x=x+std::cos(yaw)*sp.side-std::sin(yaw)*sp.back;
+            e.z=z+std::sin(yaw)*sp.side+std::cos(yaw)*sp.back;
+            e.phase=seated?1:2;
+            if(seated)e.transfer.start(false);else{e.x=x;e.z=z;}
+            exitPaths[i]=WalkRoute{};return i;
+        }
+        return -1;
+    }
+    int captureCityPeople(int car,int wantedPerson=-1){
+        int ci=car-24;if(ci<0||ci>=3)return -1;
+        auto &c=city.cars[ci];if(c.external)return -1;
+        int needed=0,free=0;
+        for(int j=0;j<2;j++){auto &p=city.people[ci*2+j];needed+=p.visible==1||p.visible==3||p.visible==4;}
+        for(int j=0;j<6;j++)free+=exitActors[j].phase==0;
+        if(needed>free)return -1;
+        int selected=-1;
+        for(int j=0;j<2;j++){
+            auto &p=city.people[ci*2+j];
+            if(p.visible!=1&&p.visible!=3&&p.visible!=4)continue;
+            bool seated=p.visible>=3;
+            int slot=startExitActor(car,p.seat,false,seated?c.pos.x:p.pos.x,
+                seated?c.pos.z:p.pos.z,seated?c.yaw:p.yaw,seated);
+            if(ci*2+j==wantedPerson)selected=slot;
+        }
+        if(needed){
+            if(!c.taken)city.take(ci,true);
+            c.external=true;c.taken=true;c.passenger=false;
+            city.people[2*ci].visible=city.people[2*ci+1].visible=0;
+        }else city.take(ci);
+        return selected;
+    }
+    void updateExitActors(float dt){
+        for(int i=0;i<8;i++){
+            auto &e=exitActors[i];if(!e.phase||grabbed==28+i)continue;
+            e.time+=dt;
+            if(e.phase==1||e.phase==4){
+                bool done=e.transfer.tick(dt);
+                float a=e.originYaw,x=e.originX,z=e.originZ;
+                auto sp=district::seatPosition(e.seat);
+                float sx=x+std::cos(a)*sp.side-std::sin(a)*sp.back;
+                float sz=z+std::sin(a)*sp.side+std::cos(a)*sp.back;
+                float side=district::seatDoorSide(e.seat)*1.8f,back=district::seatDoorBack(e.seat);
+                float dx=x+std::cos(a)*side-std::sin(a)*back;
+                float dz=z+std::sin(a)*side+std::cos(a)*back;
+                float q=e.transfer.outside();e.x=sx+(dx-sx)*q;e.z=sz+(dz-sz)*q;
+                if(done){
+                    if(e.phase==1){e.phase=2;exitPaths[i]=WalkRoute{};}
+                    else{
+                        if(e.car>=15&&e.car<18){trafficHasDriver[e.car-15]=true;trafficDetached[e.car-15]=false;
+                            auto &path=trafficPathFor(e.car-15);trafficDistance[e.car-15]=path.nearest(x,z);}
+                        if(e.car==6){streetPatrolDetached=false;officerX=-1000;policeState=0;parkedPost=-2;}
+                        if(e.car==27){cityPatrolDetached=false;city.officerVisible=false;city.playerControl=false;
+                            city.policeMode=district::CityLife::ReturnPatrol;city.policeS=city.road.nearest(city.policePos);}
+                        e=ExitActor{};
+                    }
+                }
+                continue;
+            }
+            if(e.phase==2){
+                if(e.car>=24&&e.car<27){
+                    float tx=25.f,tz=5.1f;
+                    if(std::hypot(e.x-tx,e.z-tz)<1.f){
+                        int ci=e.car-24;
+                        bool others=false;
+                        for(int j=0;j<6;j++)if(j!=i&&exitActors[j].phase&&exitActors[j].car==e.car)others=true;
+                        if(!others){
+                            auto &c=city.cars[ci];c.external=false;c.passenger=false;c.mode=district::CityLife::Shop;c.timer=0;
+                            city.people[2*ci].pos={150,3};city.people[2*ci].visible=2;
+                            c.foot={{150,3},{150,0}};c.footNext=0;
+                        }
+                        e=ExitActor{};continue;
+                    }
+                    walkToward(exitPaths[i],e.x,e.z,e.yaw,tx,tz,1.55f*dt,dt);
+                }else if(grabbed==e.car || (inCar&&activeCar==e.car)){
+                    float a=e.originYaw,tx=e.originX+std::cos(a)*district::seatDoorSide(e.seat)*3.f;
+                    float tz=e.originZ+std::sin(a)*district::seatDoorSide(e.seat)*3.f;
+                    // Clear the door before waiting for the car.
+                    float d=std::hypot(tx-e.x,tz-e.z);
+                    if(d>.15f){float q=std::min(d,1.55f*dt)/d;e.x+=(tx-e.x)*q;e.z+=(tz-e.z)*q;}
+                }else{
+                    float x,z,a;vehiclePose(e.car,x,z,a);
+                    auto sp=district::seatPosition(e.seat);
+                    float side=district::seatDoorSide(e.seat)*1.8f,back=district::seatDoorBack(e.seat);
+                    float tx=x+std::cos(a)*side-std::sin(a)*back,tz=z+std::sin(a)*side+std::cos(a)*back;
+                    walkToward(exitPaths[i],e.x,e.z,e.yaw,tx,tz,1.7f*dt,dt);
+                    if(std::hypot(e.x-tx,e.z-tz)<.85f){
+                        e.originX=x;e.originZ=z;e.originYaw=a;e.phase=4;e.transfer.start(true);
+                    }
+                }
+            }
+        }
     }
     bool grabSelect(float ox,float oy,float oz,float dx,float dy,float dz){
         if(grabbed>=0)return false;
@@ -490,8 +611,37 @@ struct Game {
         }
         test(27,city.policePos.x,groundHeight(city.policePos.x,city.policePos.z)+.72f,
              city.policePos.z,city.policeYaw,1.08f,.75f,2.4f);
+        for(int i=0;i<6;i++)if(city.people[i].visible==1&&!city.cars[i/2].external){
+            auto p=city.people[i].pos;test(36+i,p.x,groundHeight(p.x,p.z)+.95f,p.z,0,.32f,.92f,.32f);
+        }
+        if(city.officerVisible)test(42,city.officer.x,groundHeight(city.officer.x,city.officer.z)+.95f,city.officer.z,0,.32f,.92f,.32f);
+        for(int i=0;i<8;i++)if(exitActors[i].phase){
+            const auto &e=exitActors[i];test(28+i,e.x,groundHeight(e.x,e.z)+.95f,e.z,0,.32f,.92f,.32f);
+        }
         if(selected<0)return false;
-        if(selected>=24 && selected<27)city.take(selected-24);
+        if(selected>=36&&selected<42){
+            int person=selected-36;int slot=captureCityPeople(24+person/2,person);
+            if(slot<0)return false;selected=28+slot;
+        }else if(selected>=24 && selected<27){
+            captureCityPeople(selected);
+            if(!city.cars[selected-24].taken)return false;
+        }
+        else if(selected>=15&&selected<18&&trafficHasDriver[selected-15]){
+            auto p=trafficPose[selected-15];
+            if(startExitActor(selected,0,false,p.x,p.z,p.yaw,true)<0)return false;
+            trafficHasDriver[selected-15]=false;trafficDetached[selected-15]=true;
+        }
+        if(selected==6&&officerX<-900&&!streetPatrolDetached){
+            if(startExitActor(6,0,true,policeX,policeZ,policeYaw,true)<0)return false;
+            if(npcCases[0].subject>=0){
+                releaseNpc(npcCases[0].subject);npcCases[0]=NpcCase{};
+                npcOfficerPath[0]=WalkRoute{};
+            }
+            if(playerResponder==Responder::Street){
+                playerResponder=Responder::None;pendingFine=0;
+            }
+            streetPatrolDetached=true;patrolTransfer[0].cancel();policeState=0;
+        }
         if(selected==27){
             if(cityPlayerCase)endCityPlayerCase();
             if(npcCases[1].subject>=0){
@@ -499,21 +649,34 @@ struct Game {
                 npcOfficerPath[1]=WalkRoute{};
             }
             city.playerControl=false;city.policeSpeed=0;
+            if(!city.officerVisible&&!cityPatrolDetached){
+                if(startExitActor(27,0,true,city.policePos.x,city.policePos.z,city.policeYaw,true)<0)return false;
+                cityPatrolDetached=true;city.playerControl=true;patrolTransfer[1].cancel();
+            }
+        }
+        if(selected==42){
+            cityReturning=false;city.playerControl=true;patrolTransfer[1].cancel();
+            if(cityPlayerCase)endCityPlayerCase();
+            cityReturning=false;city.officerVisible=true;city.playerControl=true;
         }
         grabbed=selected;grabX=cx;grabY=cy;grabZ=cz;
         grabDepth=std::clamp((cx-ox)*dx+(cy-oy)*dy+(cz-oz)*dz,1.5f,20.f);
         grabDX=cx-(ox+dx*grabDepth);grabDY=cy-(oy+dy*grabDepth);grabDZ=cz-(oz+dz*grabDepth);
-        if(grabbed==6||grabbed==22){driveAnchorValid=false;driveFailures=0;officerPath=WalkRoute{};}
+        if(selected==6||selected==22){driveAnchorValid=false;driveFailures=0;officerPath=WalkRoute{};}
         return true;
     }
     void grabMove(float ox,float oy,float oz,float dx,float dy,float dz){
         if(grabbed<0)return;
+        for(const auto &e:exitActors)if((e.phase==1||e.phase==4)&&e.car==grabbed)return;
         float xx=std::clamp(ox+dx*grabDepth+grabDX,-68.f,68.f);
         float zz=std::clamp(oz+dz*grabDepth+grabDZ,-68.f,68.f);
-        float floor=groundHeight(xx,zz)+(grabbed<18||grabbed>=24?.72f:.95f);
+        bool person=(grabbed>=18&&grabbed<24)||grabbed>=28;
+        float floor=groundHeight(xx,zz)+(person?.95f:.72f);
         float yy=std::clamp(oy+dy*grabDepth+grabDY,floor,60.f);
         grabX=xx;grabY=yy;grabZ=zz;
-        if(grabbed>=24)placeGrabbedVehicle(grabbed,xx,yy,zz);
+        if(grabbed>=28&&grabbed<36){auto &e=exitActors[grabbed-28];e.x=xx;e.z=zz;e.phase=2;e.transfer.cancel();exitPaths[grabbed-28]=WalkRoute{};}
+        else if(grabbed==42){city.officer={xx,zz};}
+        else if(grabbed>=24)placeGrabbedVehicle(grabbed,xx,yy,zz);
         else if(grabbed<15)placeGrabbedVehicle(grabbed,xx,yy,zz);
         else if(grabbed<18)trafficPose[grabbed-15].x=xx,trafficPose[grabbed-15].z=zz;
         else if(grabbed<22){npcPositions[(grabbed-18)*2]=xx;npcPositions[(grabbed-18)*2+1]=zz;}
@@ -523,6 +686,8 @@ struct Game {
     void grabRelease(){
         if(grabbed<0)return;
         int id=grabbed;grabbed=-1;
+        if(id>=28&&id<36){exitPaths[id-28]=WalkRoute{};return;}
+        if(id==42){cityReturning=true;city.playerControl=true;return;}
         if(id==27){
             float xx=grabX,zz=grabZ,a=city.policeYaw;
             bool clear=policeClear(xx,zz,a,id);
@@ -533,6 +698,7 @@ struct Game {
             city.policePos={xx,zz};city.policeS=city.road.nearest(city.policePos);
             city.policeMode=district::CityLife::ReturnPatrol;city.patrolRestState=0;
             city.policeAvoidance={};city.policeSpeed=0;
+            city.playerControl=cityPatrolDetached||cityReturning;
         }else if(id>=24){
             auto &c=city.cars[id-24];float xx=grabX,zz=grabZ;
             bool clear=policeClear(xx,zz,c.yaw,id);
@@ -554,6 +720,7 @@ struct Game {
         }
         else if(id<18){
             int i=id-15;const auto &path=trafficPathFor(i);
+            if(!trafficHasDriver[i]){trafficDetached[i]=true;return;}
             float d=path.nearest(grabX,grabZ);auto q=trafficLanePose(path.at(d));
             if(std::hypot(q.x-grabX,q.z-grabZ)<1.f){trafficDistance[i]=d;trafficDetached[i]=false;}
             else trafficDetached[i]=true;
@@ -679,33 +846,38 @@ struct Game {
         }
         return true;
     }
+    int doorSeat(int car) const {
+        float cx,cz,a;vehiclePose(car,cx,cz,a);
+        return district::nearestDoor(x,z,cx,cz,a);
+    }
     int nearestCar() const {
-        int best=-1;float distance=3.8f;
-        for(int i=0;i<carCount;i++)if(cars[i].exists){
-            float d=std::hypot(x-cars[i].x,z-cars[i].z);
-            if(d<distance){distance=d;best=i;}
+        if(interior || inCar)return -1;
+        int best=-1;float distance=1.36f;
+        for(int i=0;i<27;i++){
+            if(!vehicleExists(i) || (i>=15&&i<24) || (i>=24&&!city.canTake(i-24)))continue;
+            if(i==6 && (!officerVisible() || policeState!=0))continue;
+            float cx,cz,a;vehiclePose(i,cx,cz,a);
+            int seat=district::nearestDoor(x,z,cx,cz,a,distance);
+            if(seat<0)continue;
+            float side=district::seatDoorSide(seat)*1.55f,back=district::seatDoorBack(seat);
+            float dx=cx+std::cos(a)*side-std::sin(a)*back-x;
+            float dz=cz+std::sin(a)*side+std::cos(a)*back-z;
+            float d=std::hypot(dx,dz);
+            // The ray ends outside the body so walls and other cars block access.
+            if(d>.15f && ray(x,1.f,z,dx*(1.f-.12f/d),0,dz*(1.f-.12f/d))<.98f)continue;
+            distance=d;best=i;
         }
-        for(int k=0;k<2;k++)if(yardCars[k].exists){float d=std::hypot(x-yardCars[k].x,z-yardCars[k].z);if(d<distance){distance=d;best=7+k;}}
-        for(int k=0;k<6;k++)if(spawned[k].exists){float d=std::hypot(x-spawned[k].x,z-spawned[k].z);if(d<distance){distance=d;best=9+k;}}
-        for(int i=0;i<district::CityLife::N;i++)if(city.canTake(i)){
-            const auto &c=city.cars[i];float dx=x-c.pos.x,dz=z-c.pos.z;
-            float lateral=dx*std::cos(c.yaw)+dz*std::sin(c.yaw);
-            float longitudinal=dx*std::sin(c.yaw)-dz*std::cos(c.yaw);
-            float d=std::hypot(std::max(0.f,std::abs(lateral)-1.08f),std::max(0.f,std::abs(longitudinal)-2.4f));
-            // Prefer a nearby door, but allow access from either side of an angled car.
-            if(d<1.20f && d+.15f<distance){distance=d+.15f;best=24+i;}
-        }
-        if(hasPoliceBody&&policeState==0&&npcCases[0].subject<0&&officerVisible()&&std::fmod(patrolClock,150.f)<120.f&&std::hypot(x-policeX,z-policeZ)<distance)best=6;
         return best;
     }
-    bool canEnter() const { return !inCar && nearestCar()>=0; }
+    bool canEnter() const { return nearestCar()>=0; }
     void toggleVehicle(bool remoteExit=false){
         auto &bi=physics.GetBodyInterface();
         if(!inCar){
             int index=nearestCar();if(index<0)return;
-            activeCar=index;playerSeat=requestedSeat;requestedSeat=0;
+            int seat=doorSeat(index);if(seat<0 || (requestedSeat>=0&&requestedSeat!=seat)){requestedSeat=-1;return;}
+            activeCar=index;playerSeat=seat;requestedSeat=-1;
             if(index>=24){
-                auto &c=city.cars[index-24];city.take(index-24);
+                auto &c=city.cars[index-24];captureCityPeople(index);
                 carX=c.pos.x;carZ=c.pos.z;carYaw=c.yaw;preciseFuel=c.fuel;
                 parkedBody=BodyID();
                 if(cityBodyCreated[index-24]&&cityBodyInWorld[index-24]){
@@ -726,7 +898,7 @@ struct Game {
             float dx=side*std::cos(carYaw)*1.65f-std::sin(carYaw)*(back-.22f);
             float dz=side*std::sin(carYaw)*1.65f+std::cos(carYaw)*(back-.22f);
             if(!remoteExit){
-                if(ray(carX,.8f,carZ,dx,0,dz)<1.f){dx=-dx;dz=-dz;}
+                // Exit through the same door used for entry.
                 if(ray(carX,.8f,carZ,dx,0,dz)<1.f)return;
             }
             parkedEngine[activeCar]=engineRunning;
@@ -852,15 +1024,22 @@ struct Game {
         auto distance=[&](float a,float b){return std::hypot(tx-a,tz-b);};
         float sx=officerVisible()?officerX:policeX,sz=officerVisible()?officerZ:policeZ;
         auto cp=city.officerVisible?city.officer:city.policePos;
-        bool streetFree=playerResponder!=Responder::Street && npcCases[0].subject<0
+        bool streetFree=!streetPatrolDetached && playerResponder!=Responder::Street && npcCases[0].subject<0
             && !(inCar&&activeCar==6) && grabbed!=6 && grabbed!=22 && npcFall[4]<=0
             && (policeState==0 || playerResponder==Responder::City || playerResponder==Responder::Booth);
-        bool cityFree=playerResponder!=Responder::City && !cityPlayerCase && npcCases[1].subject<0
+        bool cityFree=!cityPatrolDetached && !cityReturning && playerResponder!=Responder::City && !cityPlayerCase && npcCases[1].subject<0
             && !city.playerControl && city.policeMode==district::CityLife::Patrol && grabbed!=27;
         bool boothFree=playerResponder!=Responder::Booth && npcCases[2].subject<0 && npcFall[5]<=0 && grabbed!=23 && !guardChasing;
-        return district::nearestResponder({{{streetFree,primaryWitness(tx,tz),distance(sx,sz)},
+        float sd=distance(stationX,stationZ);
+        bool stationFree=!stationReturning&&!stationSupport&&stationNpc<0&&playerResponder!=Responder::Station
+            &&stationCheck.stage==district::CheckStage::Idle;
+        bool stationSeen=!interior && sd<35.f && (sd<3.f ||
+            ray(stationX+(tx-stationX)/sd*.4f,1.65f,stationZ+(tz-stationZ)/sd*.4f,
+                tx-stationX-(tx-stationX)/sd*1.1f,0,tz-stationZ-(tz-stationZ)/sd*1.1f)>.98f);
+        return district::nearestResponderFor<4>({{{streetFree,primaryWitness(tx,tz),distance(sx,sz)},
             {cityFree,cityWitness(tx,tz),distance(cp.x,cp.z)},
-            {boothFree,guardWitness(tx,tz),distance(guardX,guardZ)}}});
+            {boothFree,guardWitness(tx,tz),distance(guardX,guardZ)},
+            {stationFree,stationSeen,sd}}});
     }
     void beginCityPlayerCase(){
         if(cityPlayerCase)return;
@@ -1043,7 +1222,12 @@ struct Game {
         size_t next=0;
         float retry=0,goalX=999,goalZ=999;
     };
-    WalkRoute officerPath,guardPath,npcOfficerPath[3];
+    WalkRoute officerPath,guardPath,npcOfficerPath[3],stationPath;
+    WalkRoute exitPaths[8];
+    district::DoorTransfer patrolTransfer[2];
+    district::ApproachHold playerApproach,npcApproach[3];
+    bool cityReturning=false;
+
     std::array<NpcCase,3> npcCases{};
     district::BeaconTiming streetBeacon,cityBeacon;
     bool walkClear(float xx,float zz,bool includeCity=true) const {
@@ -1313,7 +1497,14 @@ struct Game {
     }
     void reportNpc(int id){
         auto pos=npcCarPos(id);auto r=chooseResponder(pos.x,pos.z);
-        int k=static_cast<int>(r);if(k<0 || npcCases[k].subject>=0)return;
+        int k=static_cast<int>(r);if(k<0)return;
+        if(r==Responder::Station){
+            if(stationNpc>=0)return;
+            stationNpc=id;stationPath=WalkRoute{};stationNpcTime=stationNpcElapsed=0;
+            if(id<3)city.cars[id].yielding=true;else trafficYield[id-3]=true;
+            return;
+        }
+        if(npcCases[k].subject>=0)return;
         npcCases[k]={id,1,0,0};npcOfficerPath[k]=WalkRoute{};
         if(id<3)city.cars[id].yielding=true;else trafficYield[id-3]=true;
         if(r==Responder::City){
@@ -1360,9 +1551,69 @@ struct Game {
             city.policePos={chosen.x,chosen.z};city.policeYaw=chosen.yaw;city.policeSpeed=4.5f;
         }else city.policeSpeed=0;
     }
+    void startPatrolTransfer(int k,bool entering){
+        patrolTransfer[k].start(entering);
+        if(k==0)officerPath=WalkRoute{};else officerPath=WalkRoute{};
+        playerApproach.reset();
+    }
+    void updatePatrolTransfers(float dt){
+        for(int k=0;k<2;k++){
+            auto &t=patrolTransfer[k];
+            if(t.active){
+                bool done=t.tick(dt);
+                float x=k==0?policeX:city.policePos.x,z=k==0?policeZ:city.policePos.z;
+                float a=k==0?policeYaw:city.policeYaw;
+                auto door=district::driverDoorOffset(a);
+                float sx=x-.38f*std::cos(a)-.22f*std::sin(a);
+                float sz=z-.38f*std::sin(a)+.22f*std::cos(a);
+                float q=t.outside(),ox=sx+(x+door.x-sx)*q,oz=sz+(z+door.z-sz)*q;
+                if(k==0){officerX=t.onFoot()?ox:-1000;officerZ=oz;officerYaw=a;}
+                else{city.officerVisible=t.onFoot();city.officer={ox,oz};city.officerYaw=a;city.policeDoor=t.door();}
+                if(done){
+                    if(t.entering){
+                        if(k==0){officerX=-1000;parkedPost=-2;
+                            if(npcCases[k].stage==5)npcCases[k].stage=2;
+                            else if(policeState==4)policeState=(wanted>0||pendingFine>0)?1:0;
+                        }else{
+                            city.officerVisible=false;city.policeDoor=0;
+                            if(npcCases[k].stage==5)npcCases[k].stage=2;
+                            if(cityReturning){cityReturning=false;city.playerControl=false;}
+                        }
+                        if(npcCases[k].stage==7){
+                            npcCases[k]=NpcCase{};npcOfficerPath[k]=WalkRoute{};
+                            if(k==1){city.playerControl=false;city.policeMode=district::CityLife::ReturnPatrol;
+                                city.policeS=city.road.nearest(city.policePos);}
+                            else{patrolJoined=false;policeRouteDistance=-1;}
+                        }
+                    }else if(npcCases[k].stage==6)npcCases[k].stage=3;
+                }
+                continue;
+            }
+            if(k==1&&cityReturning&&grabbed!=27&&grabbed!=42&&!cityPatrolDetached){
+                auto door=district::driverDoorOffset(city.policeYaw);
+                float x=city.policePos.x+door.x,z=city.policePos.z+door.z;
+                bool visible=city.officerVisible;city.officerVisible=false;
+                walkToward(officerPath,city.officer.x,city.officer.z,city.officerYaw,x,z,2.8f*dt,dt);
+                city.officerVisible=visible;
+                if(std::hypot(city.officer.x-x,city.officer.z-z)<.85f)startPatrolTransfer(1,true);
+            }
+        }
+    }
+    float inspectWalk(district::ApproachHold &hold,WalkRoute &route,float &x,float &z,float &yaw,
+                      float tx,float tz,float faceX,float faceZ,float speed,float dt){
+        float distance=std::hypot(tx-x,tz-z);
+        if(!hold.stop(distance))walkToward(route,x,z,yaw,tx,tz,speed*dt,dt);
+        else{
+            float target=std::atan2(faceX-x,-(faceZ-z));
+            yaw+=std::remainder(target-yaw,6.2831853f)*std::min(1.f,dt*8.f);
+        }
+        return std::hypot(tx-x,tz-z);
+    }
     void npcStopsStep(float dt){
         for(int k=0;k<3;k++){
             auto &c=npcCases[k];if(c.subject<0)continue;
+            if((k==0&&streetPatrolDetached)||(k==1&&cityPatrolDetached))continue;
+            if(k<2&&patrolTransfer[k].active)continue;
             int id=c.subject;
             if(id<3 && city.cars[id].taken){
                 releaseNpc(id);c=NpcCase{};npcOfficerPath[k]=WalkRoute{};
@@ -1411,36 +1662,38 @@ struct Game {
             };
             if(c.stage==1){
                 if(k==1?city.officerVisible:officerVisible()){
-                    float gx=px-1.72f*std::cos(pa),gz=pz-1.72f*std::sin(pa);
+                    auto own=district::driverDoorOffset(pa);
+                    float gx=px+own.x,gz=pz+own.z;
                     walkOfficer(gx,gz);
-                    if(std::hypot(ox-gx,oz-gz)<.9f){ox=-1000;if(k==1)city.officerVisible=false;c.stage=2;route=WalkRoute{};}
+                    if(std::hypot(ox-gx,oz-gz)<.85f){c.stage=5;startPatrolTransfer(k,true);route=WalkRoute{};}
                 }else c.stage=2;
             }else if(c.stage==2){
                 if(std::hypot(px-target.x,pz-target.z)<9.f){
-                    for(float side:{-1.f,1.f}){
-                        float gx=px+side*1.72f*std::cos(pa),gz=pz+side*1.72f*std::sin(pa);
-                        if(!walkClear(gx,gz))continue;
-                        ox=gx;oz=gz;oa=pa;if(k==1)city.officerVisible=true;
-                        c.stage=3;c.stuck=0;route=WalkRoute{};break;
+                    auto own=district::driverDoorOffset(pa);
+                    if(walkClear(px+own.x,pz+own.z)){
+                        c.stage=6;c.stuck=0;startPatrolTransfer(k,false);route=WalkRoute{};
                     }
                 }else{
                     float gx=target.x-7.f*std::sin(a),gz=target.z+7.f*std::cos(a);
                     if(k==0)policeDriveTo(gx,gz,4.5f,dt);else driveCityTo(gx,gz,dt);
                 }
             }else if(c.stage==3){
-                walkOfficer(doorX,doorZ);
-                if(std::hypot(ox-doorX,oz-doorZ)<1.f){
-                    c.stuck+=dt;oa=std::atan2(target.x-ox,-(target.z-oz));
+                bool visible=city.officerVisible;if(k==1)city.officerVisible=false;
+                float bx=ox,bz=oz;
+                float distance=inspectWalk(npcApproach[k],route,ox,oz,oa,doorX,doorZ,target.x,target.z,2.8f,dt);
+                if(k==1){city.officerVisible=visible;city.officerPhase+=std::hypot(ox-bx,oz-bz)*5.f;}
+                if(distance<1.f){
+                    c.stuck+=dt;
                     if(c.stuck>4.f){releaseNpc(id);c.stage=4;route=WalkRoute{};}
                 }
             }else{
-                float gx=px-1.72f*std::cos(pa),gz=pz-1.72f*std::sin(pa);
+                if(c.stage!=4)continue;
+                auto own=district::driverDoorOffset(pa);
+                float gx=px+own.x,gz=pz+own.z;
                 walkOfficer(gx,gz);
-                if(std::hypot(ox-gx,oz-gz)<1.f){
-                    ox=-1000;
-                    if(k==1){city.officerVisible=false;city.playerControl=false;city.policeMode=district::CityLife::ReturnPatrol;city.policeS=city.road.nearest(city.policePos);city.policeDoor=0;}
-                    else{patrolJoined=false;policeRouteDistance=-1;officerPath=WalkRoute{};}
-                    c=NpcCase{};route=WalkRoute{};
+                if(std::hypot(ox-gx,oz-gz)<.85f){
+                    // Keep the case until the door has closed.
+                    c.stage=7;startPatrolTransfer(k,true);route=WalkRoute{};
                 }
             }
         }
@@ -1465,11 +1718,10 @@ struct Game {
             driveCityTo(tx,tz,dt);
         }else if(policeState==1){
             float a=city.policeYaw;
-            for(float side:{1.f,-1.f}){
-                float xx=city.policePos.x+side*1.85f*std::cos(a),zz=city.policePos.z+side*1.85f*std::sin(a);
-                if(!walkClear(xx,zz))continue;
-                city.officer.x=xx;city.officer.z=zz;city.officerYaw=a;city.officerVisible=true;policeState=2;city.policeSpeed=0;city.policeDoor=1;
-                officerPath=WalkRoute{};chaseFootTime=0;break;
+            auto door=district::driverDoorOffset(a);
+            if(city.officerVisible){policeState=2;officerPath=WalkRoute{};}
+            else if(walkClear(city.policePos.x+door.x,city.policePos.z+door.z)){
+                policeState=2;city.policeSpeed=0;startPatrolTransfer(1,false);chaseFootTime=0;return;
             }
         }
         if(policeState==2){
@@ -1480,7 +1732,7 @@ struct Game {
             }
             bool visible=city.officerVisible;city.officerVisible=false;
             auto before=city.officer;
-            walkToward(officerPath,city.officer.x,city.officer.z,city.officerYaw,xx,zz,3.8f*dt,dt);
+            inspectWalk(playerApproach,officerPath,city.officer.x,city.officer.z,city.officerYaw,xx,zz,tx,tz,3.8f,dt);
             city.officerPhase+=district::cityLength(city.officer-before)*5.f;
             city.officerVisible=visible;
             float dist=std::hypot(xx-city.officer.x,zz-city.officer.z);
@@ -1492,12 +1744,140 @@ struct Game {
             }else stopTimer=0;
         }
     }
+    bool npcCarSpeedStopped(int id)const{
+        return id<3?city.cars[id].speed<.2f:trafficVelocity[id-3]<.2f;
+    }
+    void supportNotice(int event){supportEvent=event;++supportSequence;}
+    void stationSocialStep(float dt,bool horn){
+        using S=district::CheckStage;
+        if(horn&&!previousHorn&&!interior){
+            float hx=inCar?carX:x,hz=inCar?carZ:z;
+            for(int i=0;i<6;i++){auto p=npcCarPos(i);driverReaction[i].hear(std::hypot(p.x-hx,p.z-hz));}
+        }
+        previousHorn=horn;
+        bool eligible=!interior&&!inCar&&!stationReturning&&!stationSupport&&stationNpc<0
+            && playerResponder==Responder::None && policeState==0;
+        S before=stationCheck.stage;
+        stationCheck.tick(dt,std::hypot(x-stationX,z-stationZ),eligible,wanted>0);
+        if((before==S::Refused || before==S::Wanted)&&stationCheck.stage==S::Idle && eligible){
+            if(before==S::Refused)wanted=std::max(wanted,4);
+            playerResponder=Responder::Station;policeState=1;
+        }
+        float oldX=stationX,oldZ=stationZ;
+        float px=inCar?carX:x,pz=inCar?carZ:z;
+        bool playerCase=playerResponder==Responder::Station;
+        bool moving=false;
+        if(playerCase && !interior && policeState!=3){
+            float tx=px,tz=pz;
+            if(inCar){auto d=district::driverDoorOffset(carYaw);tx+=d.x;tz+=d.z;}
+            walkToward(stationPath,stationX,stationZ,stationYaw,tx,tz,3.8f*dt,dt);
+            moving=true;
+            if(std::hypot(tx-stationX,tz-stationZ)<1.f && (!inCar || std::abs(carVelocity)<.55f)){
+                if(inCar && wanted>0)toggleVehicle();
+                if(!inCar || wanted==0){policeState=3;footVX=footVZ=0;}
+            }
+        }else if(stationNpc>=0){
+            int id=stationNpc;auto p=npcCarPos(id);auto d=district::driverDoorOffset(npcCarYaw(id));
+            if((id<3 && city.cars[id].taken)||(stationNpcElapsed+=dt)>90.f){releaseNpc(id);stationNpc=-1;stationReturning=true;}
+            else {
+                float tx=p.x+d.x,tz=p.z+d.z;
+                walkToward(stationPath,stationX,stationZ,stationYaw,tx,tz,2.8f*dt,dt);moving=true;
+                if(std::hypot(tx-stationX,tz-stationZ)<1.1f){
+                    stationNpcTime+=dt;
+                    if(stationNpcTime>4.f){releaseNpc(id);stationNpc=-1;stationNpcTime=0;stationReturning=true;stationPath=WalkRoute{};}
+                }
+            }
+        }else if(stationSupport){
+            if(interior || policeState==0 || policeState==3 || (wanted==0&&pendingFine==0)){
+                stationSupport=false;stationReturning=true;supportNotice(4);
+            }else{
+                float tx=px,tz=pz;
+                if(inCar){auto d=district::driverDoorOffset(carYaw);tx+=d.x;tz+=d.z;}
+                walkToward(stationPath,stationX,stationZ,stationYaw,tx,tz,3.6f*dt,dt);moving=true;
+            }
+        }else if(stationReturning){
+            walkToward(stationPath,stationX,stationZ,stationYaw,district::stationOfficerX,district::stationOfficerZ,2.8f*dt,dt);
+            moving=true;
+            if(std::hypot(stationX-district::stationOfficerX,stationZ-district::stationOfficerZ)<.65f){
+                stationReturning=false;stationPath=WalkRoute{};stationYaw=0;moving=false;
+            }
+        }else if(stationCheck.stage!=S::Idle){
+            float a=std::atan2(x-stationX,-(z-stationZ));
+            stationYaw+=std::remainder(a-stationYaw,6.2831853f)*std::min(1.f,dt*6.f);
+        }
+        float moved=std::hypot(stationX-oldX,stationZ-oldZ);
+        stationPhase=moving&&moved>.001f?std::fmod(stationPhase+moved*7.f,8.f):8.f;
+        bool active=playerResponder!=Responder::None && policeState>0 && policeState<3 && !interior;
+        float dist=playerResponder==Responder::Station?std::hypot(px-stationX,pz-stationZ):
+            playerResponder==Responder::City?std::hypot(px-city.policePos.x,pz-city.policePos.z):
+            playerResponder==Responder::Booth?std::hypot(px-guardX,pz-guardZ):std::hypot(px-policeX,pz-policeZ);
+        if(supportWatch.tick(dt,dist,active)){
+            supportNotice(1);
+            if(playerResponder==Responder::Station){
+                stationReturning=true;
+                auto previous=playerResponder;playerResponder=Responder::None;
+                auto other=chooseResponder(px,pz);
+                if(other!=Responder::None && other!=Responder::Station){
+                    playerResponder=other;
+                    if(other==Responder::City)beginCityPlayerCase();
+                    if(other==Responder::Booth)guardChasing=true;
+                    supportNotice(2);
+                }else{playerResponder=previous;stationReturning=false;supportNotice(3);}
+            }else if(!stationReturning&&!stationSupport&&stationNpc<0&&stationCheck.stage==S::Idle){
+                stationSupport=true;stationPath=WalkRoute{};supportNotice(2);
+            }else supportNotice(3);
+        }
+        // NPC officers can request the free station officer when progress stalls.
+        for(int i=0;i<3;i++){
+            bool stuck=npcCases[i].subject>=0 && npcCases[i].timer>18.f && npcCases[i].stage<=2;
+            if(!stuck){npcSupportRequested[i]=false;continue;}
+            if(npcSupportRequested[i])continue;
+            npcSupportRequested[i]=true;supportNotice(1);
+            if(!stationReturning&&!stationSupport&&stationNpc<0&&playerResponder!=Responder::Station&&stationCheck.stage==S::Idle){
+                int id=npcCases[i].subject;releaseNpc(id);npcCases[i]=NpcCase{};
+                npcOfficerPath[i]=WalkRoute{};
+                if(i==1 && !cityPlayerCase){
+                    cityReturning=city.officerVisible;city.playerControl=cityReturning;
+                    city.policeMode=district::CityLife::ReturnPatrol;city.policeS=city.road.nearest(city.policePos);
+                }
+                if(i==0 && playerResponder==Responder::None && officerVisible())policeState=4;
+                stationNpc=id;stationNpcTime=stationNpcElapsed=0;stationPath=WalkRoute{};
+                if(id<3)city.cars[id].yielding=true;else trafficYield[id-3]=true;
+                supportNotice(2);
+            }else supportNotice(3);
+        }
+        if(!active && !stationSupport && supportWatch.requested) supportWatch.reset();
+    }
+    void driverSocialStep(float dt){
+        driverEventCooldown=std::max(0.f,driverEventCooldown-dt);
+        for(int i=0;i<6;i++){
+            bool active=i<3?(!city.cars[i].taken && city.cars[i].mode==district::CityLife::Drive):
+                (!trafficDetached[i-3] && !(inCar&&activeCar==15+i-3));
+            auto p=npcCarPos(i);float a=npcCarYaw(i);
+            float speed=i<3?city.cars[i].speed:trafficVelocity[i-3];
+            auto stop=district::stopApproach(p.x,p.z,a);
+            bool red=std::isfinite(stop.distance)&&stop.distance<8.f&&district::signalPhase(worldTime,stop.cross)==0;
+            float dx=x-p.x,dz=z-p.z;
+            float ahead=dx*std::sin(a)-dz*std::cos(a),side=std::abs(dx*std::cos(a)+dz*std::sin(a));
+            bool danger=!interior && inCar && ahead>0 && ahead<5.8f && side<1.6f && std::abs(carVelocity)>2.f;
+            bool passing=i<3?city.cars[i].avoidance.side!=0:trafficAvoid[i-3].side!=0;
+            auto r=driverReaction[i].tick(dt,active&&speed<.35f,red,danger&&active,passing,.20f+.15f*(i%5));
+            if(!active || driverEventCooldown>0 || (!r.horn&&r.event==district::DriverEvent::None))continue;
+            driverEvent=static_cast<int>(r.event);driverHorn=r.horn;
+            driverEventX=p.x;driverEventZ=p.z;driverEventId=i;
+            ++driverSequence;driverEventCooldown=2.f;
+            if(r.horn)for(int j=0;j<6;j++)if(i!=j){auto q=npcCarPos(j);
+                driverReaction[j].hear(std::hypot(q.x-p.x,q.z-p.z));}
+        }
+    }
     void policeStep(float dt) {
         if(policeState!=0 || (inCar&&activeCar==6) || cityPlayerCase){
             patrolJoined=false;primaryPatrolAvoidance={};policeRouteDistance=-1;
         }
         trafficStep(dt);
-        if(cityPlayerCase){cityPlayerStep(dt);return;}
+        if(playerResponder==Responder::Station)return;
+        if(cityPlayerCase){if(!patrolTransfer[1].active)cityPlayerStep(dt);return;}
+        if(patrolTransfer[0].active||streetPatrolDetached)return;
         for(float &t:npcFall)t=std::max(0.f,t-dt);
         float px=inCar?carX:x,pz=inCar?carZ:z;
         if(!interior && evasion<=0 && policeState==0 && (wanted>0||pendingFine>0))assignPlayerResponder(px,pz);
@@ -1578,12 +1958,10 @@ struct Game {
         if(evasion>0){evasion=std::max(0.f,evasion-dt);if(evasion==0)clearCase();return;}
         if(policeState==3 || npcFall[4]>0)return;
         if(policeState==4){
-            float oldX=officerX,oldZ=officerZ;
-            float dx=policeX+std::copysign(2.2f,policeX)-officerX;
-            float dz=policeZ-officerZ;
-            float d=std::hypot(dx,dz),stride=std::min(d,3.8f*dt);
-            if(d<.30f){policeState=(wanted>0||pendingFine>0)?1:0;parkedPost=-2;officerPath=WalkRoute{};return;}
-            walkToward(officerPath,officerX,officerZ,officerYaw,officerX+dx,officerZ+dz,stride,dt);
+            auto door=district::driverDoorOffset(policeYaw);
+            float tx=policeX+door.x,tz=policeZ+door.z;
+            if(std::hypot(tx-officerX,tz-officerZ)<.85f){startPatrolTransfer(0,true);return;}
+            walkToward(officerPath,officerX,officerZ,officerYaw,tx,tz,3.8f*dt,dt);
             return;
         }
         if(interior)return;
@@ -1594,7 +1972,8 @@ struct Game {
                 tx=carX+door.x;tz=carZ+door.z;
             }
             float d=std::hypot(tx-officerX,tz-officerZ);
-            walkToward(officerPath,officerX,officerZ,officerYaw,tx,tz,3.8f*dt,dt);
+            inspectWalk(playerApproach,officerPath,officerX,officerZ,officerYaw,tx,tz,
+                inCar?carX:x,inCar?carZ:z,3.8f,dt);
             d=std::hypot(tx-officerX,tz-officerZ);
             chaseFootTime+=dt;
             // Keep following slow vehicles on foot. Return to the patrol car
@@ -1716,28 +2095,19 @@ struct Game {
         if(dist>6.f){
             policeDriveTo(tx,tz,std::min(13.f,4.f+dist*.45f),dt);
             if(driveFailures>=2){
-                for(float side:{-1.f,1.f}){
-                    float ox=policeX+side*1.72f*std::cos(policeYaw);
-                    float oz=policeZ+side*1.72f*std::sin(policeYaw);
-                    if(walkClear(ox,oz)){
-                        officerX=ox;officerZ=oz;officerYaw=std::atan2(tx-ox,-(tz-oz));
-                        policeState=2;officerPath=WalkRoute{};chaseFootTime=stopTimer=0;
-                        driveFailures=0;driveAnchorValid=false;reverseLeft=0;return;
-                    }
+                auto door=district::driverDoorOffset(policeYaw);
+                if(walkClear(policeX+door.x,policeZ+door.z)){
+                    policeState=2;startPatrolTransfer(0,false);chaseFootTime=stopTimer=0;
+                    driveFailures=0;driveAnchorValid=false;reverseLeft=0;return;
                 }
             }
         }
         else if(!inCar || std::abs(carVelocity)<1.8f){
             stopTimer+=dt;
             if(stopTimer>.55f){
-                // Choose an unobstructed door side when getting out.
-                for(float side:{-1.f,1.f}){
-                    float ox=policeX+side*1.72f*std::cos(policeYaw);
-                    float oz=policeZ+side*1.72f*std::sin(policeYaw);
-                    if(walkClear(ox,oz)){
-                        officerX=ox;officerZ=oz;officerYaw=std::atan2(tx-ox,-(tz-oz));
-                        policeState=2;chaseFootTime=0;stopTimer=0;officerPath=WalkRoute{};break;
-                    }
+                auto door=district::driverDoorOffset(policeYaw);
+                if(walkClear(policeX+door.x,policeZ+door.z)){
+                    policeState=2;startPatrolTransfer(0,false);chaseFootTime=stopTimer=0;
                 }
             }
         }else stopTimer=0;
@@ -2054,6 +2424,8 @@ struct Game {
         streetBeacon.update(dt,streetEmergency,redAhead(policeX,policeZ,policeYaw));
         cityBeacon.update(dt,cityEmergency,redAhead(city.policePos.x,city.policePos.z,city.policeYaw));
         if(!(inCar&&activeCar==6))vehicleBeacon[6]=streetBeacon.on();
+        updateExitActors(dt);
+        updatePatrolTransfers(dt);
         std::array<district::CityPoint,6> npcBefore{};
         for(int i=0;i<6;i++)npcBefore[i]=npcCarPos(i);
         if(grabbed==6||grabbed==22||grabbed==23){
@@ -2096,6 +2468,8 @@ struct Game {
         if(!cityWasControlled && city.playerControl)city.playerControl=false;
         checkNpcViolations(npcBefore);
         npcStopsStep(dt);
+        stationSocialStep(dt,(flags&268435456)!=0);
+        driverSocialStep(dt);
         {
             float turn=std::remainder(city.policeYaw-cityPoliceLastYaw,6.2831853f);
             cityPoliceLastYaw=city.policeYaw;
@@ -2153,8 +2527,8 @@ struct Game {
         out[86]=weaponConfiscated?1.f:0.f;out[87]=float(pendingFine);out[88]=float(stopReason);
         out[89]=fineDue?1.f:0.f;out[135]=communityWork?1.f:0.f;out[136]=float(trashMask);out[137]=float(prepaidFuel[0]);out[138]=float(prepaidFuel[1]);out[139]=engineRunning?1.f:0.f;out[140]=starterTime;out[225]=(inCar&&(preciseFuel<=0||noseDamage[activeCar]>=.85f))?1.f:0.f;out[141]=playerBeacon?1.f:0.f;out[142]=yardGateLift;for(int k=0;k<2;k++){bool occupied=inCar&&activeCar==7+k;out[143+k*3]=occupied?carX:yardCars[k].x;out[144+k*3]=occupied?carZ:yardCars[k].z;out[145+k*3]=occupied?carYaw:yardCars[k].yaw;}
         for(size_t i=0;i<poles.size();i++){
-            int k=i<15?90+i*3:i<17?149+(i-15)*3:375+(i-17)*3;out[k]=poles[i].angle;out[k+1]=poles[i].dx;out[k+2]=poles[i].dz;
-            out[381+i]=std::max(0.f,-district::poleLowPoint(poles[i],i));
+            int k=616+i*3;out[k]=poles[i].angle;out[k+1]=poles[i].dx;out[k+2]=poles[i].dz;
+            out[673+i]=std::max(0.f,-district::poleLowPoint(poles[i],i));
         }
         for(int i=6;i<9;i++){out[155+(i-6)*3]=damage[i];out[156+(i-6)*3]=noseDamage[i];out[157+(i-6)*3]=tailDamage[i];}
         for(int i=0;i<9;i++)for(int j=0;j<2;j++)out[164+i*2+j]=lampDamage[i][j];
@@ -2206,12 +2580,54 @@ struct Game {
         out[265]=float(fineAmount);out[266]=falseOfficerCase?1.f:0.f;
         out[260]=float(grabbed+1);
         out[261]=grabX;out[262]=grabY;out[263]=grabZ;
-        out[264]=grabbed<0?0.f:std::max(0.f,grabY-groundHeight(grabX,grabZ)-(grabbed<18||grabbed>=24?.72f:.95f));
+        out[264]=grabbed<0?0.f:std::max(0.f,grabY-groundHeight(grabX,grabZ)-((grabbed>=18&&grabbed<24)||grabbed>=28?.95f:.72f));
         out[244]=inCar?steering:0;
         out[59]=inCar?bodyRoll:0;out[60]=inCar?bodyPitch:0;
         out[384]=(!interior && !guardChasing && npcCases[2].subject<0 && npcFall[5]<=0 && grabbed!=23)?1.f:0.f;
         out[385]=(!interior && city.officerVisible && !cityPlayerCase && npcCases[1].subject<0 && grabbed!=27)?1.f:0.f;
+        // Stop markers, individual doors, and independent occupants.
+        for(int i=0;i<6;i++){
+            bool held=i<3?city.cars[i].yielding&&city.cars[i].speed<.2f:
+                trafficYield[i-3]&&trafficVelocity[i-3]<.2f;
+            out[400+i]=held?1.f:0.f;
+            out[590+i]=city.people[i].blend;
+        }
+        auto doorAt=[&](int car,int seat,float value){
+            out[416+car*4+district::seatDoorIndex(seat)]=std::max(out[416+car*4+district::seatDoorIndex(seat)],value);
+        };
+        for(int i=0;i<2;i++)if(patrolTransfer[i].active)doorAt(i==0?6:27,0,patrolTransfer[i].door());
+        for(int i=0;i<3;i++){
+            const auto &c=city.cars[i];
+            if(c.mode==district::CityLife::Board||c.mode==district::CityLife::Unboard){
+                float t=std::min(c.timer,1.39f);
+                doorAt(24+i,0,std::min(district::DoorTransfer::smooth(t/.32f),
+                    district::DoorTransfer::smooth((1.39f-t)/.32f)));
+                const auto &p=city.people[2*i+1];
+                if(p.visible==4)doorAt(24+i,p.seat,1);
+            }
+            out[584+i]=trafficHasDriver[i]&&!(inCar&&activeCar==15+i)?1.f:0.f;
+        }
+        out[587]=hasPoliceBody&&!streetPatrolDetached&&!officerVisible()&&!(inCar&&activeCar==6)?1.f:0.f;
+        out[588]=!cityPatrolDetached&&!city.officerVisible&&!(inCar&&activeCar==27)?1.f:0.f;
+        for(int i=0;i<8;i++){
+            const auto &e=exitActors[i];int b=528+i*7;
+            if(!e.phase)continue;
+            bool seated=(e.phase==1||e.phase==4)&&!e.transfer.onFoot();
+            out[b]=seated?2.f:1.f;out[b+1]=e.x;out[b+2]=e.z;out[b+3]=e.yaw;
+            out[b+4]=std::fmod(e.time*7.f,8.f);out[b+5]=float(e.car);out[b+6]=float(e.seat);
+            if(e.transfer.active&&e.car>=0)doorAt(e.car,e.seat,e.transfer.door());
+        }
         out[382]=float(npcCases[0].stage);out[383]=(cityPlayerCase&&policeState==2)||(npcCases[1].stage>=3)?1.f:0.f;
+        out[693]=stationX;out[694]=stationZ;out[695]=stationYaw;out[696]=stationPhase;
+        out[697]=float(stationCheck.stage);out[698]=float(stationCheck.event);
+        out[699]=stationReturning||stationSupport||stationNpc>=0||playerResponder==Responder::Station?1.f:0.f;
+        out[700]=float(supportEvent);out[701]=float(supportSequence);
+        out[702]=stationNpc>=0&&npcCarSpeedStopped(stationNpc)?1.f:0.f;
+        out[703]=stationNpc>=0?float(stationNpc+1):0.f;
+        out[704]=float(driverSequence);out[705]=float(driverEvent);out[706]=driverEventX;out[707]=driverEventZ;
+        out[708]=float(driverEventId);
+        out[711]=driverHorn?1.f:0.f;
+        out[710]=nearestCar()<0?-1.f:float(doorSeat(nearestCar()));
         out[381]=float(playerSeat);out[28]=static_cast<float>(activeCar);out[47]=static_cast<float>(money);
         out[48]=float(interior);out[49]=float(prompt());out[50]=brakeLevel;out[51]=impact;out[52]=health;
         for(int i=0;i<6;i++)out[53+i]=damage[i];
@@ -2235,9 +2651,9 @@ extern "C" JNIEXPORT jlong JNICALL Java_ru_district_game_MainActivity_nativeCrea
     return reinterpret_cast<jlong>(new Game(boxes));
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeStep(JNIEnv* env,jclass,jlong ptr,jfloat dt,jfloat side,jfloat forward,jfloat dx,jfloat dy,jboolean sprint,jboolean third,jboolean enter,jint flags,jfloatArray output){
-    if(!ptr)return;float result[400]{};
+    if(!ptr)return;float result[720]{};
     reinterpret_cast<Game*>(ptr)->step(dt,side,forward,dx,dy,sprint,third,enter,flags,result);
-    env->SetFloatArrayRegion(output,0,std::min<jsize>(400,env->GetArrayLength(output)),result);
+    env->SetFloatArrayRegion(output,0,std::min<jsize>(720,env->GetArrayLength(output)),result);
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong ptr){
     delete reinterpret_cast<Game*>(ptr);
@@ -2401,7 +2817,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeV
     if(command>=2 && command<=4){
         int i=g.nearestCar();
         if(g.inCar || i<0 || (i>=6&&i<9) || i==27)return false;
-        g.requestedSeat=command-1;return true;
+        if(g.doorSeat(i)!=command-1)return false;g.requestedSeat=command-1;return true;
     }
     if(command==1){
         int i=g.nearbyVehicle(true);if(i<0)return false;
@@ -2510,4 +2926,9 @@ extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeC
         }
     }
     return false;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeStationAnswer(JNIEnv*,jclass,jlong ptr,jint answer){
+    if(!ptr || answer<0 || answer>3)return false;
+    return reinterpret_cast<Game*>(ptr)->stationCheck.answer(answer);
 }

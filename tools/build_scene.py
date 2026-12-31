@@ -306,7 +306,6 @@ for x,z,w,d in ((2.5,-6.1,4.75,.34),(-2.5,-22.5,4.75,.34),
 signal_colors=[mat('Signal red',(.65,.015,.008),.25,emissive=(.7,.01,.005)),mat('Signal amber',(.8,.35,.01),.25,emissive=(.8,.32,.01)),mat('Signal green',(.015,.65,.08),.25,emissive=(.01,.7,.08))]
 for i,(xx,zz,side) in enumerate([(5.7,-6.1,1),(-5.7,-22.5,-1),(-8.4,-9.7,1),(8.4,-18.3,-1)]):
     cyl('SignalBody'+str(i),steel,xx,1.9,zz,.075,3.8,16)
-    if i>=2:box('SignalBody'+str(i),steel,xx,1.9,zz,.12,3.8,.12,solid=True)
 
     box('SignalBody'+str(i),black,xx,3.35,zz,.32,.95,.25)
     for j,m in enumerate(signal_colors):
@@ -919,7 +918,6 @@ for idx in range(1,7):
                 box('LockerRoom',steel,bx,.24,bz,.055,.45,.055)
         for bx in (181.4,182.0,182.6,183.2):
             box('LockerRoom',steel,bx,1.75,4.46,.045,.12,.13)
-        box('LockerRoom',trim,182.3,1.95,4.47,2.4,.07,.17)
         # Partition collision is provided by individual solid wall segments.
         box(group,steel,xx+3.7,.45,-3.8,.65,.9,.65)
         for yy in (.12,.24,.36):
@@ -1077,7 +1075,7 @@ for outfit,sleeve in enumerate((fpCivil,fpUniform)):
     node(name,mesh(name,groups[name]),scene=True)
     third='ThirdFlashlightGrip'+str(outfit)
     # The upper arm joins the shoulder of the third-person pose.
-    finger_segment(third,sleeve,(-.035,.28,.32),(.075,.02,.23),.083,.065)
+    finger_segment(third,sleeve,(-.075,.28,.32),(.075,.02,.23),.092,.069)
     ellipsoid(third,sleeve,.075,.02,.23,.064,.064,.064,14,9)
     finger_segment(third,sleeve,(.075,.02,.23),(.040,-.055,.085),.064,.051)
     finger_segment(third,fpCuff,(.040,-.055,.085),(.032,-.041,.075),.054,.049)
@@ -1187,12 +1185,8 @@ from import_models import ModelLibrary
 models=ModelLibrary(g,blob,base/'tools/assets')
 colors=[(.30,.34,.38),(.055,.085,.14),(.09,.10,.11),(.34,.055,.035),(.63,.64,.60),(.14,.24,.18)]
 for k,(x,z) in enumerate(car_positions):
-    pg='NumberPlate'+str(k)
-    pm=sign(['А 642 МР 77','В 381 КТ 77','Е 917 ОХ 50','К 205 АС 77','М 734 ТУ 90','Р 568 ВН 50'][k],(235,235,230),(20,23,25))
-    face_panel(pg,pm,x,.49,z-2.29,.52,.115,-1)
-    face_panel(pg,pm,x,.49,z+2.29,.52,.115,1)
     models.instance('sedan','CarFallback'+str(k),(x,0,z),rotation=(0,1,0,0),scale=(.975,1,.93),
-                    paint=colors[k],glass_label='CarFallback'+str(k)+'Glass',extra=[node(pg,mesh(pg,groups[pg]))])
+                    paint=colors[k],glass_label='CarFallback'+str(k)+'Glass')
 livery=node('PoliceLivery',mesh('PoliceLivery',groups['PoliceLivery']))
 models.instance('sedan','PoliceCar',(-9.4,0,6),rotation=(0,1,0,0),scale=(.975,1,.93),
                 paint=(.72,.74,.72),extra=[livery,
@@ -1534,8 +1528,16 @@ for frame in range(9):
             for x,y,z in coords:
                 angle,pivot=joint(x,y)
                 dy=y-pivot
-                p.extend((x,pivot+dy*math.cos(angle)-z*math.sin(angle),
-                          dy*math.sin(angle)+z*math.cos(angle)))
+                yy=pivot+dy*math.cos(angle)-z*math.sin(angle)
+                zz=dy*math.sin(angle)+z*math.cos(angle)
+                # Keep the shoe flatter while preserving the ankle's hip motion.
+                if y<.36:
+                    foot=1-smoothstep(.18,.36,y)
+                    ankle=.14;anchor=ankle-pivot
+                    aa=angle*(1-.72*foot)
+                    yy=pivot+anchor*math.cos(angle)+(y-ankle)*math.cos(aa)-z*math.sin(aa)
+                    zz=anchor*math.sin(angle)+(y-ankle)*math.sin(aa)+z*math.cos(aa)
+                p.extend((x,yy,zz))
             mins=[min(p[k::3]) for k in range(3)];maxs=[max(p[k::3]) for k in range(3)]
             prim['attributes']['POSITION']=accessor(array.array('f',p).tobytes(),'VEC3',len(p)//3,5126,34962,(mins,maxs))
             if 'NORMAL' in prim['attributes']:
@@ -1543,6 +1545,7 @@ for frame in range(9):
                 nn=[]
                 for (nx,ny,nz),(x,y,z) in zip(normals,coords):
                     angle,_=joint(x,y)
+                    if y<.36:angle*=1-.72*(1-smoothstep(.18,.36,y))
                     nn.extend((nx,ny*math.cos(angle)-nz*math.sin(angle),ny*math.sin(angle)+nz*math.cos(angle)))
                 prim['attributes']['NORMAL']=accessor(array.array('f',nn).tobytes(),'VEC3',len(nn)//3,5126,34962)
         g['meshes'].append(model);n['mesh']=len(g['meshes'])-1
@@ -1567,6 +1570,52 @@ for frame in range(9):
     root=next(i for i,n in enumerate(g['nodes']) if n.get('name')==source)
     g['scenes'][0]['nodes'].append(clone_officer_pose(root,source,'PlayerOfficer_'+suffix))
     g['scenes'][0]['nodes'].append(clone_officer_pose(root,source,'CityOfficer_'+suffix))
+for i in range(3):
+    g['scenes'][0]['nodes'].append(clone_officer_pose(seatroot,'CitySeat0','TrafficDriver'+str(i)))
+g['scenes'][0]['nodes'].append(clone_officer_pose(officer_seat,'SeatedOfficer','StreetPatrolDriver'))
+# Independent walking actors used when occupants leave a captured vehicle.
+for i in range(6):
+    root=next(j for j,n in enumerate(g['nodes']) if n.get('name')=='CityPerson0')
+    g['scenes'][0]['nodes'].append(clone_officer_pose(root,'CityPerson0','ExitPerson'+str(i)))
+    g['scenes'][0]['nodes'].append(clone_officer_pose(seatroot,'CitySeat0','ExitSeat'+str(i)))
+for i in range(6,8):
+    children=[]
+    for frame in range(9):
+        suffix='Idle' if frame==8 else 'Walk'+str(frame)
+        name='PlayerOfficer_'+suffix
+        root=next(j for j,n in enumerate(g['nodes']) if n.get('name')==name)
+        children.append(clone_officer_pose(root,name,'ExitPerson'+str(i)+'_'+suffix))
+    node('ExitPerson'+str(i),children=children,scene=True)
+    g['scenes'][0]['nodes'].append(clone_officer_pose(officer_seat,'SeatedOfficer','ExitSeat'+str(i)))
+# Station inspector uses the existing uniform and a purely visual held prop.
+# Three poses share the same source skin and retain its materials.
+for pose,frame in enumerate((2,6,8)):
+    suffix='Idle' if frame==8 else 'Walk'+str(frame)
+    source='OfficerWalk_'+suffix
+    root=next(i for i,n in enumerate(g['nodes']) if n.get('name')==source)
+    first=len(g['nodes'])
+    clone=clone_officer_pose(root,source,'StationOfficerPose'+str(pose))
+    for n in g['nodes'][first:]:
+        if 'mesh' not in n:continue
+        model=copy.deepcopy(g['meshes'][n['mesh']])
+        for prim in model['primitives']:
+            coords=array_values(prim['attributes']['POSITION'],'<fff')
+            outp=[]
+            for x,y,z in coords:
+                def smooth(a,b,v):
+                    t=max(0.,min(1.,(v-a)/(b-a)));return t*t*(3-2*t)
+                w=smooth(.15,.27,abs(x))*(1-smooth(1.35,1.49,y))*smooth(.55,.75,y)
+                a=.95*w;dy=y-1.40
+                yy=1.40+dy*math.cos(a)-z*math.sin(a)
+                zz=dy*math.sin(a)+z*math.cos(a)
+                xx=x-math.copysign(.08*w,x)
+                outp.extend((xx,yy,zz))
+            mins=[min(outp[k::3]) for k in range(3)];maxs=[max(outp[k::3]) for k in range(3)]
+            prim['attributes']['POSITION']=accessor(array.array('f',outp).tobytes(),'VEC3',len(outp)//3,5126,34962,(mins,maxs))
+        g['meshes'].append(model);n['mesh']=len(g['meshes'])-1
+    g['scenes'][0]['nodes'].append(clone)
+node('StationOfficerProp',mesh('StationOfficerProp',groups['Rifle']),scene=True)
+
 # Remove the right arm from the standing/walking meshes used with a torch.
 # A separately articulated sleeve and gripping hand replace it at runtime.
 def torch_body(index,label):
@@ -1583,7 +1632,7 @@ def torch_body(index,label):
             for j in range(0,len(ids),3):
                 triangle=ids[j:j+3]
                 x,y,z=(sum(coords[t][k] for t in triangle)/3 for k in range(3))
-                if x>(.19 if y>1.05 else .215) and .68<y<1.405:continue
+                if x>(.19 if y>1.05 else .215) and .68<y<1.30:continue
                 kept.extend(triangle)
             if kept:
                 prim['indices']=accessor(array.array('I',kept).tobytes(),'SCALAR',len(kept),5125,34963)
@@ -1618,7 +1667,36 @@ for outfit in range(2):
     root=next(i for i,n in enumerate(g['nodes']) if n.get('name')==f'FlashBody{outfit}_8')
     for step in range(1,5):
         g['scenes'][0]['nodes'].append(torch_crouch(root,f'FlashCrouch{outfit}_{step}',step/4))
-# Match paint primitives by name offline, including paint on the articulated doors.
+# Fit one plate to each end of the sedan, in the same space as its body.
+# The imported blank plates are omitted by ModelLibrary.
+plate_cars=([f'CarFallback{i}' for i in range(6)]+['PoliceCar']+
+            [f'YardPolice{i}' for i in range(2)]+[f'SpawnCar{i}' for i in range(6)]+
+            [f'TrafficCar{i}' for i in range(3)]+[f'CityCar{i}' for i in range(3)]+['CityPatrol'])
+def russian_plate(text,region):
+    img=Image.new('RGB',(1024,224),(235,237,230));d=ImageDraw.Draw(img)
+    font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',145)
+    small=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',72)
+    tiny=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',29)
+    d.rounded_rectangle((5,5,1018,218),radius=13,outline=(31,33,32),width=7)
+    d.line((795,12,795,210),fill=(31,33,32),width=5)
+    d.text((25,108),text,font=font,fill=(20,22,22),anchor='lm')
+    d.text((905,71),region,font=small,fill=(20,22,22),anchor='mm')
+    d.text((851,159),'RUS',font=tiny,fill=(20,22,22),anchor='mm')
+    for j,col in enumerate(((245,245,245),(25,65,166),(190,34,40))):
+        d.rectangle((916,139+j*13,990,151+j*13),fill=col)
+    return mat('Registration '+text+' '+region,(1,1,1),.7,texture=tex(jpg(img)))
+letters='АВЕКМНОРСТУХ'
+for k,car in enumerate(plate_cars):
+    code=letters[k%12]+' '+str(120+(k*137)%870).zfill(3)+' '+letters[(k*3+4)%12]+letters[(k*5+7)%12]
+    pm=russian_plate(code,('77','50','97','90')[k%4])
+    pg='NumberPlate'+str(k)
+    for side in (-1,1):
+        box(pg,black,0,.54,side*2.445,.565,.145,.018)
+        face_panel(pg,pm,0,.54,side*2.457,.52,.112,side)
+    root=next(n for n in g['nodes'] if n.get('name')==car)
+    placed=g['nodes'][root['children'][0]]
+    placed.setdefault('children',[]).append(node(pg,mesh(pg,groups[pg])))
+# Match paint primitives offline, including paint on the articulated doors.
 paintRows=[]
 for n in g['nodes']:
     name=n.get('name','')

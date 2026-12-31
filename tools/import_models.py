@@ -96,6 +96,8 @@ class ModelLibrary:
             children=node.pop('children',[])
             if children:
                 node['children']=[clone(c) for c in children]
+            if name=='sedan' and original_name=='plates':
+                node.pop('mesh',None)
             if 'mesh' in node:
                 mesh=model['meshes'][node.pop('mesh')]
                 solid=[];glass=[]

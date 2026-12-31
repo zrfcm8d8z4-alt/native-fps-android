@@ -1,0 +1,96 @@
+#pragma once
+#include <algorithm>
+#include <cmath>
+
+namespace district {
+constexpr float stationOfficerX=-42.9f, stationOfficerZ=54.1f;
+enum class CheckStage { Idle, Greeting, Choice, Query, Clear, Wanted, Refused, Return };
+// One interaction at a time. A completed check is remembered for a while.
+struct StationCheck {
+    CheckStage stage=CheckStage::Idle;
+    float timer=0, cooldown=0;
+    int event=0;
+    void change(CheckStage next){stage=next;timer=0;++event;}
+    void tick(float dt,float distance,bool eligible,bool wanted){
+        cooldown=std::max(0.f,cooldown-dt);timer+=dt;
+        if(stage==CheckStage::Idle){
+            if(eligible && cooldown<=0 && distance<4.2f)change(CheckStage::Greeting);
+        }else if(stage==CheckStage::Greeting && timer>1.f)change(CheckStage::Choice);
+        else if(stage==CheckStage::Choice && (!eligible || distance>7.f || timer>35.f))finish();
+        else if(stage==CheckStage::Query && timer>2.2f)change(wanted?CheckStage::Wanted:CheckStage::Clear);
+        else if((stage==CheckStage::Clear||stage==CheckStage::Wanted||stage==CheckStage::Refused)&&timer>3.f)finish();
+    }
+    void finish(){cooldown=60.f;change(CheckStage::Idle);}
+    bool answer(int answer){
+        if(stage!=CheckStage::Choice)return false;
+        if(answer==0)change(CheckStage::Query);
+        else if(answer==1){timer=0;++event;}
+        else if(answer==2)change(CheckStage::Refused);
+        else finish();
+        return true;
+    }
+};
+enum class DriverEvent { None, Wait, Irritated, Yield, CloseCall, Detour };
+// Per-driver state prevents honking cascades and repetitive speech.
+struct DriverReaction {
+    float patience=0,hornCooldown=5,voiceCooldown=0,signalMemory=0,signalWait=0;
+    unsigned sequence=0;
+    void hear(float distance){
+        if(distance<18.f && signalMemory<=0){signalMemory=2.5f;signalWait=.35f+.035f*std::max(0.f,distance);}
+    }
+    struct Result {DriverEvent event=DriverEvent::None;bool horn=false,seekPass=false;};
+    Result tick(float dt,bool stopped,bool red,bool danger,bool passAvailable,float temperament){
+        hornCooldown=std::max(0.f,hornCooldown-dt);voiceCooldown=std::max(0.f,voiceCooldown-dt);
+        signalMemory=std::max(0.f,signalMemory-dt);signalWait=std::max(0.f,signalWait-dt);
+        patience=stopped&&!red?std::min(40.f,patience+dt):std::max(0.f,patience-dt*2);
+        Result r;
+        if(signalMemory>0 && signalWait<=0){
+            signalMemory=0;
+            r.event=danger?DriverEvent::CloseCall:red?DriverEvent::Wait:
+                temperament>.65f?DriverEvent::Irritated:DriverEvent::Yield;
+        }else if(danger)r.event=DriverEvent::CloseCall;
+        else if(patience>4.f+8.f*(1.f-temperament)){
+            r.event=passAvailable?DriverEvent::Detour:DriverEvent::Irritated;
+        }
+        r.seekPass=r.event==DriverEvent::Detour && passAvailable;
+        if((r.event==DriverEvent::CloseCall || (r.event==DriverEvent::Irritated&&!red)) && hornCooldown<=0){
+            r.horn=true;hornCooldown=12.f+4.f*(1.f-temperament);
+        }
+        if(r.event!=DriverEvent::None){
+            if(voiceCooldown>0)r.event=DriverEvent::None;
+            else {voiceCooldown=14.f+6.f*(1.f-temperament);++sequence;}
+        }
+        return r;
+    }
+};
+// Track actual progress towards the incident over a bounded interval.
+struct SupportWatch {
+    float elapsed=0,anchor=0;bool requested=false;
+    bool tick(float dt,float distance,bool active){
+        if(!active||!std::isfinite(distance)){reset();return false;}
+        if(elapsed==0)anchor=distance;
+        elapsed+=dt;
+        if(elapsed<12.f)return false;
+        bool stuck=anchor-distance<3.f && distance>8.f && !requested;
+        anchor=distance;elapsed=0;
+        if(stuck)requested=true;
+        return stuck;
+    }
+    void reset(){elapsed=anchor=0;requested=false;}
+};
+}
+namespace district {
+// Distances are measured to the outside of each door in vehicle-local space.
+inline int nearestDoor(float x,float z,float cx,float cz,float yaw,float range=1.35f){
+    float c=std::cos(yaw),s=std::sin(yaw),dx=x-cx,dz=z-cz;
+    float side=dx*c+dz*s,back=-dx*s+dz*c;
+    int best=-1;
+    for(int seat=0;seat<4;seat++){
+        float doorSide=(seat==0||seat==2)?-1.55f:1.55f;
+        float doorBack=seat>=2?.98f:.22f;
+        float d=std::hypot(side-doorSide,back-doorBack);
+        if(d<range){range=d;best=seat;}
+    }
+    return best;
+}
+}
