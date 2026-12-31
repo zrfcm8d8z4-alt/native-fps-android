@@ -1772,7 +1772,9 @@ struct Game {
     }
     void drive(float dt,float steer,float throttle,bool handbrake){
         const float previousVelocity=carVelocity;
-        brakeLevel=(throttle<-.1f||handbrake)?1.f:0.f;
+        // Reverse engages after stopping. Only the braking phase lights the
+        // stop lamps, while the handbrake always lights them.
+        brakeLevel=((throttle<-.1f&&previousVelocity>0)||handbrake)?1.f:0.f;
         if(handbrake)carVelocity=std::copysign(std::max(0.f,std::abs(carVelocity)-13.f*dt),carVelocity);
         else if(throttle>.1f&&preciseFuel>0&&engineRunning)carVelocity+=4.2f*dt;
         else if(throttle<-.1f){if(carVelocity>0)carVelocity=std::max(0.f,carVelocity-8.5f*dt);else if(engineRunning&&preciseFuel>0)carVelocity-=2.4f*dt;else carVelocity*=std::exp(-.25f*dt);}

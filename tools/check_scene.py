@@ -140,3 +140,30 @@ for car in ([f'CarFallback{i}' for i in range(6)]+['PoliceCar']+
             [f'CityCar{i}' for i in range(3)]+['CityPatrol']):
     assert car+'_boot' in names and car+'_boot_body' in names,car
 print('All accessible cars have independent animated boot hinges.')
+
+# Every illuminated surface is a child of its original lens, so it follows
+# the car and any damage transform. Door livery follows the actual hinge.
+byname={n.get('name'):i for i,n in enumerate(j['nodes'])}
+parents={child:i for i,n in enumerate(j['nodes']) for child in n.get('children',[])}
+cars=([f'CarFallback{i}' for i in range(6)]+['PoliceCar']+
+      [f'YardPolice{i}' for i in range(2)]+[f'SpawnCar{i}' for i in range(6)]+
+      [f'TrafficCar{i}' for i in range(3)]+[f'CityCar{i}' for i in range(3)]+['CityPatrol'])
+for car in cars:
+    for side in ('L','R'):
+        for kind,lens,states in [('Head','headlamp_lens_',3),('Tail','taillamp_lens_',5)]:
+            parent=byname[car+'_'+lens+side]
+            for state in range(1,states+1):
+                child=byname[f'{car}_{kind}{side}State{state}']
+                assert parents[child]==parent
+                assert not any(k in j['nodes'][child] for k in ('translation','rotation','scale','matrix'))
+for car in ('PoliceCar','CityPatrol','YardPolice0','YardPolice1'):
+    for door in ('FL','FR','RL','RR'):
+        assert parents[byname[car+'_DoorStripe'+door]]==byname[car+'_door_'+door]
+assert {'Flashlight','ViewFlashlightGrip0','ViewFlashlightGrip1',
+        'ThirdFlashlightGrip0','ThirdFlashlightGrip1'}.issubset(names)
+assert all(f'FlashBody{o}_{f}' in names for o in range(2) for f in range(9))
+assert all(f'FlashCrouch{o}_{f}' in names for o in range(2) for f in range(1,5))
+mats={m['name']:m for m in j['materials']}
+assert mats['Lit brake lamp']['emissiveFactor'][0]>mats['Lit running tail lamp']['emissiveFactor'][0]
+assert mats['Amber turn indicator']['emissiveFactor'][1]>mats['Lit brake lamp']['emissiveFactor'][1]
+print('Flashlight poses, attached vehicle lenses, brake colors and hinged livery verified.')

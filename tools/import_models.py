@@ -59,6 +59,10 @@ class ModelLibrary:
                 m['pbrMetallicRoughness']['baseColorFactor']=[.18,.24,.28,.55]
                 m['pbrMetallicRoughness']['roughnessFactor']=.12
                 m['alphaMode']='BLEND'
+            # The physical lenses are unlit until the vehicle switches them on.
+            if name=='sedan' and m.get('name') in ('light_front','light_rear'):
+                m.pop('emissiveFactor',None)
+                m.pop('emissiveTexture',None)
             self.g['materials'].append(m)
         meshes=[]
         for m in src['meshes']:

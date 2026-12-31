@@ -485,19 +485,21 @@ for side in (-1,1):
 colliders.append((-9.4,.68,6,2.05,1.36,4.55))
 police_blue=mat('Police blue stripe',(.025,.12,.55),.32)
 police_mark=sign('ДПС',(235,235,230),(15,45,130))
-box('PoliceLivery',black,-9.4,1.49,6,1.12,.07,.29)
+box('PoliceLivery',black,-9.4,1.437,6,1.12,.07,.29)
+for xx in (-9.8,-9.0):
+    box('PoliceLivery',rubber,xx,1.391,6,.16,.045,.22)
 bar_red=mat('Red lightbar lens',(.36,.012,.02),.22)
 bar_blue=mat('Blue lightbar lens',(.012,.035,.40),.22)
 led_red=mat('Red LED strobe',(1,.015,.025),.24,emissive=(.65,.008,.012))
 led_blue=mat('Blue LED strobe',(.025,.16,1),.24,emissive=(.008,.055,.75))
 for side,lens,led,name in [(-1,bar_red,led_red,'BeaconRedMesh'),(1,bar_blue,led_blue,'BeaconBlueMesh')]:
     bx=-9.4+side*.28
-    box('PoliceLivery',lens,bx,1.58,6,.53,.13,.28)
+    box('PoliceLivery',lens,bx,1.528,6,.53,.13,.28)
     for k in range(5):
         for zz in (-.146,.146):
-            box(name,led,bx+(k-2)*.095,1.58,6+zz,.073,.075,.014)
-    box(name,led,bx+side*.269,1.58,6,.014,.075,.20)
-box('PoliceLivery',black,-9.4,1.58,6,.045,.13,.28)
+            box(name,led,bx+(k-2)*.095,1.528,6+zz,.073,.075,.014)
+    box(name,led,bx+side*.269,1.528,6,.014,.075,.20)
+box('PoliceLivery',black,-9.4,1.528,6,.045,.13,.28)
 face_panel('PoliceLivery',police_mark,-9.4,.74,8.27,.55,.18,1)
 # Neighboring quarter, connected to the existing main road.
 box('NewQuarter',asphalt,0,.01,51,140,.06,8,4)
@@ -936,15 +938,6 @@ for idx in range(1,7):
 front_on=mat('Lit headlamp',(.9,.95,1),.18,emissive=(5,5,4))
 brake_on=mat('Lit brake lamp',(.85,.002,.001),.2,emissive=(1.35,.002,.001))
 tail_on=mat('Lit running tail lamp',(.48,.003,.002),.3,emissive=(.22,.001,.001))
-# Local-space lamps are instanced for service and spawned cars.
-for side in (-1,1):
-    box('LocalHeadlamp',front_on,side*.62,.70,-2.27,.42,.13,.025)
-    box('LocalTail',tail_on,side*.69,.92,2.25,.32,.11,.025)
-for k,(xx,zz) in enumerate(car_positions):
-    for side in (-1,1):
-        box('HeadlampGlow'+str(k),front_on,xx+side*.62,.70,zz-2.27,.42,.13,.025)
-        box('BrakeGlow'+str(k),brake_on,xx+side*.69,.92,zz+2.25,.32,.11,.025)
-        box('TailGlow'+str(k),tail_on,xx+side*.69,.92,zz+2.25,.32,.11,.025)
 gunmetal=mat('Weapon steel',(.045,.05,.055),.35,.8)
 for label,length in [('Pistol',.27),('Rifle',.72)]:
     box(label,gunmetal,0,0,-length*.5,.045,.06,length)
@@ -1002,19 +995,8 @@ for i in list(range(15))+list(range(24,28)):
     box('CargoFood'+str(i),workRed,0,0,0,.32,.28,.30)
     box('CargoKeys'+str(i),chrome,0,0,0,.16,.025,.10)
     box('CargoUniform'+str(i),police_blue,0,0,0,.50,.10,.35)
-# Amber front and rear indicators, shared by every vehicle.
-for side,label in ((-1,'Left'),(1,'Right')):
-    amber=mat('Indicator '+label,(1,.52,.008),.3,emissive=(.8,.34,.005))
-    for zz in (-2.17,2.17):
-        box('Indicator'+label,amber,side*.79,.70,zz,.16,.065,.045)
 for name,gm in groups.items():
-    if name not in ('PoliceLivery','BeaconRedMesh','BeaconBlueMesh','IndicatorLeft','IndicatorRight','LocalHeadlamp','LocalTail'):node(name,mesh(name,gm),scene=True)
-for i in list(range(15))+list(range(24,28)):
-    for side in ('Left','Right'):
-        node('Indicator'+str(i)+side,mesh('Indicator'+side,groups['Indicator'+side]),scene=True)
-for i in list(range(6,15))+list(range(24,28)):
-    node('ParkedHeadlamp'+str(i),mesh('LocalHeadlamp',groups['LocalHeadlamp']),scene=True)
-    node('ParkedTail'+str(i),mesh('LocalTail',groups['LocalTail']),scene=True)
+    if name not in ('PoliceLivery','BeaconRedMesh','BeaconBlueMesh','IndicatorLeft','IndicatorRight','LocalHeadlamp','LocalTail') and not name.startswith(('HeadlampGlow','BrakeGlow','TailGlow')):node(name,mesh(name,gm),scene=True)
 # First-person meshes use separate sleeves and skin for the civilian and DPS outfits.
 fpSkin=mat('View hands skin',(.55,.35,.235),.72)
 fpCivil=mat('View civilian sleeve',(.26,.28,.31),.94)
@@ -1087,6 +1069,46 @@ for outfit,sleeve in enumerate((fpCivil,fpUniform)):
     ellipsoid(name,hand,.031,-.032,.043,.032,.042,.066,16,10)
     for k in range(4):
         z=.001+k*.025
+        finger_segment(name,hand,(.043,-.032,z),(.009,-.038,z-.002),.013,.012)
+        finger_segment(name,hand,(.009,-.038,z-.002),(-.025,-.014,z-.003),.012,.010)
+        ellipsoid(name,hand,-.025,-.014,z-.003,.011,.012,.011,10,6)
+    finger_segment(name,hand,(.035,-.004,.072),(-.010,.019,.036),.018,.014)
+    ellipsoid(name,hand,-.010,.019,.036,.014,.014,.018,10,6)
+    node(name,mesh(name,groups[name]),scene=True)
+    third='ThirdFlashlightGrip'+str(outfit)
+    # The upper arm joins the shoulder of the third-person pose.
+    finger_segment(third,sleeve,(-.035,.28,.32),(.075,.02,.23),.083,.065)
+    ellipsoid(third,sleeve,.075,.02,.23,.064,.064,.064,14,9)
+    finger_segment(third,sleeve,(.075,.02,.23),(.040,-.055,.085),.064,.051)
+    finger_segment(third,fpCuff,(.040,-.055,.085),(.032,-.041,.075),.054,.049)
+    ellipsoid(third,hand,.031,-.032,.043,.032,.042,.066,16,10)
+    for k in range(4):
+        z=-.008+k*.027
+        finger_segment(third,hand,(.043,-.032,z),(.009,-.038,z-.002),.013,.012)
+        finger_segment(third,hand,(.009,-.038,z-.002),(-.025,-.014,z-.003),.012,.010)
+        ellipsoid(third,hand,-.025,-.014,z-.003,.011,.012,.011,10,6)
+    finger_segment(third,hand,(.035,-.004,.072),(-.010,.019,.036),.018,.014)
+    ellipsoid(third,hand,-.010,.019,.036,.014,.014,.018,10,6)
+    node(third,mesh(third,groups[third]),scene=True)
+# A handheld torch, pointing down the local negative Z axis.
+torchBody=mat('Flashlight anodized aluminium',(.075,.085,.09),.38,.68)
+torchLens=mat('Flashlight lens',(.68,.77,.79),.14,.32)
+finger_segment('Flashlight',torchBody,(0,0,.105),(0,0,-.115),.027,.029)
+finger_segment('Flashlight',torchBody,(0,0,-.10),(0,0,-.17),.029,.045)
+finger_segment('Flashlight',chrome,(0,0,-.17),(0,0,-.182),.045,.045)
+finger_segment('Flashlight',torchLens,(0,0,-.182),(0,0,-.184),.036,.036)
+finger_segment('Flashlight',rubber,(0,0,.105),(0,0,.116),.028,.028)
+for z in (-.088,-.062,-.036,-.010,.016,.042,.068):
+    finger_segment('Flashlight',rubber,(0,0,z),(0,0,z+.009),.030,.030)
+node('Flashlight',mesh('Flashlight',groups['Flashlight']),scene=True)
+for outfit,sleeve in enumerate((fpCivil,fpUniform)):
+    name='ViewFlashlightGrip'+str(outfit)
+    hand=fpGlove if outfit else fpSkin
+    finger_segment(name,sleeve,(.085,-.23,.17),(.040,-.055,.085),.078,.053)
+    finger_segment(name,fpCuff,(.040,-.055,.085),(.032,-.041,.075),.054,.049)
+    ellipsoid(name,hand,.031,-.032,.043,.032,.042,.066,16,10)
+    for k in range(4):
+        z=-.008+k*.027
         finger_segment(name,hand,(.043,-.032,z),(.009,-.038,z-.002),.013,.012)
         finger_segment(name,hand,(.009,-.038,z-.002),(-.025,-.014,z-.003),.012,.010)
         ellipsoid(name,hand,-.025,-.014,z-.003,.011,.012,.011,10,6)
@@ -1230,6 +1252,10 @@ def array_values(index,fmt):
     offset=view.get('byteOffset',0)+ac.get('byteOffset',0)
     stride=view.get('byteStride',struct.calcsize(fmt))
     return [struct.unpack_from(fmt,blob,offset+i*stride) for i in range(ac['count'])]
+def primitive_indices(prim,coords):
+    if 'indices' not in prim:return list(range(len(coords)))
+    ac=g['accessors'][prim['indices']]
+    return [v[0] for v in array_values(prim['indices'],{5121:'<B',5123:'<H',5125:'<I'}[ac['componentType']])]
 # Bake a seated character in vehicle-local space. Feet are above the
 # road surface and knees project forward into the footwell.
 def seated_pose(label,grip=False):
@@ -1355,16 +1381,98 @@ for i,xx in enumerate((-64,-58)):
         name='Yard'+str(i)+source
         extras.append(node(name,mesh(name,shifted)))
     models.instance('sedan','YardPolice'+str(i),(xx,0,64),rotation=(0,1,0,0),scale=(.975,1,.93),paint=(.72,.74,.72),extra=extras)
-# Door stripes are children of the hinges, so they open with the doors.
+# Project the livery onto each door skin in hinge space. The stripe follows
+# the hinge and the curved panel when the door opens or is damaged.
+def door_surface(car,suffix):
+    n=next(n for n in g['nodes'] if n.get('name')==car+'_door_'+suffix+'_body')
+    offset=n.get('translation',(0,0,0));scale=n.get('scale',(1,1,1))
+    triangles=[]
+    for prim in g['meshes'][n['mesh']]['primitives']:
+        p=[tuple(offset[k]+v[k]*scale[k] for k in range(3))
+           for v in array_values(prim['attributes']['POSITION'],'<fff')]
+        ids=primitive_indices(prim,p)
+        triangles.extend(tuple(p[t] for t in ids[i:i+3]) for i in range(0,len(ids),3))
+    return triangles
 for side,suffixes in ((1,('FL','RL')),(-1,('FR','RR'))):
     for suffix in suffixes:
+        triangles=door_surface('PoliceCar',suffix)
+        def surface_x(y,z):
+            hits=[]
+            for a,b,c in triangles:
+                den=(b[2]-c[2])*(a[1]-c[1])+(c[1]-b[1])*(a[2]-c[2])
+                if abs(den)<1e-10:continue
+                u=((b[2]-c[2])*(y-c[1])+(c[1]-b[1])*(z-c[2]))/den
+                v=((c[2]-a[2])*(y-c[1])+(a[1]-c[1])*(z-c[2]))/den
+                if u>=0 and v>=0 and u+v<=1:
+                    hits.append(u*a[0]+v*b[0]+(1-u-v)*c[0])
+            return (max(hits) if side>0 else min(hits)) if hits else None
+        z0,z1=(-1.19,-.045) if suffix[0]=='F' else (-.81,-.045)
+        grid=[]
+        for iz in range(33):
+            z=z0+(z1-z0)*iz/32;row=[]
+            for iy in range(4):
+                y=.09+.10*iy/3;x=surface_x(y,z)
+                row.append(None if x is None else (x+side*.003,y,z))
+            grid.append(row)
         label='DoorStripe'+suffix
-        box(label,police_blue,side*.067,.14,-.615 if suffix[0]=='F' else -.425,
-            .026,.11,1.18 if suffix[0]=='F' else .80)
+        for iz in range(32):
+            for iy in range(3):
+                pts=[grid[iz][iy],grid[iz+1][iy],grid[iz+1][iy+1],grid[iz][iy+1]]
+                if any(p is None for p in pts):continue
+                if side>0:pts.reverse()
+                quad(label,police_blue,*pts,norm=(side,0,0))
+        if label not in groups:raise ValueError('No projected door stripe: '+suffix)
         stripe_mesh=mesh(label,groups[label])
         for car in ('PoliceCar','CityPatrol','YardPolice0','YardPolice1'):
             door=next(n for n in g['nodes'] if n.get('name')==car+'_door_'+suffix)
             door.setdefault('children',[]).append(node(car+'_'+label,stripe_mesh))
+# Light states share the exact lens geometry and inherit the panel transform.
+# Amber is restricted to the outer portion of each lens.
+turn_on=mat('Amber turn indicator',(.95,.36,.008),.25,emissive=(1.6,.48,.008))
+vehicle_prefixes=([f'CarFallback{i}' for i in range(6)]+['PoliceCar']+
+                  [f'YardPolice{i}' for i in range(2)]+[f'SpawnCar{i}' for i in range(6)]+
+                  [f'CityCar{i}' for i in range(3)]+['CityPatrol']+
+                  [f'TrafficCar{i}' for i in range(3)])
+lamp_meshes={}
+for lamp,materials in [('Head', [front_on, None, front_on]),
+                       ('Tail', [tail_on, brake_on, None, tail_on, brake_on])]:
+    for side in ('L','R'):
+        source=next(n for n in g['nodes'] if n.get('name')=='PoliceCar_'+
+                    ('headlamp_lens_' if lamp=='Head' else 'taillamp_lens_')+side)
+        original=g['meshes'][source['mesh']]
+        states=(1,2,3) if lamp=='Head' else (1,2,3,4,5)
+        for state,material in zip(states,materials):
+            turn=state in ((2,3) if lamp=='Head' else (3,4,5))
+            parts=[]
+            for prim in original['primitives']:
+                p=copy.deepcopy(prim)
+                if not turn:
+                    p['material']=material;parts.append(p);continue
+                coords=array_values(p['attributes']['POSITION'],'<fff')
+                ids=primitive_indices(p,coords)
+                lo=min(v[0] for v in coords);hi=max(v[0] for v in coords)
+                # L is the positive-X side in the source model.
+                cutoff=lo+(hi-lo)*(.72 if side=='L' else .28)
+                bins=[[],[]]
+                for j in range(0,len(ids),3):
+                    ids3=ids[j:j+3];x=sum(coords[t][0] for t in ids3)/3
+                    outer=x>=cutoff if side=='L' else x<=cutoff
+                    bins[int(outer)].extend(ids3)
+                for which,indices in enumerate(bins):
+                    if not indices:continue
+                    q=copy.deepcopy(p)
+                    q['indices']=accessor(array.array('I',indices).tobytes(),'SCALAR',len(indices),5125,34963)
+                    if which:q['material']=turn_on
+                    elif material is not None:q['material']=material
+                    parts.append(q)
+            g['meshes'].append({'name':f'{lamp}{side}State{state}','primitives':parts})
+            lamp_meshes[lamp,side,state]=len(g['meshes'])-1
+        for car in vehicle_prefixes:
+            target=next(n for n in g['nodes'] if n.get('name')==car+'_'+
+                        ('headlamp_lens_' if lamp=='Head' else 'taillamp_lens_')+side)
+            for state in states:
+                target.setdefault('children',[]).append(
+                    node(f'{car}_{lamp}{side}State{state}',lamp_meshes[lamp,side,state]))
 models.instance('inspector','YardGuard',(0,0,0))
 models.instance('inspector','PlayerDisguise',(0,0,0))
 models.instance('inspector','Inspector')
@@ -1459,6 +1567,57 @@ for frame in range(9):
     root=next(i for i,n in enumerate(g['nodes']) if n.get('name')==source)
     g['scenes'][0]['nodes'].append(clone_officer_pose(root,source,'PlayerOfficer_'+suffix))
     g['scenes'][0]['nodes'].append(clone_officer_pose(root,source,'CityOfficer_'+suffix))
+# Remove the right arm from the standing/walking meshes used with a torch.
+# A separately articulated sleeve and gripping hand replace it at runtime.
+def torch_body(index,label):
+    original=g['nodes'][index]
+    n=copy.deepcopy(original);n['name']=label
+    if 'children' in n:
+        n['children']=[torch_body(c,label+'Part'+str(j)) for j,c in enumerate(original['children'])]
+    if 'mesh' in n:
+        model=copy.deepcopy(g['meshes'][n['mesh']]);parts=[]
+        for prim in model['primitives']:
+            coords=array_values(prim['attributes']['POSITION'],'<fff')
+            ids=primitive_indices(prim,coords)
+            kept=[]
+            for j in range(0,len(ids),3):
+                triangle=ids[j:j+3]
+                x,y,z=(sum(coords[t][k] for t in triangle)/3 for k in range(3))
+                if x>(.19 if y>1.05 else .215) and .68<y<1.405:continue
+                kept.extend(triangle)
+            if kept:
+                prim['indices']=accessor(array.array('I',kept).tobytes(),'SCALAR',len(kept),5125,34963)
+                parts.append(prim)
+        model['primitives']=parts
+        if parts:
+            g['meshes'].append(model);n['mesh']=len(g['meshes'])-1
+        else:n.pop('mesh')
+    g['nodes'].append(n)
+    return len(g['nodes'])-1
+for outfit,source in enumerate(('PlayerRoot','PlayerOfficer')):
+    for frame in range(9):
+        suffix='Idle' if frame==8 else 'Walk'+str(frame)
+        root=next(i for i,n in enumerate(g['nodes']) if n.get('name')==source+'_'+suffix)
+        g['scenes'][0]['nodes'].append(torch_body(root,f'FlashBody{outfit}_{frame}'))
+def torch_crouch(index,label,amount):
+    original=g['nodes'][index];n=copy.deepcopy(original);n['name']=label
+    if 'children' in n:
+        n['children']=[torch_crouch(c,label+'Part'+str(j),amount) for j,c in enumerate(original['children'])]
+    if 'mesh' in n:
+        model=copy.deepcopy(g['meshes'][n['mesh']])
+        for prim in model['primitives']:
+            coords=array_values(prim['attributes']['POSITION'],'<fff');p=[]
+            for x,y,z in coords:
+                h=max(0,min(1,y/.88));bend=math.sin(math.pi*h)
+                p.extend((x,y-.53*amount*h,z+amount*(.24*bend-.15*h)))
+            mins=[min(p[k::3]) for k in range(3)];maxs=[max(p[k::3]) for k in range(3)]
+            prim['attributes']['POSITION']=accessor(array.array('f',p).tobytes(),'VEC3',len(p)//3,5126,34962,(mins,maxs))
+        g['meshes'].append(model);n['mesh']=len(g['meshes'])-1
+    g['nodes'].append(n);return len(g['nodes'])-1
+for outfit in range(2):
+    root=next(i for i,n in enumerate(g['nodes']) if n.get('name')==f'FlashBody{outfit}_8')
+    for step in range(1,5):
+        g['scenes'][0]['nodes'].append(torch_crouch(root,f'FlashCrouch{outfit}_{step}',step/4))
 # Match paint primitives by name offline, including paint on the articulated doors.
 paintRows=[]
 for n in g['nodes']:
