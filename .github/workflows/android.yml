@@ -36,7 +36,7 @@ jobs:
       - name: Verify frame pacing and terrain queries
         run: |
           mkdir -p /tmp/game-java-check
-          javac -d /tmp/game-java-check app/src/main/java/ru/district/game/FramePacer.java app/src/main/java/ru/district/game/TerrainQueries.java tools/RuntimeChecks.java
+          javac -d /tmp/game-java-check app/src/main/java/ru/district/game/FramePacer.java app/src/main/java/ru/district/game/TerrainQueries.java app/src/main/java/ru/district/game/VehicleFootprint.java tools/RuntimeChecks.java
           java -cp /tmp/game-java-check ru.district.game.RuntimeChecks
       - name: Verify engine audio lifecycle
         run: |
