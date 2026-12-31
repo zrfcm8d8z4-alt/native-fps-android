@@ -1219,21 +1219,33 @@ for frame in range(9):
         model=copy.deepcopy(g['meshes'][n['mesh']])
         for prim in model['primitives']:
             coords=array_values(prim['attributes']['POSITION'],'<fff')
+            def smoothstep(a,b,v):
+                t=max(0.,min(1.,(v-a)/(b-a)))
+                return t*t*(3-2*t)
+            def joint(x,y):
+                side=1 if x>=0 else -1
+                leg=1-smoothstep(.57,.98,y)
+                # The hand stays rigidly attached to the forearm. Its weight
+                # does not fade out below the elbow.
+                arm=smoothstep(.16,.29,abs(x))*(1-smoothstep(1.37,1.52,y))
+                leg*=1-arm
+                pivot=(1.40*arm+.88*leg)/(arm+leg) if arm+leg>0 else .88
+                return phase*side*(.42*leg-.31*arm),pivot
             p=[]
             for x,y,z in coords:
-                side=1 if x>=0 else -1
-                leg=max(0,min(1,(.92-y)/.32))
-                arm=max(0,min(1,(abs(x)-.19)/.12))*max(0,min(1,(1.48-y)/.34))*max(0,min(1,(y-.75)/.22))
-                angle=phase*side*(.42*leg-.31*arm)
-                pivot=.88 if leg>0 else 1.40
-                if leg>0 or arm>0:
-                    dy=y-pivot
-                    ny=pivot+dy*math.cos(angle)-z*math.sin(angle)
-                    nz=dy*math.sin(angle)+z*math.cos(angle)
-                else:ny,nz=y,z
-                p.extend((x,ny,nz))
+                angle,pivot=joint(x,y)
+                dy=y-pivot
+                p.extend((x,pivot+dy*math.cos(angle)-z*math.sin(angle),
+                          dy*math.sin(angle)+z*math.cos(angle)))
             mins=[min(p[k::3]) for k in range(3)];maxs=[max(p[k::3]) for k in range(3)]
             prim['attributes']['POSITION']=accessor(array.array('f',p).tobytes(),'VEC3',len(p)//3,5126,34962,(mins,maxs))
+            if 'NORMAL' in prim['attributes']:
+                normals=array_values(prim['attributes']['NORMAL'],'<fff')
+                nn=[]
+                for (nx,ny,nz),(x,y,z) in zip(normals,coords):
+                    angle,_=joint(x,y)
+                    nn.extend((nx,ny*math.cos(angle)-nz*math.sin(angle),ny*math.sin(angle)+nz*math.cos(angle)))
+                prim['attributes']['NORMAL']=accessor(array.array('f',nn).tobytes(),'VEC3',len(nn)//3,5126,34962)
         g['meshes'].append(model);n['mesh']=len(g['meshes'])-1
 # Independent player copies share the inspector's posed meshes.
 def clone_officer_pose(index,old_prefix,new_prefix):

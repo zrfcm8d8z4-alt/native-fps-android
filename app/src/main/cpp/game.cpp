@@ -337,6 +337,98 @@ struct Game {
         auto mesh=std::unique_ptr<rcPolyMesh,decltype(&rcFreePolyMesh)>(rcAllocPolyMesh(),rcFreePolyMesh);
         if(mesh && rcBuildPolyMesh(&ctx,*cs,cfg.maxVertsPerPoly,*mesh))navPolys=mesh->npolys;
     }
+    // IDs 0..14 are vehicles, 15..17 traffic, 18..21 pedestrians,
+    // 22 the inspector and 23 the parking guard.
+    int grabbed=-1;
+    float grabX=0,grabY=0,grabZ=0,grabDepth=0,grabDX=0,grabDY=0,grabDZ=0;
+    bool trafficDetached[3]{};
+    BodyID grabBody(int id) const {
+        if(id==6)return policeBody;
+        if(id>=9)return spawned[id-9].body;
+        if(id>=7)return yardCars[id-7].body;
+        return cars[id].body;
+    }
+    void placeGrabbedVehicle(int id,float xx,float yy,float zz){
+        if(id<0||id>=15)return;
+        if(id==6){policeX=xx;policeZ=zz;}
+        else if(id>=9){spawned[id-9].x=xx;spawned[id-9].z=zz;}
+        else if(id>=7){yardCars[id-7].x=xx;yardCars[id-7].z=zz;}
+        else{cars[id].x=xx;cars[id].z=zz;pushVX[id]=pushVZ[id]=0;}
+        float a,z0,x0;vehiclePose(id,x0,z0,a);
+        physics.GetBodyInterface().SetPositionAndRotation(grabBody(id),RVec3(xx,yy,zz),
+            Quat::sRotation(Vec3::sAxisY(),-a),EActivation::DontActivate);
+    }
+    bool grabSelect(float ox,float oy,float oz,float dx,float dy,float dz){
+        if(grabbed>=0)return false;
+        float limit=22.f,best=limit;
+        float wall=ray(ox,oy,oz,dx*limit,dy*limit,dz*limit)*limit;
+        int selected=-1;float cx=0,cy=0,cz=0;
+        auto test=[&](int id,float x,float y,float z,float a,float hw,float hh,float hl){
+            float c=std::cos(a),sn=std::sin(a);
+            float o[3]={(ox-x)*c+(oz-z)*sn,oy-y,(ox-x)*sn-(oz-z)*c};
+            float v[3]={dx*c+dz*sn,dy,dx*sn-dz*c},h[3]={hw,hh,hl};
+            float lo=0,hi=limit;
+            for(int j=0;j<3;j++){
+                if(std::abs(v[j])<.00001f){if(std::abs(o[j])>h[j])return;continue;}
+                float t1=(-h[j]-o[j])/v[j],t2=(h[j]-o[j])/v[j];
+                if(t1>t2)std::swap(t1,t2);
+                lo=std::max(lo,t1);hi=std::min(hi,t2);
+                if(lo>hi)return;
+            }
+            if(hi<0||lo>=best||lo>wall+.45f)return;
+            selected=id;best=lo;cx=x;cy=y;cz=z;
+        };
+        for(int i=0;i<15;i++){
+            if(!vehicleExists(i)||(inCar&&activeCar==i))continue;
+            float x0,z0,a;vehiclePose(i,x0,z0,a);
+            test(i,x0,groundHeight(x0,z0)+.72f,z0,a,1.08f,.75f,2.4f);
+        }
+        for(int i=0;i<3;i++){auto q=trafficPose[i];test(15+i,q.x,groundHeight(q.x,q.z)+.72f,q.z,q.yaw,1.08f,.75f,2.4f);}
+        if(npcReady)for(int i=0;i<4;i++){float x0=npcPositions[2*i],z0=npcPositions[2*i+1];test(18+i,x0,groundHeight(x0,z0)+.95f,z0,0,.32f,.92f,.32f);}
+        if(officerX>-900)test(22,officerX,groundHeight(officerX,officerZ)+.95f,officerZ,0,.32f,.92f,.32f);
+        test(23,guardX,groundHeight(guardX,guardZ)+.95f,guardZ,0,.32f,.92f,.32f);
+        if(selected<0)return false;
+        grabbed=selected;grabX=cx;grabY=cy;grabZ=cz;
+        grabDepth=std::clamp((cx-ox)*dx+(cy-oy)*dy+(cz-oz)*dz,1.5f,20.f);
+        grabDX=cx-(ox+dx*grabDepth);grabDY=cy-(oy+dy*grabDepth);grabDZ=cz-(oz+dz*grabDepth);
+        if(grabbed==6||grabbed==22){driveAnchorValid=false;driveFailures=0;officerPath=WalkRoute{};}
+        return true;
+    }
+    void grabMove(float ox,float oy,float oz,float dx,float dy,float dz){
+        if(grabbed<0)return;
+        float xx=std::clamp(ox+dx*grabDepth+grabDX,-68.f,68.f);
+        float zz=std::clamp(oz+dz*grabDepth+grabDZ,-68.f,68.f);
+        float floor=groundHeight(xx,zz)+(grabbed<18?.72f:.95f);
+        float yy=std::clamp(oy+dy*grabDepth+grabDY,floor,60.f);
+        grabX=xx;grabY=yy;grabZ=zz;
+        if(grabbed<15)placeGrabbedVehicle(grabbed,xx,yy,zz);
+        else if(grabbed<18)trafficPose[grabbed-15].x=xx,trafficPose[grabbed-15].z=zz;
+        else if(grabbed<22){npcPositions[(grabbed-18)*2]=xx;npcPositions[(grabbed-18)*2+1]=zz;}
+        else if(grabbed==22){officerX=xx;officerZ=zz;}
+        else{guardX=xx;guardZ=zz;}
+    }
+    void grabRelease(){
+        if(grabbed<0)return;
+        int id=grabbed;grabbed=-1;
+        if(id<15){
+            float vx,vz,a;vehiclePose(id,vx,vz,a);
+            float xx=grabX,zz=grabZ;
+            bool clear=policeClear(xx,zz,a,id);
+            for(int ring=1;!clear&&ring<=12;ring++)for(int k=0;k<16&&!clear;k++){
+                float angle=k*6.2831853f/16;
+                float px=grabX+ring*.5f*std::cos(angle),pz=grabZ+ring*.5f*std::sin(angle);
+                if(policeClear(px,pz,a,id)){xx=px;zz=pz;clear=true;}
+            }
+            placeGrabbedVehicle(id,xx,groundHeight(xx,zz)+.68f,zz);
+        }
+        else if(id<18){
+            int i=id-15;const auto &path=trafficPathFor(i);
+            float d=path.nearest(grabX,grabZ);auto q=trafficLanePose(path.at(d));
+            if(std::hypot(q.x-grabX,q.z-grabZ)<1.f){trafficDistance[i]=d;trafficDetached[i]=false;}
+            else trafficDetached[i]=true;
+        }else if(id==22){officerPath=WalkRoute{};}
+        else if(id==23){guardPath=WalkRoute{};guardReturnStage=0;}
+    }
     float ray(float px,float py,float pz,float dx,float dy,float dz) const {
         RRayCast r(RVec3(px,py,pz),Vec3(dx,dy,dz));RayCastResult hit;
         if(physics.GetNarrowPhaseQuery().CastRay(r,hit))return hit.mFraction;
@@ -493,6 +585,9 @@ struct Game {
     bool guardChasing=false;
     int guardReturnStage=0, parkedPost=-1;
     float chaseFootTime=0,driveStuck=0,driveCurve=0;
+    float driveWatch=0,driveAnchorX=0,driveAnchorZ=0,reverseLeft=0,recoveryLeft=0;
+    int driveFailures=0;
+    bool driveAnchorValid=false;
     bool parkingApproach=false;
     float patrolWatchTime=0,patrolWatchDistance=-1,patrolPause=0,parkingWatch=0,parkingBest=1e9f;
     float patrolSampleTime=0,patrolNearest=0;
@@ -531,7 +626,7 @@ struct Game {
         wanted=std::min(12,wanted+amount);
         violationCooldown=7;if(policeState!=2 && policeState!=4)policeState=1;stopTimer=0;
     }
-    bool policeClear(float px,float pz,float angle) const {
+    bool policeClear(float px,float pz,float angle,int ignore=6) const {
         if(std::abs(px)>65 || std::abs(pz)>65)return false;
         float sx=std::sin(angle),sz=-std::cos(angle),rx=std::cos(angle),rz=std::sin(angle);
         auto overlaps=[&](float bx,float bz,float hw,float hl){
@@ -555,10 +650,12 @@ struct Game {
             return axis(rx,rz)&&axis(sx,sz)&&axis(brx,brz)&&axis(bsx,bsz);
         };
         for(int i=0;i<carCount;i++){
-            if(inCar && i==activeCar)continue;
+            if(i==ignore || (inCar && i==activeCar))continue;
             if(carOverlap(cars[i].x,cars[i].z,cars[i].yaw))return false;
         }
-        for(int i=0;i<6;i++)if(spawned[i].exists&&!(inCar&&activeCar==9+i)&&carOverlap(spawned[i].x,spawned[i].z,spawned[i].yaw))return false;
+        for(int i=0;i<6;i++)if(ignore!=9+i&&spawned[i].exists&&!(inCar&&activeCar==9+i)&&carOverlap(spawned[i].x,spawned[i].z,spawned[i].yaw))return false;
+        for(int i=0;i<2;i++)if(ignore!=7+i&&!(inCar&&activeCar==7+i)&&carOverlap(yardCars[i].x,yardCars[i].z,yardCars[i].yaw))return false;
+        if(ignore!=6 && !(inCar&&activeCar==6) && carOverlap(policeX,policeZ,policeYaw))return false;
         if(inCar && carOverlap(carX,carZ,carYaw))return false;
         if(npcReady)for(int i=0;i<4;i++)if(npcFall[i]<=0&&overlaps(npcPositions[i*2],npcPositions[i*2+1],.32f,.32f))return false;
         if(overlaps(guardX,guardZ,.32f,.32f))return false;
@@ -578,37 +675,70 @@ struct Game {
             return TrafficPoint{x+(std::cos(yaw)-std::cos(next))/curvature,
                                 z-(std::sin(next)-std::sin(yaw))/curvature,next};
         };
+        // A three-second displacement window catches both stationary cars and
+        // repeated circles. Recovery has a bounded reverse phase.
+        if(!driveAnchorValid){driveAnchorX=policeX;driveAnchorZ=policeZ;driveAnchorValid=true;}
+        driveWatch+=dt;
+        if(driveWatch>=3.f){
+            float displacement=std::hypot(policeX-driveAnchorX,policeZ-driveAnchorZ);
+            if(displacement<2.5f){
+                driveFailures=std::min(4,driveFailures+1);
+                reverseLeft=2.f;recoveryLeft=5.f;driveStuck=1.f;
+            }else if(displacement>6.f)driveFailures=0;
+            driveAnchorX=policeX;driveAnchorZ=policeZ;driveWatch=0;
+        }
+        // Rejoin a road in its travel direction before resuming pursuit.
+        if(recoveryLeft>0 && driveFailures>0){
+            static const TrafficPath cross(true);
+            float bestRoute=1e20f,wx=tx,wz=tz;
+            for(const TrafficPath *path : {&trafficPath(),&cross}){
+                float nearest=path->nearest(policeX,policeZ);
+                auto entry=path->at(nearest);
+                auto waypoint=path->at(nearest+8.f+driveFailures*3.f);
+                float score=std::hypot(entry.x-policeX,entry.z-policeZ)
+                    +std::hypot(waypoint.x-tx,waypoint.z-tz)
+                    +2.f*std::abs(std::remainder(entry.yaw-policeYaw,6.2831853f));
+                if(score<bestRoute){bestRoute=score;wx=waypoint.x;wz=waypoint.z;}
+            }
+            if(std::hypot(wx-policeX,wz-policeZ)>2.f){tx=wx;tz=wz;}
+            recoveryLeft=std::max(0.f,recoveryLeft-dt);
+        }
         float best=1e20f,chosen=0,dir=1;
         bool found=false;
         for(float direction:{1.f,-1.f}){
-            if(direction<0 && driveStuck<.65f)continue;
+            // Reverse is also considered immediately if no forward arc fits.
+            if(direction>0 && reverseLeft>0)continue;
             for(float curve:{0.f,.12f,-.12f,.25f,-.25f,.36f,-.36f}){
-                bool clear=true;
-                TrafficPoint end{policeX,policeZ,policeYaw};
-                float horizon=direction>0?3.5f:2.f;
-                for(int k=1;k<=8;k++){
-                    auto q=advance(policeX,policeZ,policeYaw,curve,direction*horizon*k/8);
-                    if(!policeClear(q.x,q.z,q.yaw)){clear=false;break;}
-                    end=q;
+                for(float horizon: {direction>0?3.5f:2.f,.65f}){
+                    bool clear=true;
+                    TrafficPoint end{policeX,policeZ,policeYaw};
+                    for(int k=1;k<=8;k++){
+                        auto q=advance(policeX,policeZ,policeYaw,curve,direction*horizon*k/8);
+                        if(!policeClear(q.x,q.z,q.yaw,6)){clear=false;break;}
+                        end=q;
+                    }
+                    if(!clear)continue;
+                    float target=std::atan2(tx-end.x,-(tz-end.z));
+                    float heading=std::abs(std::remainder(target-end.yaw,6.2831853f));
+                    float score=std::hypot(tx-end.x,tz-end.z)+heading*.75f+
+                        std::abs(curve-driveCurve)*.8f+(direction<0?1.4f:0.f)
+                        +(horizon<1.f?1.f:0.f);
+                    if(score<best){best=score;chosen=curve;dir=direction;found=true;}
                 }
-                if(!clear)continue;
-                float target=std::atan2(tx-end.x,-(tz-end.z));
-                float heading=std::abs(std::remainder(target-end.yaw,6.2831853f));
-                if(direction<0)heading=0;
-                float score=std::hypot(tx-end.x,tz-end.z)+heading*.75f+
-                    std::abs(curve-driveCurve)*.8f+(direction<0?1.4f:0.f);
-                if(score<best){best=score;chosen=curve;dir=direction;found=true;}
             }
+            if(found && direction>0)break;
         }
-        if(!found){driveStuck+=dt;return;}
+        if(!found){driveStuck+=dt;reverseLeft=0;return;}
+        if(dir<0 && reverseLeft<=0)reverseLeft=1.2f;
+        if(reverseLeft>0)reverseLeft=std::max(0.f,reverseLeft-dt);
         float curve=driveCurve+std::clamp(chosen-driveCurve,-.9f*dt,.9f*dt);
         float distance=dir*std::min(pace*dt,1.f);
         auto q=advance(policeX,policeZ,policeYaw,curve,distance);
-        if(!policeClear(q.x,q.z,q.yaw)){
+        if(!policeClear(q.x,q.z,q.yaw,6)){
             q=advance(policeX,policeZ,policeYaw,chosen,distance);
             curve=chosen;
         }
-        if(policeClear(q.x,q.z,q.yaw)){
+        if(policeClear(q.x,q.z,q.yaw,6)){
             policeX=q.x;policeZ=q.z;policeYaw=q.yaw;driveCurve=curve;
             driveStuck=dir<0?driveStuck+dt:0;
         }else driveStuck+=dt;
@@ -818,6 +948,7 @@ struct Game {
     }
     void trafficStep(float dt){
         for(int i=0;i<3;i++){
+            if(grabbed==15+i || trafficDetached[i])continue;
             const auto &path=trafficPathFor(i);
             auto p=trafficLanePose(path.at(trafficDistance[i]));float speed=trafficSpeed[i];
             auto slow=[&](float x,float z,float width=2.1f){
@@ -1073,7 +1204,20 @@ struct Game {
             policeState=4;return;
         }
         float dist=std::hypot(tx-policeX,tz-policeZ);
-        if(dist>6.f)policeDriveTo(tx,tz,std::min(13.f,4.f+dist*.45f),dt);
+        if(dist>6.f){
+            policeDriveTo(tx,tz,std::min(13.f,4.f+dist*.45f),dt);
+            if(driveFailures>=2){
+                for(float side:{-1.f,1.f}){
+                    float ox=policeX+side*1.72f*std::cos(policeYaw);
+                    float oz=policeZ+side*1.72f*std::sin(policeYaw);
+                    if(walkClear(ox,oz)){
+                        officerX=ox;officerZ=oz;officerYaw=std::atan2(tx-ox,-(tz-oz));
+                        policeState=2;officerPath=WalkRoute{};chaseFootTime=stopTimer=0;
+                        driveFailures=0;driveAnchorValid=false;reverseLeft=0;return;
+                    }
+                }
+            }
+        }
         else if(!inCar || std::abs(carVelocity)<1.8f){
             stopTimer+=dt;
             if(stopTimer>.55f){
@@ -1349,7 +1493,9 @@ struct Game {
         }
         pitch=std::clamp(pitch-lookY*.0035f,-.95f,.75f);
         const float sy=std::sin(yaw),cy=std::cos(yaw);
-        policeStep(dt);
+        if(grabbed==6||grabbed==22||grabbed==23){
+            trafficStep(dt);
+        }else policeStep(dt);
         if(policeState==3)carVelocity=0;
         crouchPose += ((crouch&&!inCar?1.f:0.f)-crouchPose)*(1.f-std::exp(-11.f*dt));
         float eyeX=x,eyeY=1.68f-.63f*crouchPose+jumpY,eyeZ=z;
@@ -1405,6 +1551,9 @@ struct Game {
         out[64]=officerX;out[65]=officerZ;out[66]=officerYaw;
         for(int i=0;i<6;i++){out[67+i]=paint[i];out[73+i]=noseDamage[i];out[79+i]=tailDamage[i];}
         out[130]=float(nearbyVehicle(false)+1);out[131]=float(nearbyVehicle(true)+1);
+        out[260]=float(grabbed+1);
+        out[261]=grabX;out[262]=grabY;out[263]=grabZ;
+        out[264]=grabbed<0?0.f:std::max(0.f,grabY-groundHeight(grabX,grabZ)-(grabbed<18?.72f:.95f));
         out[244]=inCar?steering:0;
         out[59]=inCar?bodyRoll:0;out[60]=inCar?bodyPitch:0;
         out[28]=static_cast<float>(activeCar);out[47]=static_cast<float>(money);
@@ -1430,9 +1579,9 @@ extern "C" JNIEXPORT jlong JNICALL Java_ru_district_game_MainActivity_nativeCrea
     return reinterpret_cast<jlong>(new Game(boxes));
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeStep(JNIEnv* env,jclass,jlong ptr,jfloat dt,jfloat side,jfloat forward,jfloat dx,jfloat dy,jboolean sprint,jboolean third,jboolean enter,jint flags,jfloatArray output){
-    if(!ptr)return;float result[260]{};
+    if(!ptr)return;float result[265]{};
     reinterpret_cast<Game*>(ptr)->step(dt,side,forward,dx,dy,sprint,third,enter,flags,result);
-    env->SetFloatArrayRegion(output,0,std::min<jsize>(260,env->GetArrayLength(output)),result);
+    env->SetFloatArrayRegion(output,0,std::min<jsize>(265,env->GetArrayLength(output)),result);
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong ptr){
     delete reinterpret_cast<Game*>(ptr);
@@ -1536,6 +1685,16 @@ extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeV
 }
 
 
+
+extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeGrab(
+    JNIEnv*,jclass,jlong ptr,jint action,jfloat ox,jfloat oy,jfloat oz,jfloat dx,jfloat dy,jfloat dz){
+    if(!ptr)return false;
+    auto &g=*reinterpret_cast<Game*>(ptr);
+    if(action==0)return g.grabSelect(ox,oy,oz,dx,dy,dz);
+    if(action==1)g.grabMove(ox,oy,oz,dx,dy,dz);
+    if(action==2)g.grabRelease();
+    return g.grabbed>=0;
+}
 
 extern "C" JNIEXPORT jfloatArray JNICALL Java_ru_district_game_MainActivity_nativeTeleport(
     JNIEnv* env,jclass,jlong ptr,jfloat tx,jfloat tz,jfloat yaw,jboolean apply){
