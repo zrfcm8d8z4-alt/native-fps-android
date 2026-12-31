@@ -78,6 +78,49 @@ struct SupportWatch {
     }
     void reset(){elapsed=anchor=0;requested=false;}
 };
+
+// Estimate arrival time in seconds. A nearby officer on foot can arrive
+// before a distant vehicle; a vehicle remains useful across the district.
+inline float responseArrival(float targetDistance,float footSpeed,bool hasCar,
+                             bool onFoot,float distanceToCar){
+    float walk=std::max(0.f,targetDistance)/std::max(1.f,footSpeed);
+    if(!hasCar)return walk;
+    float returnToCar=onFoot?std::max(0.f,distanceToCar)/2.8f+1.5f:0.f;
+    float drive=returnToCar+2.5f+std::max(0.f,targetDistance)/5.2f;
+    return std::min(walk,drive);
+}
+
+// Measure progress over time, including detours. A slow approach is not a stall.
+struct ResponseRecovery {
+    float elapsed=0, best=0, checkpoint=0, stalled=0, retry=0, unavailable=0;
+    float sinceTransfer=0;
+    unsigned attempted=0;
+    bool initialized=false;
+    bool tick(float dt,float distance,bool active){
+        if(!active || !std::isfinite(distance)){reset();return false;}
+        dt=std::max(0.f,dt);sinceTransfer+=dt;
+        if(!initialized){initialized=true;best=checkpoint=distance;}
+        best=std::min(best,distance);elapsed+=dt;retry=std::max(0.f,retry-dt);
+        if(checkpoint-best>=3.f){checkpoint=best;stalled=elapsed=0;unavailable=0;attempted=0;}
+        if(elapsed>=15.f){stalled+=elapsed;elapsed=0;}
+        return stalled>=15.f && retry<=0;
+    }
+    void requested(bool sent,float dt){
+        retry=sent?15.f:6.f;
+        if(sent){stalled=elapsed=unavailable=0;initialized=false;}
+        else unavailable+=std::max(0.f,dt);
+    }
+    void transferred(int from){
+        if(from>=0&&from<4)attempted|=1u<<from;
+        elapsed=stalled=unavailable=sinceTransfer=0;retry=15.f;initialized=false;
+    }
+    unsigned exclusions(){
+        if(sinceTransfer>=60.f){attempted=0;sinceTransfer=0;}
+        return attempted;
+    }
+    bool lastResort(bool anyoneCapable) const {return !anyoneCapable && unavailable>=180.f;}
+    void reset(){*this=ResponseRecovery{};}
+};
 }
 namespace district {
 // Distances are measured to the outside of each door in vehicle-local space.

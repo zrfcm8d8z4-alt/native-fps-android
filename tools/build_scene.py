@@ -483,7 +483,6 @@ for side in (-1,1):
 # Parked traffic police vehicle, original generic livery.
 colliders.append((-9.4,.68,6,2.05,1.36,4.55))
 police_blue=mat('Police blue stripe',(.025,.12,.55),.32)
-police_mark=sign('ДПС',(235,235,230),(15,45,130))
 box('PoliceLivery',black,-9.4,1.437,6,1.12,.07,.29)
 for xx in (-9.8,-9.0):
     box('PoliceLivery',rubber,xx,1.391,6,.16,.045,.22)
@@ -499,7 +498,6 @@ for side,lens,led,name in [(-1,bar_red,led_red,'BeaconRedMesh'),(1,bar_blue,led_
             box(name,led,bx+(k-2)*.095,1.528,6+zz,.073,.075,.014)
     box(name,led,bx+side*.269,1.528,6,.014,.075,.20)
 box('PoliceLivery',black,-9.4,1.528,6,.045,.13,.28)
-face_panel('PoliceLivery',police_mark,-9.4,.74,8.27,.55,.18,1)
 # Neighboring quarter, connected to the existing main road.
 box('NewQuarter',asphalt,0,.01,51,140,.06,8,4)
 for side in (-1,1):
@@ -749,7 +747,6 @@ for idx in range(1,7):
             box(group,interiorwall,xx+side*1.6,2.2,3.75,.18,2.2,.18,solid=True)
             box(group,steel,xx+side*1.49,1.85,3.65,.06,1.4,.08)
         box(group,interiorwall,xx,2.9,3.75,3.3,.8,.18,solid=True)
-        box(group,steel,xx,2.52,3.65,3,.06,.08)
         # Full-width secure partition, with a locked staff-only steel door.
         box(group,interiorwall,xx-3.3,1.7,3.75,3.4,3.4,.20,solid=True)
         box(group,interiorwall,xx+2.35,1.7,3.75,1.4,3.4,.20,solid=True)
@@ -888,10 +885,10 @@ for idx in range(1,7):
         # Ceramic skirting, painted wall panels and notice boards.
         for zz in (-4.86,4.86):
             box(group,trim,xx,.15,zz,9.6,.24,.055)
-            box(group,steel,xx,1.03,zz,9.6,.035,.045)
+            if idx!=5: box(group,steel,xx,1.03,zz,9.6,.035,.045)
         for dx in (-4.86,4.86):
             box(group,trim,xx+dx,.15,0,.055,.24,9.6)
-            box(group,steel,xx+dx,1.03,0,.045,.035,9.6)
+            if idx!=5: box(group,steel,xx+dx,1.03,0,.045,.035,9.6)
         for dx in (-3.8,-2.6):
             box(group,trim,xx+dx,1.9,-4.83,1.05,1.25,.06)
             box(group,paper,xx+dx,1.9,-4.79,.94,1.14,.035)
@@ -1520,7 +1517,7 @@ for frame in range(9):
                 leg=1-smoothstep(.57,.98,y)
                 # The hand stays rigidly attached to the forearm. Its weight
                 # does not fade out below the elbow.
-                arm=smoothstep(.16,.29,abs(x))*(1-smoothstep(1.37,1.52,y))
+                arm=smoothstep(.16,.29,abs(x))*(1-smoothstep(1.37,1.52,y))*smoothstep(.93,1.14,y)
                 leg*=1-arm
                 pivot=(1.40*arm+.88*leg)/(arm+leg) if arm+leg>0 else .88
                 return phase*side*(.42*leg-.31*arm),pivot
@@ -1589,7 +1586,7 @@ for i in range(6,8):
     g['scenes'][0]['nodes'].append(clone_officer_pose(officer_seat,'SeatedOfficer','ExitSeat'+str(i)))
 # Station inspector uses the existing uniform and a purely visual held prop.
 # Three poses share the same source skin and retain its materials.
-for pose,frame in enumerate((2,6,8)):
+for pose,frame in enumerate(range(9)):
     suffix='Idle' if frame==8 else 'Walk'+str(frame)
     source='OfficerWalk_'+suffix
     root=next(i for i,n in enumerate(g['nodes']) if n.get('name')==source)
@@ -1604,11 +1601,14 @@ for pose,frame in enumerate((2,6,8)):
             for x,y,z in coords:
                 def smooth(a,b,v):
                     t=max(0.,min(1.,(v-a)/(b-a)));return t*t*(3-2*t)
-                w=smooth(.15,.27,abs(x))*(1-smooth(1.35,1.49,y))*smooth(.55,.75,y)
+                w=smooth(.15,.27,abs(x))*(1-smooth(1.35,1.49,y))*smooth(.93,1.14,y)
                 a=.95*w;dy=y-1.40
                 yy=1.40+dy*math.cos(a)-z*math.sin(a)
                 zz=dy*math.sin(a)+z*math.cos(a)
-                xx=x-math.copysign(.08*w,x)
+                hand=1-smooth(1.05,1.30,y)
+                xx=x-math.copysign((.08+.09*hand)*w,x)
+                yy+=.12*hand*w
+                zz+=.12*hand*w
                 outp.extend((xx,yy,zz))
             mins=[min(outp[k::3]) for k in range(3)];maxs=[max(outp[k::3]) for k in range(3)]
             prim['attributes']['POSITION']=accessor(array.array('f',outp).tobytes(),'VEC3',len(outp)//3,5126,34962,(mins,maxs))
@@ -1674,7 +1674,11 @@ plate_cars=([f'CarFallback{i}' for i in range(6)]+['PoliceCar']+
             [f'TrafficCar{i}' for i in range(3)]+[f'CityCar{i}' for i in range(3)]+['CityPatrol'])
 def russian_plate(text,region):
     img=Image.new('RGB',(1024,224),(235,237,230));d=ImageDraw.Draw(img)
-    font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',145)
+    size=145
+    while True:
+        font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',size)
+        if font.getlength(text)<=730 or size<=90: break
+        size-=2
     small=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',72)
     tiny=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',29)
     d.rounded_rectangle((5,5,1018,218),radius=13,outline=(31,33,32),width=7)
@@ -1691,8 +1695,9 @@ for k,car in enumerate(plate_cars):
     pm=russian_plate(code,('77','50','97','90')[k%4])
     pg='NumberPlate'+str(k)
     for side in (-1,1):
-        box(pg,black,0,.54,side*2.445,.565,.145,.018)
-        face_panel(pg,pm,0,.54,side*2.457,.52,.112,side)
+        y=.71 if side<0 else .54
+        box(pg,black,0,y,side*2.445,.565,.145,.018)
+        face_panel(pg,pm,0,y,side*2.457,.52,.112,side)
     root=next(n for n in g['nodes'] if n.get('name')==car)
     placed=g['nodes'][root['children'][0]]
     placed.setdefault('children',[]).append(node(pg,mesh(pg,groups[pg])))
