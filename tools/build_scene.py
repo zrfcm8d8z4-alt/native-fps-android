@@ -339,7 +339,7 @@ def leaf(group,center,scale,m):
     A=(x-ux*scale,y-uy*scale,z-uz*scale);B=(x+vx*scale*.56,y+vy*scale*.56,z+vz*scale*.56)
     C=(x+ux*scale,y+uy*scale,z+uz*scale);D=(x-vx*scale*.56,y-vy*scale*.56,z-vz*scale*.56);M=(x,y+scale*.23,z)
     tri(group,m,[A,B,M]);tri(group,m,[B,C,M]);tri(group,m,[C,D,M]);tri(group,m,[D,A,M])
-for i,(x,z) in enumerate([(12,31),(-12,33),(12,23),(-12,22),(12,12),(-13,10),(15,-4),(-13,-3),(15,-24),(-15,-27),(13,42),(-13,44),(40,12),(-42,10),(40,-23),(-41,-22),(-13,-42),(13,-42)]):
+for i,(x,z) in enumerate([(12,31),(-12,33),(12,23),(-12,22),(12,12),(-13,10),(15,-4),(-13,-3),(15,-24),(-15,-27),(13,42),(-13,44),(40,12),(-42,10),(-41,-22),(-13,-42),(13,-42)]):
     group='Trees'+str(i//3);ht=random.uniform(4.7,6.6)
     branch(group,(x,0,z),(x+.10,ht*.90,z-.08),.21,.035,12)
     colliders.append((x,1.25,z,.55,2.5,.55))
@@ -386,38 +386,78 @@ for k,(cx,cz) in enumerate([(9.4,32),(-9.4,26),(9.4,18),(-9.4,12),(9.4,-1),(-9.4
         for j in range(22):
             zz=cz+random.uniform(-1.6,1.6);yy=random.uniform(.38,.57);xx=cx+side*.946
             quad('CarDust'+str(k),dust,(xx,yy,zz),(xx,yy+.018,zz+.04),(xx,yy+.023,zz+.15),(xx,yy,zz+.12))
-# Russian Lukoil-style filling station.
+# Lukoil station, set back from the cross street. The entrance connects to
+# the forecourt without putting dispensers or canopy columns on a traffic lane.
 concrete=mat('Station concrete',(.34,.35,.33),.83,texture=grains((145,143,134),'concrete'))
 stationGreen=mat('Lukoil red fascia',(.72,.025,.045),.42,.15)
 stationSign=sign('ЛУКОЙЛ',(177,18,35))
-box('FillingStation',concrete,47,.025,-11,20,.10,16,2)
-box('FillingStation',asphalt,26,.012,-22,42,.065,5,4)
+def panel_texture(kind):
+    img=Image.new('RGB',(512,512));pix=img.load();rng=random.Random(925 if kind=='tile' else 162)
+    for y in range(512):
+        for x in range(512):
+            d=rng.gauss(0,3.2)
+            if kind=='tile':
+                seam=x%128<3 or y%128<3
+                base=(113,119,119) if seam else (192,194,185)
+            else:
+                seam=y%128<2
+                base=(104,112,119) if seam else (153,161,165)
+            pix[x,y]=tuple(max(0,min(255,int(c+d))) for c in base)
+    return tex(jpg(img))
+ceramic=mat('Glazed ceramic tile',(.80,.80,.77),.44,texture=panel_texture('tile'))
+painted=mat('Powder coated panels',(.67,.70,.72),.62,.12,texture=panel_texture('metal'))
+box('FillingStation',concrete,47,.025,-26,20,.10,16,2)
+box('FillingStation',asphalt,40,.012,-21.5,5,.065,9,4)
 for xx in (39,55):
-    for zz in (-17,-5):
-        box('FillingStation',white,xx,1.65,zz,.24,3.3,.24,solid=True)
-box('FillingStation',white,47,3.45,-11,17,.28,13)
-box('FillingStation',stationGreen,47,3.65,-11,17.2,.30,13.2)
-face_panel('FillingStation',stationSign,47,3.59,-4.375,3.2,.34,1)
+    for zz in (-32,-20):
+        box('FillingStation',painted,xx,1.65,zz,.24,3.3,.24,solid=True)
+        box('FillingStation',steel,xx,.18,zz,.43,.24,.43)
+        box('FillingStation',yellow,xx,.42,zz,.26,.10,.26)
+box('FillingStation',painted,47,3.45,-26,17,.28,13)
+box('FillingStation',stationGreen,47,3.65,-26,17.2,.30,13.2)
+face_panel('FillingStation',stationSign,47,3.65,-19.38,3.2,.32,1)
+for xx in (41,43,45,47,49,51,53):
+    box('FillingStation',steel,xx,3.29,-26,.045,.04,12)
 for i,xx in enumerate((43.5,50.5)):
-    box('FillingStation',curb,xx,.13,-11,1.0,.12,1.8)
-    box('FillingStation',white,xx,.93,-11,.72,1.55,.62,solid=True)
-    box('FillingStation',black,xx,1.28,-10.68,.51,.31,.035)
-    box('FillingStation',stationGreen,xx,.70,-10.68,.66,.29,.035)
-    box('FillingStation',rubber,xx+.43,.92,-11,.055,.9,.07)
-    face_panel('FillingStation',sign(str(i+1),(177,18,35)),xx,1.55,-10.66,.35,.25,1)
-box('FillingStation',white,37,2.0,-4,.85,4,.32)
-box('FillingStation',stationGreen,37,3.75,-4,.9,.5,.36)
-face_panel('FillingStation',stationSign,37,3.75,-3.80,.8,.34,1)
+    zz=-26
+    box('FillingStation',curb,xx,.13,zz,1.0,.12,1.8)
+    box('FillingStation',white,xx,.93,zz,.72,1.55,.62,solid=True)
+    for facing in (-1,1):
+        front=zz+facing*.325
+        box('FillingStation',black,xx,1.28,front,.55,.34,.035)
+        face_panel('FillingStation',sign('000.00',(28,43,42),(160,220,170)),xx,1.31,front+facing*.023,.47,.16,facing)
+        box('FillingStation',stationGreen,xx,.70,front,.66,.29,.035)
+        face_panel('FillingStation',sign(str(i+1),(177,18,35)),xx,1.61,front+facing*.024,.30,.20,facing)
+        for k in range(3):
+            box('FillingStation',white,xx-.16+k*.16,1.03,front+facing*.022,.095,.07,.018)
+    # Hoses and nozzle holsters are attached to the sides of each dispenser.
+    for side in (-1,1):
+        sx=xx+side*.41
+        box('FillingStation',rubber,sx,.87,zz,.055,.92,.065)
+        box('FillingStation',rubber,sx+side*.10,.43,zz,.23,.055,.065)
+        box('FillingStation',rubber,sx+side*.20,.72,zz,.055,.57,.065)
+        box('FillingStation',steel,sx+side*.18,1.02,zz,.11,.21,.09)
+        box('FillingStation',stationGreen,sx+side*.18,1.07,zz,.075,.12,.085)
+for xx in (42,47,52):
+    box('FillingStation',light,xx,3.25,-26,1.3,.045,.46)
+box('FillingStation',painted,37,2.0,-19,.85,4,.32)
+box('FillingStation',stationGreen,37,3.75,-19,.9,.5,.36)
+face_panel('FillingStation',stationSign,37,3.75,-18.80,.8,.34,1)
 for i,label in enumerate(('АИ-92','АИ-95','ДТ')):
-    face_panel('FillingStation',sign(label,(30,33,36)),37,3.1-i*.48,-3.82,.76,.35,1)
-# Walk-in shop entrance; interior is streamed as a separate room.
-box('FuelShopExterior',white,47,1.65,-20.8,9,3.3,4,2,True)
-box('FuelShopExterior',stationGreen,47,3.4,-20.8,9.2,.35,4.2)
-face_panel('FuelShopExterior',stationSign,47,2.95,-18.76,3,.4,1)
-box('FuelShopExterior',black,47,1.1,-18.74,1.6,2.2,.06)
+    face_panel('FillingStation',sign(label,(30,33,36)),37,3.1-i*.48,-18.82,.76,.35,1)
+box('FuelShopExterior',ceramic,47,1.65,-35.8,9,3.3,4,2,True)
+box('FuelShopExterior',stationGreen,47,3.4,-35.8,9.2,.35,4.2)
+face_panel('FuelShopExterior',stationSign,47,2.95,-33.76,3,.4,1)
+box('FuelShopExterior',black,47,1.1,-33.74,1.6,2.2,.06)
 for xx in (44.4,49.6):
-    box('FuelShopExterior',black,xx,1.55,-18.74,2.8,1.7,.05)
-box('FillingStation',asphalt,36,.012,-16,5,.065,12,4)
+    box('FuelShopExterior',black,xx,1.55,-33.74,2.8,1.7,.05)
+    box('FuelShopExterior',window_mats[1],xx,1.55,-33.70,2.63,1.55,.025)
+    for dx in (-.88,0,.88):
+        box('FuelShopExterior',steel,xx+dx,1.55,-33.68,.045,1.65,.04)
+box('FuelShopExterior',steel,47.55,1.05,-33.67,.045,.30,.05)
+box('FuelShopExterior',concrete,47,.10,-33.35,2.1,.16,.75,solid=True)
+for xx in (41.9,52.1):
+    box('FillingStation',yellow,xx,.46,-30,.13,.86,.13,solid=True)
 # Avoid flat rectangular wet overlays: they can look like loose glass at night.
 # Reusable footprints are initially below ground.
 for i in range(20):
@@ -644,11 +684,12 @@ sofa=mat('Sofa fabric',(.16,.23,.24),.98)
 for idx in range(1,7):
     xx=90+idx*20;group='Interior'+str(idx)
     box(group,woodfloor if idx==2 else pavement,xx,-.10,0,10,.20,10,1)
+    wall_finish=painted if idx==5 else ceramic if idx==6 else interiorwall
     for sx in (-1,1):
         if idx==5 and sx==-1:
-            box(group,interiorwall,185,1.7,-2.75,.2,3.4,4.5,2,True)
-        else:box(group,interiorwall,xx+sx*5,1.7,0,.2,3.4,10,2,True)
-    for zz in (-5,5):box(group,interiorwall,xx,1.7,zz,10,3.4,.2,2,True)
+            box(group,wall_finish,185,1.7,-2.75,.2,3.4,4.5,2,True)
+        else:box(group,wall_finish,xx+sx*5,1.7,0,.2,3.4,10,2,True)
+    for zz in (-5,5):box(group,wall_finish,xx,1.7,zz,10,3.4,.2,2,True)
     box(group,white,xx,3.4,0,10,.15,10,2)
     if idx!=5:box(group,bark,xx,1.1,4.87,1.1,2.2,.08)
     box(group,light,xx,3.27,0,1.4,.05,.6)
@@ -739,15 +780,15 @@ for idx in range(1,7):
         box('ChiefKeys',black,185.59,.04,2.48,.065,.025,.095)
         box('ChiefKeys',police_blue,185.59,.055,2.48,.035,.008,.055)
         # Staff locker room adjoining public waiting area.
-        box('LockerRoom',interiorwall,182.5,-.10,2.1,5,.20,5,solid=True)
+        box('LockerRoom',painted,182.5,-.10,2.1,5,.20,5,solid=True)
         for zz in (-.4,4.6):
-            box('LockerRoom',interiorwall,182.5,1.7,zz,5,3.4,.2,solid=True)
-        box('LockerRoom',interiorwall,180,1.7,2.1,.2,3.4,5,solid=True)
-        box('LockerRoom',interiorwall,182.5,3.4,2.1,5,.2,5)
+            box('LockerRoom',painted,182.5,1.7,zz,5,3.4,.2,solid=True)
+        box('LockerRoom',painted,180,1.7,2.1,.2,3.4,5,solid=True)
+        box('LockerRoom',painted,182.5,3.4,2.1,5,.2,5)
         box('LockerDoor',steel,185,1.1,2.1,.12,2.2,1.5)
         for zz,depth in ((.475,1.75),(3.725,1.75)):
-            box('LockerRoom',interiorwall,185,1.7,zz,.2,3.4,depth,solid=True)
-        box('LockerRoom',interiorwall,185,2.8,2.1,.2,1.2,1.5,solid=True)
+            box('LockerRoom',painted,185,1.7,zz,.2,3.4,depth,solid=True)
+        box('LockerRoom',painted,185,2.8,2.1,.2,1.2,1.5,solid=True)
         box('LockerRoom',black,185.08,1.35,1.43,.08,.20,.12)
         box('LockerRoom',light,185.13,1.4,1.43,.02,.04,.05)
         for zz in (.2,1.2,2.2,3.2):
@@ -838,6 +879,25 @@ for idx in range(1,7):
         face_panel(group,sign('КАМЕРА',(55,63,70)),xx,2.55,.085,1.0,.22,1)
         for dx in (-2.9,-1.1):
             box(group,trim,xx+dx,.61,-3,.10,.10,.62)
+        # Ceramic skirting, painted wall panels and notice boards.
+        for zz in (-4.86,4.86):
+            box(group,trim,xx,.15,zz,9.6,.24,.055)
+            box(group,steel,xx,1.03,zz,9.6,.035,.045)
+        for dx in (-4.86,4.86):
+            box(group,trim,xx+dx,.15,0,.055,.24,9.6)
+            box(group,steel,xx+dx,1.03,0,.045,.035,9.6)
+        for dx in (-3.8,-2.6):
+            box(group,trim,xx+dx,1.9,-4.83,1.05,1.25,.06)
+            box(group,paper,xx+dx,1.9,-4.79,.94,1.14,.035)
+            for row in range(6):
+                box(group,trim,xx+dx,2.29-row*.14,-4.765,.70,.018,.012)
+        for zz in (.2,1.2,2.2,3.2):
+            box('LockerRoom',trim,180.99,2.13,zz,.045,.07,.80)
+            box('LockerRoom',black,181.09,1.08,zz+.24,.025,.085,.07)
+            box('LockerRoom',chrome,181.11,1.08,zz+.24,.025,.035,.035)
+        for zz in (3.4,3.8):
+            box('LockerRoom',chrome,182.5,.565,zz,2.35,.012,.018)
+        face_panel('LockerRoom',sign('РАЗДЕВАЛКА',(38,60,82)),182.5,2.45,4.88,1.8,.30,-1)
         # Locker doors: vents, hinges, handles and numbering.
         for n,zz in enumerate((.2,1.2,2.2,3.2)):
             box('LockerRoom',trim,181.012,1.05,zz,.025,1.98,.77)
@@ -1123,6 +1183,9 @@ for i in range(6):
     cyl('InspectorBaton',batonBlack if i%2==0 else batonWhite,0,.045+i*.055,0,.023,.055,12)
 cyl('InspectorBaton',batonBlack,0,-.045,0,.026,.12,12)
 node('InspectorBaton',mesh('InspectorBaton',groups['InspectorBaton']),scene=True)
+node('PlayerBaton',mesh('InspectorBaton',groups['InspectorBaton']),scene=True)
+node('BatonPickup',mesh('InspectorBaton',groups['InspectorBaton']),scene=True)
+
 models.instance('inspector','DutyOfficer')
 for i in range(2):
     models.instance('player-cycle','FuelCashier'+str(i),(208.5+i*3,0,-3.65))

@@ -163,7 +163,7 @@ public final class MainActivity extends Activity {
         if(talkA>=0&&talkB<0&&talkRemaining>0&&Math.hypot(npcX[talkA]-gameState[0],npcZ[talkA]-gameState[1])<6)return talkA;
         return target;
     }
-    private int talkButtonTop(){return gameState[49]>0||gameState[130]>0||gameState[131]>0||nearChiefKeys()||nearLocker()||nearUniform()||nearDpsId()||gameState[25]>.5f?136:91;}
+    private int talkButtonTop(){return gameState[49]>0||gameState[130]>0||gameState[131]>0||nearChiefKeys()||nearLocker()||nearUniform()||nearDpsId()||nearBaton()||gameState[25]>.5f?136:91;}
     private final String[] officerGreetings={"Добрый день. Инспектор ДПС. Чем могу помочь?","Гражданин, соблюдайте правила дорожного движения.","Будьте внимательны на переходах. Хорошего дня.","Так, гражданин, у вас какой-то вопрос?"};
     private void openConversation(){
         final int target=conversationTarget();if(target<0)return;
@@ -213,8 +213,8 @@ public final class MainActivity extends Activity {
         }
     }
     private int weapon=0,magazine=12,reserveAmmo=96;
-    private final int[] magazines={0,12,30};
-    private final boolean[] ownedWeapons={true,true,true};
+    private final int[] magazines={0,12,30,0};
+    private final boolean[] ownedWeapons={true,true,true,false};
     private void grantGameItem(int id){
         if(id<1||id>2)return;
         if(ownedWeapons[id]){reserveAmmo=Math.min(200,reserveAmmo+60);saveMessage="Добавлены патроны";}
@@ -223,7 +223,7 @@ public final class MainActivity extends Activity {
     }
     private float fireCooldown=0,reloadRemaining=0,muzzleTime=0;
     private boolean weaponWheel=false,fireHeld=false;
-    private int pistolEntity,rifleEntity;
+    private int pistolEntity,rifleEntity,playerBaton,batonPickup;
     private final int[][][] viewArms=new int[2][2][3];
     private int viewDash,viewWheel;
     private final int[] shownViewArms=new int[2];
@@ -271,7 +271,18 @@ public final class MainActivity extends Activity {
     }
     private final java.util.ArrayList<float[]>[] pavementRoutes=new java.util.ArrayList[2];
     private final int[] routeIndex={-1,-1,-1,-1},routeDirection={0,0,0,0};
-    private final float[] npcFacing=new float[4],routeBlockedTime=new float[4];
+    private final float[] npcFacing=new float[4],routeBlockedTime=new float[4],walkWait=new float[4];
+    private final int[] walkDestination={-1,-1,-1,-1};
+    private static final float[] WALK_PACE={.84f,1.12f,1.27f,.96f};
+    private final java.util.Random pedestrianRandom=new java.util.Random(4813);
+    private void chooseWalkDestination(int i,int length){
+        int at=routeIndex[i],dir=routeDirection[i];
+        if(at<8)dir=1;else if(at>length-9)dir=-1;
+        else if(pedestrianRandom.nextFloat()<.24f)dir=-dir;
+        routeDirection[i]=dir;
+        walkDestination[i]=Math.max(0,Math.min(length-1,at+dir*(20+pedestrianRandom.nextInt(75))));
+        walkWait[i]=.6f+pedestrianRandom.nextFloat()*3.4f;
+    }
     private java.util.ArrayList<float[]> pavementRoute(int side){
         int slot=side<0?0:1;
         if(pavementRoutes[slot]!=null)return pavementRoutes[slot];
@@ -301,7 +312,7 @@ public final class MainActivity extends Activity {
         if(npcFear>0)npcFear-=dt;
         TransformManager tm=engine.getTransformManager();
         for(int i=0;i<4;i++){
-            float pace=npcFear>0?3.5f:1.05f;
+            float pace=npcFear>0?3.5f: WALK_PACE[i];
             boolean blocked=gameState[186+i]>0||i==talkA||i==talkB||Math.hypot(npcX[i]-gameState[0],npcZ[i]-gameState[1])<1.6;
             float oldX=npcX[i],oldZ=npcZ[i];
             int side=i%2==0?-1:1;
@@ -312,12 +323,19 @@ public final class MainActivity extends Activity {
                     float[] q=route.get(j);float d=(float)Math.hypot(q[0]-npcX[i],q[1]-npcZ[i]);
                     if(d<best){best=d;nearest=j;}
                 }
-                routeIndex[i]=nearest;routeDirection[i]=npcDirection[i]>0?-1:1;
+                routeIndex[i]=nearest;routeDirection[i]=(npcDirection[i]>0?-1:1)*(i>=2?-1:1);
+                chooseWalkDestination(i,route.size());
             }
+            if(routeIndex[i]==walkDestination[i])chooseWalkDestination(i,route.size());
+            if(walkWait[i]>0){walkWait[i]-=dt;if(npcFear<=0)blocked=true;}
             int next=routeIndex[i]+routeDirection[i];
             if(next<0||next>=route.size()){routeDirection[i]*=-1;next=routeIndex[i]+routeDirection[i];}
             float[] goal=route.get(next);
             float dx=goal[0]-npcX[i],dz=goal[1]-npcZ[i],dist=(float)Math.hypot(dx,dz);
+            for(int j=0;j<4;j++)if(j!=i){
+                float ax=npcX[j]-npcX[i],az=npcZ[j]-npcZ[i];
+                if(ax*dx+az*dz>0&&Math.hypot(ax,az)<1.65){blocked=true;routeBlockedTime[i]+=dt;break;}
+            }
             if(!blocked&&dist>.0001f){
                 float step=Math.min(dist,pace*dt),nx=npcX[i]+dx/dist*step,nz=npcZ[i]+dz/dist*step;
                 if(npcWorldClear(nx,nz)&&npcCarClear(nx,nz)&&npcActorClear(i,nx,nz)){
@@ -326,7 +344,11 @@ public final class MainActivity extends Activity {
                     routeBlockedTime[i]=0;
                 }else{blocked=true;routeBlockedTime[i]+=dt;}
             }
-            if(routeBlockedTime[i]>4){routeDirection[i]*=-1;routeBlockedTime[i]=0;}
+            if(routeBlockedTime[i]>1.4f+i*.65f){
+                routeDirection[i]*=-1;
+                walkDestination[i]=Math.max(0,Math.min(route.size()-1,routeIndex[i]+routeDirection[i]*(25+pedestrianRandom.nextInt(50))));
+                walkWait[i]=.4f+i*.2f;routeBlockedTime[i]=0;
+            }
             float moved=(float)Math.hypot(npcX[i]-oldX,npcZ[i]-oldZ);
             npcGait[i]=(npcGait[i]+moved*9f)%8;
             setFrame(tm,i+1,moved>.0005f&&gameState[186+i]<=0?(int)npcGait[i]:8);
@@ -762,7 +784,7 @@ public final class MainActivity extends Activity {
                 driverDoors[i]=findSceneEntity(prefix+"_door_FL");
                 if(driverDoors[i]!=0)transforms.getTransform(transforms.getInstance(driverDoors[i]),driverDoorRest[i]);
             }
-            pistolEntity=findSceneEntity("Pistol");rifleEntity=findSceneEntity("Rifle");
+            pistolEntity=findSceneEntity("Pistol");rifleEntity=findSceneEntity("Rifle");playerBaton=findSceneEntity("PlayerBaton");batonPickup=findSceneEntity("BatonPickup");
             for(int outfit=0;outfit<2;outfit++)for(int side=0;side<2;side++)for(int pose=0;pose<3;pose++){
                 int e=findSceneEntity("ViewArm"+outfit+"_"+(side*2)+"_"+pose);
                 viewArms[outfit][side][pose]=e;if(e!=0)scene.removeEntity(e);
@@ -825,8 +847,8 @@ public final class MainActivity extends Activity {
             }
             // Street lamp meshes remain; no dynamic street light entities are created.
             int li=15;
-            for(float x:new float[]{43.5f,50.5f})outdoorLights[li++]=makeOutdoorLight(x,3.12f,-11,19f,1f,.97f,.88f);
-            outdoorLights[li++]=makeOutdoorLight(47,2.85f,-18.4f,17f,1f,.97f,.88f);
+            for(float x:new float[]{43.5f,50.5f})outdoorLights[li++]=makeOutdoorLight(x,3.12f,-26,19f,1f,.97f,.88f);
+            outdoorLights[li++]=makeOutdoorLight(47,2.85f,-33.4f,17f,1f,.97f,.88f);
             outdoorLights[li++]=makeOutdoorLight(25,2.65f,4.1f,19f,1f,.91f,.76f);
             outdoorLights[li++]=makeOutdoorLight(-25,2.55f,56.5f,18f,1f,.91f,.76f);
             outdoorLights[li++]=makeOutdoorLight(-64.8f,2.3f,54.5f,10f,1f,.96f,.86f);
@@ -1383,6 +1405,12 @@ public final class MainActivity extends Activity {
         translateNode(tm,lockerDoor,0,lockerOpen?2.3f:0,0);
         translateNode(tm,inspectorUniform,0,(uniformWorn()||inventoryCount("inspector_uniform")>0)?-100:0,0);
         translateNode(tm,dpsIdCard,0,hasDpsIdPickup()?-100:0,0);
+        if(batonPickup!=0){
+            Matrix.setIdentityM(tempMatrix,0);
+            Matrix.translateM(tempMatrix,0,183.55f,batonCollected()?-100f:.59f,3.55f);
+            Matrix.rotateM(tempMatrix,0,90,1,0,0);
+            tm.setTransform(tm.getInstance(batonPickup),tempMatrix);
+        }
         translateNode(tm,cellGate,gameState[63]>0?0:2.55f,0,0);
         if(dutyOfficer!=0){
             Matrix.setIdentityM(tempMatrix,0);
@@ -1632,17 +1660,26 @@ public final class MainActivity extends Activity {
             reloadRemaining-=dt;
             if(reloadRemaining<=0){int amount=Math.min((weapon==2?30:12)-magazine,reserveAmmo);magazine+=amount;reserveAmmo-=amount;}
         }
-        if(vehicleTransition<=0&&fireHeld&&gameState[48]==0&&gameState[23]!=3&&weapon>0&&!hud.carMode&&reloadRemaining<=0&&fireCooldown<=0&&magazine>0){
+        if(vehicleTransition<=0&&fireHeld&&gameState[48]==0&&gameState[23]!=3&&(weapon==1||weapon==2)&&!hud.carMode&&reloadRemaining<=0&&fireCooldown<=0&&magazine>0){
             magazine--;fireCooldown=weapon==2?.12f:.28f;muzzleTime=.06f;npcFear=12;
             recoil=1;
             if(shotPool!=null&&shotSounds[weapon]!=0)shotPool.play(shotSounds[weapon],masterVolume(),masterVolume(),1,0,.96f+(float)Math.random()*.08f);
             nativeShoot(nativeGame);hud.lookY-=weapon==2?2:4;
         }
         TransformManager tm=engine.getTransformManager();
-        for(int i=1;i<=2;i++){
-            int e=i==1?pistolEntity:rifleEntity;if(e==0)continue;
+        for(int i=1;i<=3;i++){
+            int e=i==1?pistolEntity:i==2?rifleEntity:playerBaton;if(e==0)continue;
             Matrix.setIdentityM(tempMatrix,0);
             if(weapon!=i||hud.carMode||freeCam||teleportTime>=0||vehicleTransition>0)Matrix.translateM(tempMatrix,0,0,-100,0);
+            else if(i==3){
+                float a=hud.third?gameState[2]:(float)Math.atan2(gameState[8]-gameState[5],-(gameState[10]-gameState[7]));
+                Matrix.translateM(tempMatrix,0,hud.third?gameState[0]:gameState[5],hud.third?1.12f+gameState[24]-crouchBlend*.35f:gameState[6],hud.third?gameState[1]:gameState[7]);
+                Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(a),0,1,0);
+                if(!hud.third)Matrix.rotateM(tempMatrix,0,(float)Math.toDegrees(Math.asin(Math.max(-1f,Math.min(1f,(gameState[9]-gameState[6])/10f)))),1,0,0);
+                Matrix.translateM(tempMatrix,0,hud.third?.30f:.18f,hud.third?-.23f:-.23f,hud.third?-.05f:-.48f);
+                Matrix.rotateM(tempMatrix,0,hud.third?165f:-90f,1,0,0);
+                if(!hud.third)Matrix.rotateM(tempMatrix,0,-12f,0,0,1);
+            }
             else{
                 float dx=gameState[8]-gameState[5],dz=gameState[10]-gameState[7];
                 float a=(float)Math.atan2(dx,-dz);
@@ -1668,7 +1705,7 @@ public final class MainActivity extends Activity {
         Matrix.rotateM(tempMatrix,0,angle,1,0,0);tm.setTransform(tm.getInstance(entity),tempMatrix);
     }
     private boolean freeCam=false,freeFast=false;
-    private static final float TELEPORT_DURATION=2.3f, TELEPORT_CUT=.70f, TELEPORT_SECOND_CUT=1.43f, TELEPORT_RISE=.62f;
+    private static final float TELEPORT_DURATION=3f, TELEPORT_CUT=.91f, TELEPORT_SECOND_CUT=1.86f, TELEPORT_RISE=.81f;
     private float teleportTime=-1,teleportX,teleportY,teleportZ,teleportYaw;
     private float originCamX,originCamY,originCamZ,originLookX,originLookY,originLookZ;
     private boolean teleportApplied;
@@ -1791,7 +1828,7 @@ public final class MainActivity extends Activity {
         float yaw=(float)Math.atan2(dx,-dz);
         float pitch=(float)Math.toDegrees(Math.asin(Math.max(-1f,Math.min(1f,(gameState[9]-gameState[6])/10f))));
         for(int side=0;side<2;side++){
-            int pose=driving?1:weapon;
+            int pose=driving?1:weapon==3?(side==1?1:0):weapon;
             int entity=active?viewArms[uniformWorn()?1:0][side][pose]:0;
             if(shownViewArms[side]!=entity){
                 if(shownViewArms[side]!=0)scene.removeEntity(shownViewArms[side]);
@@ -1816,8 +1853,8 @@ public final class MainActivity extends Activity {
                     x=side==0?-.20f:.20f;y=-.23f;z=-.47f;
                     y+=(side==0?1:-1)*sway*.025f;
                     z+=(side==0?1:-1)*sway*.045f;
-                }else if(weapon==1){
-                    x=side==0?.09f:.19f;y=side==0?-.25f:-.23f;z=side==0?-.45f:-.41f;
+                }else if(weapon==1||weapon==3){
+                    x=weapon==3&&side==0?-.20f:side==0?.09f:.19f;y=side==0?-.25f:-.23f;z=side==0?-.45f:-.41f;
                 }else{
                     x=side==0?.10f:.18f;y=side==0?-.20f:-.24f;z=side==0?-.76f:-.46f;
                 }
@@ -1983,12 +2020,15 @@ public final class MainActivity extends Activity {
     private int inventoryCount(String key){return getPreferences(0).getInt("inventory_"+key,0);}
     private void inventoryChange(String key,int delta){
         int next=Math.max(0,inventoryCount(key)+delta);
+        if(key.equals("traffic_baton")){ownedWeapons[3]=next>0;if(next==0&&weapon==3){weapon=0;magazine=0;}}
         getPreferences(0).edit().putInt("inventory_"+key,next).commit();
         if(delta>0){saveMessage="Новый предмет в инвентаре";saveMessageTime=4;}
     }
     private boolean nearLocker(){return gameState[48]==5&&Math.hypot(gameState[0]-185,gameState[1]-2.1)<1.8;}
     private boolean hasDpsIdPickup(){return getPreferences(0).getBoolean("dps_id_collected",false)||inventoryCount("dps_id")>0;}
     private boolean nearDpsId(){return gameState[48]==5&&!hasDpsIdPickup()&&Math.hypot(gameState[0]-183.17,gameState[1]-3.6)<1.5;}
+    private boolean batonCollected(){return getPreferences(0).getBoolean("baton_collected",false)||inventoryCount("traffic_baton")>0;}
+    private boolean nearBaton(){return gameState[48]==5&&!batonCollected()&&Math.hypot(gameState[0]-183.55,gameState[1]-3.55)<1.25;}
     private boolean nearUniform(){return gameState[48]==5&&!uniformWorn()&&inventoryCount("inspector_uniform")==0&&gameState[0]>=180.35f&&gameState[0]<185f&&gameState[1]>-.4f&&gameState[1]<4.6f&&Math.hypot(gameState[0]-182.5,gameState[1]-3.6)<2.6;}
     private boolean chiefKeyInTrunk(){
         for(int i=0;i<15;i++)if(getPreferences(0).getInt(trunkKey(i,"chief_key"),0)>0)return true;
@@ -2171,9 +2211,10 @@ public final class MainActivity extends Activity {
         hud.reset();fireHeld=false;
         int food=inventoryCount("food");
         new AlertDialog.Builder(this).setTitle("Инвентарь")
-            .setItems(new String[]{"Продукты × "+food,"Документы",inventoryCount("chief_key")>0?"Связка ключей начальника • магнитный пропуск":"Нет ключей",(uniformWorn()||inventoryCount("inspector_uniform")>0)?(uniformWorn()?"Обычная одежда • переодеться":"Форма инспектора ДПС • надеть"):"Нет формы","Ремкомплект × "+inventoryCount("repair_kit"),inventoryCount("dps_id")>0?"Удостоверение ДПС":"Нет удостоверения ДПС","Закрыть"},(d,n)->{
+            .setItems(new String[]{"Продукты × "+food,"Документы",inventoryCount("chief_key")>0?"Связка ключей начальника • магнитный пропуск":"Нет ключей",(uniformWorn()||inventoryCount("inspector_uniform")>0)?(uniformWorn()?"Обычная одежда • переодеться":"Форма инспектора ДПС • надеть"):"Нет формы","Ремкомплект × "+inventoryCount("repair_kit"),inventoryCount("dps_id")>0?"Удостоверение ДПС":"Нет удостоверения ДПС",inventoryCount("traffic_baton")>0?"Жезл ДПС":"Нет жезла","Закрыть"},(d,n)->{
                 if(n==0&&food>0)new AlertDialog.Builder(this).setTitle("Продукты × "+food)
                     .setItems(new String[]{"Выбросить один предмет","Назад"},(dd,k)->{if(k==0)inventoryChange("food",-1);showInventory();}).show();
+                else if(n==6&&inventoryCount("traffic_baton")>0)new AlertDialog.Builder(this).setTitle("Жезл ДПС").setMessage("Выберите жезл в меню оружия, чтобы взять его в руки.").setPositiveButton("Назад",(dd,k)->showInventory()).show();
                 else if(n==5&&inventoryCount("dps_id")>0)new AlertDialog.Builder(this).setTitle("Удостоверение ДПС").setMessage("Служебное удостоверение инспектора. Предъявляется при проверке.").setPositiveButton("Назад",(dd,k)->showInventory()).show();
                 else if(n==3&&(uniformWorn()||inventoryCount("inspector_uniform")>0))changeClothes();
                 else if(n==1)new AlertDialog.Builder(this).setTitle("Документы").setMessage("Паспорт и водительское удостоверение").setPositiveButton("Назад",(dd,k)->showInventory()).show();
@@ -2214,7 +2255,8 @@ public final class MainActivity extends Activity {
                 pendingAutoWeather=true;
 
                 ownedWeapons[1]=data.optBoolean("ownsPistol",true);ownedWeapons[2]=data.optBoolean("ownsRifle",true);
-                weapon=Math.max(0,Math.min(2,data.optInt("weapon",0)));
+                weapon=Math.max(0,Math.min(3,data.optInt("weapon",0)));
+                ownedWeapons[3]=inventoryCount("traffic_baton")>0;
                 if(!ownedWeapons[weapon])weapon=0;
                 magazines[1]=Math.max(0,Math.min(12,data.optInt("pistolAmmo",12)));
                 magazines[2]=Math.max(0,Math.min(30,data.optInt("rifleAmmo",30)));
@@ -2229,6 +2271,7 @@ public final class MainActivity extends Activity {
         if(gameState[130]>0)return trunkTarget[(int)gameState[130]-1]?"БАГАЖНИК":"ОТКРЫТЬ БАГАЖНИК";
         if(gameState[131]>0)return "РЕМКОМПЛЕКТ";
         if(nearChiefKeys())return "ПОДНЯТЬ КЛЮЧИ";
+        if(nearBaton())return "ВЗЯТЬ ЖЕЗЛ";
         if(nearDpsId())return "ВЗЯТЬ УДОСТОВЕРЕНИЕ";
         if(nearUniform())return "ВЗЯТЬ ФОРМУ";
         if(nearLocker())return lockerOpen?"ЗАКРЫТЬ ДВЕРЬ":"МАГНИТНЫЙ ЗАМОК";
@@ -2246,6 +2289,11 @@ public final class MainActivity extends Activity {
         if(gameState[130]>0){showTrunk((int)gameState[130]-1);return;}
         if(gameState[131]>0){new AlertDialog.Builder(this).setTitle("Ремонт у капота").setMessage("Ремкомплектов: "+inventoryCount("repair_kit"))
             .setPositiveButton("Использовать",(d,w)->useRepairKit()).setNegativeButton("Отмена",null).show();return;}
+        if(nearBaton()){
+            inventoryChange("traffic_baton",1);
+            getPreferences(0).edit().putBoolean("baton_collected",true).commit();
+            saveMessage="Жезл получен";saveMessageTime=4;return;
+        }
         if(nearDpsId()){
             inventoryChange("dps_id",1);
             getPreferences(0).edit().putBoolean("dps_id_collected",true).commit();
@@ -2364,8 +2412,8 @@ public final class MainActivity extends Activity {
         dialog.show();dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(gameState[47]>=500);
     }
     private void showVersionHistory(){
-        new AlertDialog.Builder(this).setTitle("СВОЙ РАЙОН — версия 0.7.38")
-            .setMessage("0.7.38 — Переход CamHack\n• Телепортация длится 2,3 секунды.\n• Увеличены паузы между резкими сменами камеры.\n\n0.7.37 — Состояние автомобилей\n• Двигатель продолжает работать после выхода и расходует топливо на холостом ходу.\n• Фары сохраняются при работающем двигателе и выключаются при выходе из заглушённого авто.\n• Аварийка и маячок сохраняют состояние.\n• Добавлен звук работающих припаркованных двигателей вблизи игрока.\n• Состояние основных машин сохраняется при сохранении игры.\n\n0.7.36 — Проверки ДПС\n• На служебном авто с маячком или в форме проезд на красный без санкций.\n• В форме на гражданском авто инспектор проверяет удостоверение. Без него — три звезды и погоня.\n• Удостоверение можно взять в раздевалке или выдать через чит-меню.\n• Исправлен шаг звёзд в чит-меню.\n\n0.7.35 — Перемещение в CamHack\n• Красная метка переносит игрока с переходом через вид сверху.\n• Кнопка CamHack остаётся видимой. Элементы режима полупрозрачны.\n• Высота камеры управляется кнопками вверх и вниз.\n• Исправлено повторное кружение патруля и выбор места парковки.\n\n0.7.34 — Вид от первого лица и движение\n• Руки соответствуют одежде и выбранному предмету.\n• Камера водителя в салоне, поворот руля.\n• Разные маршруты NPC, остановка на красный и видимые стоп-линии.\n\n0.7.33 — Проходы и пороги\n• Исправлена опора ног у турникета и порогов домов.\n• Расширен проход в будку, исправлены точки возврата охранника.\n• Коллизии ступеней и подвижных автомобилей согласованы для игрока и NPC.\n\n0.7.32 — CamHack\n• Свободная камера, управление высотой двумя пальцами и переключаемый быстрый полёт.\n• Подписи инспекторов сохранены.\n\n0.7.31 — Начальная загрузка\n• Фоновое чтение ресурсов, загрузка кварталов и текстур по этапам.\n• Кэш коллизий, подготовка первого кадра и обновляемый прогресс.\n\n0.7.30 — Загрузочный экран\n• Добавлена иллюстрированная заставка с полосой и процентом загрузки.\n\n0.7.29 — Анимация формы ДПС\n• Игрок в форме использует позы ходьбы и ожидания инспектора.\n\n0.7.28 — Общение NPC\n• NPC поворачиваются к собеседнику. Шаги зависят от пройденного расстояния.\n• Статусы инспекторов видны дальше.\n\n0.7.27 — Тротуары и предметы\n• Убраны прямоугольные мокрые накладки на дороге.\n• Исправлены маршруты NPC, проходы и повторное размещение ключей.\n• Частицы по умолчанию 25%, дальность 75 м.\n\n0.7.26 — Замки и аварийка\n• Кнопка переключает замки без движения двери. По умолчанию замки открыты и автоматически открываются при выходе.\n• Аварийка перенесена под кнопку «Назад».\n\n0.7.25 — Двери и остановка ДПС\n• Добавлены управление дверью из салона и задержка открытия инспектором.\n• Усилен звук стартера, продлена прокрутка. Исправлен порог будки.\n\n0.7.24 — Будка и запуск двигателя\n• Стены будки и ограды соединены. Добавлена синяя двускатная крыша с красными полосами.\n• Добавлены звуки стартера и неудачного запуска при пустом баке или сильном повреждении.\n\n0.7.23 — Коллизии и свет\n• Закрыта секция у турникета. Уменьшены жёлтые поворотники.\n• Выключены маячки припаркованных машин, добавлены отблески при включении.\n• Уточнён обход препятствий и восстановлен звук двигателя.\n\n0.7.22 — Розыск и маячки\n• Исправлены шаги розыска в чит-меню.\n• Кнопка ДПС доступна только служебным машинам.\n• Исправлено положение и свечение маячков.\n\n0.7.21 — Выдача предметов\n• Добавлена выдача игрового оружия и патронов через чит-меню. Повторная выдача пополняет запас.\n\n0.7.20 — Создание автомобилей\n• Новые машины создаются отдельно от существующих. До шести дополнительных седанов за сессию.\n• Подключены физические тела, посадка, управление и колёса.\n\n0.7.19 — Чит-меню\n• Удерживайте баланс 3 секунды для открытия меню.\n• Добавлены управление миром, ремонт, предметы, скин, деньги и розыск.\n• Добавлено перемещение существующих автомобилей.\n\n0.7.18 — Подписи и поворотники\n• Добавлены подписи поста и патруля.\n• Добавлены указатели поворота и аварийная сигнализация.\n\n0.7.17 — Машины ДПС\n• Колёса парковочных машин используют общую анимацию.\n• Согласованы маячки и положение световых элементов.\n\n0.7.16 — Кольцо и NPC\n• Добавлен тротуар по краям кольца, перенесены фонари.\n• Исправлены подход инспектора и направление его взгляда на посту.\n• Добавлены проверки столкновений с движущимися машинами и персонажами.\n• Закрыта секция забора справа от турникета, охранник смотрит на вход.\n\n0.7.15 — Инспектор и турникет\n• Инспектор начинает подходить пешком при остановке рядом.\n• Патрульная машина проверяет свободное место перед поворотом и движением.\n• Закрыта правая стенка будки, добавлен проход сзади для охранника.\n\n0.7.14 — Дорожное движение и багажник\n• Ремкомплект предлагается только для повреждённых машин.\n• Один список багажника с кнопками и прозрачным фоном.\n• Исправлено покрытие у кольца. NPC движутся по правой стороне и против часовой стрелки по кольцу.\n\n0.7.13 — Пост и анимация NPC\n• Охранник возвращается в будку через проход, обходя препятствия.\n• Машина ДПС стоит вдоль дороги, инспектор рядом со стороны тротуара.\n• Добавлена ходьба инспектора с сохранением его внешности.\n\n0.7.12 — Участок и возвращение NPC\n• Экран и клавиатура развёрнуты к дежурному.\n• Продолжен забор справа от турникета.\n• Уточнена граница закрытой парковки и повторное начисление розыска.\n• Исправлено возвращение инспектора к машине после проверки.\n\n0.7.11 — Автомобили и дороги\n• Пост ДПС у дороги, ночные маячки.\n• Увеличен расход топлива, исправлен задний ход без двигателя.\n• Круговое движение с островком и коллизии знаков.\n• Дым и отказ двигателя при сильных повреждениях.\n• Ремкомплекты на АЗС и в сервисе.\n• Багажник с анимацией и хранением предметов.\n\n0.7.10 — Маршруты NPC и парковка\n• Служебные машины не вызывают розыск при въезде.\n• Без формы после выхода на парковке начисляется розыск.\n• Закрыта щель справа от турникета.\n• Добавлен поиск пути инспектора и охранника с обходом препятствий.\n\n0.7.9 — Парковка и район\n• Исправлена проверка документов охранником у остановившегося автомобиля.\n• Добавлен возврат охранника через проход к будке.\n• Уличный турникет у будки.\n• Северная улица и четыре жилых дома.\n\n0.7.8 — Стабильность\n• Убрана зависимость запуска физики от системного источника случайных чисел.\n• Добавлены отметки этапов создания физического мира и навигации.\n• Проверяются границы коллайдеров при построении навигации.\n• Освещение помещений обновляется при смене комнаты.\n\n0.7.6 — Коллизии\n• Падение при наезде распространено на инспектора ДПС и охранника парковки.\n• При наезде автомобиля игрока гражданские NPC падают и затем встают; длительность зависит от скорости.\n• Громкость музыки по умолчанию 10%, голосов NPC — 20%.\n• Добавлены столкновения автомобилей игрока и патруля с пешеходами, игрока пешком с охранником.\n• Добавлена отдельная регулировка громкости фоновой музыки и асинхронный аудиоплеер.\n• Ворота гаража автомеханика открываются только по гудку автомобиля поблизости.\n• Розыск за парковку начисляется однократно после 5 секунд, после взятки — 15 секунд на выход.\n• Добавлен таймер выхода и открытие шлагбаума для выхода в льготный период.\n• Высота моделей всех автомобилей учитывает поверхность под четырьмя колёсами.\n• Добавлены поверхности опоры тротуаров, бордюров и дорожек для игрока и NPC.\n• Дополнительные проверки столкновения игрока с перекладиной шлагбаума.\n\n0.7.5 — Дальность прорисовки\n• Добавлен выбор дальности камеры: 50, 75, 100, 125 или 145 м.\n• Настройка сохраняется; исходная дальность 145 м по умолчанию.\n\n0.7.4 — Оптимизация HUD\n• Повторное использование контуров карты и геометрии зданий.\n• Кэширование текста скорости и баланса без изменения отображения.\n\n0.7.3 — Свет и стабильность\n• Filament обновлён с 1.56.0 до 1.66.0 для устранения известной ошибки нескольких источников света на Mali.\n• Лимит 30 FPS по умолчанию для уменьшения нагрузки; 60 FPS доступны в графике.\n• Оптимизированы запросы коллизий NPC и обновления колёс стоящих автомобилей.\n• Внутренний свет активен только в текущем помещении.\n• Убрано повторное создание шрифта HUD.\n• Нативный игровой код и библиотеки физики собираются с оптимизацией O2.\n• Обновлены номер версии в меню и имя APK.\n\n0.7.2 — Освещение и производительность\n• Отключены 15 динамических уличных фонарей; модели и коллизии сохранены.\n• Неактивные источники света исключаются из сцены; внутреннее освещение отключается снаружи.\n• Фары, мигалки и освещение зданий сохранены.\n\n0.7.1 — Исправления и оптимизация\n• Исправлено положение дежурного парковки и поворот шлагбаума вокруг опоры.\n• Исправлен экспорт модели жезла.\n• Форма ДПС разрешает посадку в служебные машины на парковке без розыска.\n• После оплаты штрафа сбрасывается прежнее преследование.\n• Кэширование положения машин ДПС, дежурного и шлагбаума, яркости патрульных фар.\n• Повторное использование объектов тумана и карты.\n• Качество графики не снижено.\n\n0.7.0 — ДПС и исправления\n• Коллизия шлагбаума, ограничение высоты подъёма.\n• Дежурный парковки: обнаружение, преследование и задержание.\n• Убраны видимые блоки под машинами ДПС.\n• Оптимизированы обновления фар, мигалок и повреждений кузова.\n• Постоянное ночное освещение дорожных фонарей.\n• Исправлено смещение модели игрока в форме ДПС.\n• Добавлен жезл инспектора и движение жезла при остановке.\n\n0.6.9 — Детализация и механики\n• Независимые повреждения передних фар, единый порог 48%.\n• Опора персонажей на низкие ступени и обход препятствий NPC.\n• Диалоги с прохожими и инспектором.\n• Настройка света и уменьшение громкости гудка.\n• Постоянное освещение отдела, детализация мебели и сложенной формы, расширение зоны её подбора.\n• Подсчёт геометрии автомобилей при сборке.\n\n0.6.8 — Освещение и исправления\n• Уличное освещение, подсветка АЗС, участка, магазинов и гаража.\n• Перенос АЗС, расширение проездов и перенос точек взаимодействия.\n• Исправление двери раздевалки и получения формы.\n• Новый алгоритм обхода машин инспектором.\n• Мигание розыска после 10 секунд вне видимости, снятие через следующие 60 секунд.\n\n0.6.7 — Транспорт и небо\n• Спидометр и топливомер перенесены левее.\n• Яркость фар увеличена на 30%, радиус на 25%.\n• Ночной доступ машин ДПС через шлагбаум, защита от закрытия над автомобилем.\n• Повреждения и ремонт девяти автомобилей, деформация панелей и раздельное скрытие повреждённых линз.\n• Повышено разрешение фотографического неба.\n\n0.6.6 — Звук, транспорт и полиция\n• Настройки громкости игры, голосов NPC (50% по умолчанию) и погоды.\n• Контекстные требования полиции.\n• Проверка препятствий инспектором и обход машин пешеходами.\n• Перенос АЗС и её интерактивных точек.\n• Коллизии и падение светофоров.\n• Усилено освещение мигалки ДПС.\n\n0.6.5 — Интерфейс и отдел полиции\n• Компактный баланс, кнопка инвентаря и уведомления о предметах.\n• Магнитный ключ для служебной двери и раздевалки, обновлены дверные проёмы и ограничения прохода.\n• Парковочные машины используют модель и оформление городского патруля.\n\n0.6.4 — Инвентарь и отдел полиции\n• Постоянный инвентарь с сохранением предметов.\n• Форма ДПС разрешает вход на служебную парковку без розыска.\n• Перенос парковки, исправление шлагбаума и освещение отдела.\n\n0.6.3 — Двигатель и столкновения\n• Ручной запуск и остановка двигателя со звуком стартера.\n• Без топлива двигатель не запускается.\n• Исправлено отталкивание автомобилей и воспроизведение гудка.\n• Светодиодная балка ДПС с двойными вспышками.\n• Диалоги прохожих и русские субтитры.\n• Посадка в свободную стоящую машину ДПС, три звезды розыска и отдельное управление мигалкой.\n• Закрытая парковка полиции, КПП, шлагбаум и две звезды за проникновение.\n\n0.6.2 — АЗС Лукойл\n• Красно-белая АЗС, магазин и кассиры.\n• Оплата топлива на кассе по номеру колонки.\n• Остаток оплаченных литров сохраняется.\n\n0.6.1 — Общественные работы\n• Сбор 10 предметов мусора вместо штрафа при нехватке денег.\n• Автосохранение задержания и прогресса.\n• Обозначенная дверь выхода из участка.\n\n0.6.0 — Вождение и повреждения\n• Кнопка заднего обзора при удержании.\n• Инерционное смещение припаркованных машин и сопротивление качению.\n• Реакция на наезд на инспектора без проверки взгляда; проверка ДТП рядом с патрульной машиной.\n• Увеличен расход топлива с учётом нагрузки.\n• Взвешенная стоимость ремонта, уменьшен урон и добавлен интервал между начислениями.\n\n0.5.9 — Автосервис, отдел полиции и коллизии ДПС\n• Перед переводом в камеру добавлена 1,8-секундная фаза задержания с наклоном персонажа и сообщением о наручниках.\n• Два дополнительных сотрудника перемещаются в закрытой зоне отдела и не выходят на улицу.\n• У шести автомобилей индивидуальные российские номера спереди и сзади.\n• При повреждении передней части последовательно отключаются фары, при повреждении задней — задние огни; ремонт восстанавливает освещение и разбитые стёкла.\n• Шесть индивидуальных синтезированных звуков двигателей с изменением тона от скорости и нагрузки.\n• Игра переименована в «Свой район».\n• Новая иконка приложения: российский двор, красный автомобиль и название игры.\n• Сидящий дежурный за открытым окном, закрытая служебная зона, железная дверь со считывателем, отдельный выход и интерьер приёмной.\n• Ремонт кузова за 100 ₽ за процент повреждений (минимум 300 ₽), восстановление деформаций без изменения топлива и цвета.\n• Интерьер автосервиса: верстак, инструментальные шкафы, стеллажи, канистры, колёса, домкрат и рабочее освещение; механик в синем комбинезоне.\n• Проверка габаритов всех машин с учётом их поворота и промежуточных положений патрульного автомобиля.\n\n0.5.8 — ДПС и гудок\n• Добавлена проверка препятствий при движении патрульной машины.\n• Инспектор учитывает коллизию собственного патрульного автомобиля при выходе и возвращении.\n• При отказе оплатить штраф инспектор остаётся у остановленного водителя, без повторного появления у патрульной машины.\n• Кнопка гудка слева от света, двухтональный автомобильный сигнал при удержании.\n• При новом запуске у каждого доступного автомобиля случайный остаток топлива от 5 до 45 л.\n\n0.5.7 — Коллизии столбов\n• Сбитые столбы больше не блокируют движение автомобиля и игрока. Падение, повреждение машины и штраф сохранены.\n• Инспектор обходит кузов автомобиля при проверке документов, подходит к водительской стороне.\n• Две отдельные фары, увеличены яркость и дальность света, улучшено ночное фоновое освещение.\n• Стрелочный топливомер с точным положением стрелки, округлённым остатком в литрах и красной зоной до 5 л.\n\n0.5.6 — Столбы и дежурный\n• Уличные фонарные столбы: столкновения пешком и на автомобиле, падение от сильного удара, повреждение машины. Лежащий столб остаётся препятствием.\n• Дежурный в форме за открытым окном участка, коллизия стойки и персонажа, спокойное покачивание.\n• После задержания штраф 1000 ₽ оплачивается у дежурного; выход до оплаты закрыт.\n\n0.5.5 — Интерфейс автомобиля\n• Спидометр и топливомер уменьшены на 20% и опущены к нижнему краю.\n\n0.5.4 — Проверки и штрафы ДПС\n• Разделены обычные проверки, штрафы и уголовный розыск.\n• Красный свет — 1000 ₽, ДТП — 500 ₽ при обнаружении полицией.\n• Встречная полоса без наказания.\n\n0.5.3 — Исправления инспектора и коллизий\n• Возвращена прежняя модель инспектора ДПС.\n• Добавлены границы инспектора для игрока и автомобиля.\n• Пересмотрены высоты опоры крыши и капота, сброс прыжка при посадке.\n\n0.5.2 — Коллизии и инспектор\n• Исправлено направление поворота колёс, расчёт приземления на автомобиль, добавлены границы пешеходов.\n• Синхронизация шагов инспектора с движением, единая модель при ходьбе и остановке.\n• Изменена ближняя плоскость камеры для уменьшения полос на текстурах.\n• Исправлен конфликт переменных при компиляции.\n\n0.5.1 — История версий\n• Добавлен журнал обновлений в настройках. Лицензии сохранены внутри журнала.\n\n0.5.0 — ДПС, автомобили и интерфейс\n• Проверка документов, отказ — две звезды, взятка 500 ₽.\n• Патрулирование 80/20, реакция на ДТП, скрытие инспектора при движении.\n• Конфискация оружия на уровне стрельбы, штраф 1000 ₽ при выходе из участка.\n• Габариты и стоп-сигналы, коррекция пересвета.\n• Меню с вкладками, большая карта, масштабирование, метки и упрощённый маршрут, пауза симуляции.\n• Детали камеры, лампа, лавка, окно дежурного.\n• Разделение обычной проверки и ареста, повреждения второй машины, отскок и смещение при ДТП.\n• Коррекция ночной видимости и устранение ошибочного уменьшения/проваливания персонажа.\n• Различия пропорций NPC, локальные деформации кузова, детализированное оружие, отдача, перезарядка и звук.\n• Гаражи, покраска за 100 ₽, минутный отсчёт розыска, задержание на 10 секунд.\n• Полноценные анимации, физика ДТП и визуальная конфискация ещё требуют доработки.\n\n0.4.1 — Управление и освещение\n• Плавный руль, крен и клевок кузова, сцепление ручника, сглаживание движений героя и дверей, настройка ночного света.\n\n0.4.0 — Расширение района\n• Квартиры, сохранения, магазины, пешеходы, обратная связь при вождении.\n• Исправления интерфейса автомобиля, освещения, оплаты топлива и дверей.\n• Текстурированные модели автомобилей и людей, PBR-материалы.\n\n0.2.0 — Городские механики\n• Погода, вождение, патрули, взаимодействия в городе.\n• Калибровка расхода топлива, безопасный запуск персонажа, дневное освещение, инспектор, работающие светофоры и детали фасадов.\n\n0.1–0.1.1 — Первые сборки\n• Российский двор, камеры и управление, нативный движок Filament.\n• Тестовый автомобиль, кнопки HUD, небо HDR, растительность, отражения и модели.\n• Исправления HUD, сборочной среды, фонового освещения и диагностики запуска; совместимый OpenGL ES и безопасное восстановление.")
+        new AlertDialog.Builder(this).setTitle("СВОЙ РАЙОН — версия 0.7.39")
+            .setMessage("0.7.39 — Жезл и управление\n• Телепортация CamHack занимает 3 секунды.\n• Чит-меню открывается двойным нажатием на деньги.\n• Жезл доступен в раздевалке, инвентаре и меню оружия.\n• У пешеходов отдельные скорости, остановки и маршруты.\n• Колонки ЛУКОЙЛ перенесены с проезжей части. Машины проверяют препятствия.\n• Обновлены материалы и детали АЗС, участка и раздевалки.\n\n0.7.38 — Переход CamHack\n• Телепортация длится 2,3 секунды.\n• Увеличены паузы между резкими сменами камеры.\n\n0.7.37 — Состояние автомобилей\n• Двигатель продолжает работать после выхода и расходует топливо на холостом ходу.\n• Фары сохраняются при работающем двигателе и выключаются при выходе из заглушённого авто.\n• Аварийка и маячок сохраняют состояние.\n• Добавлен звук работающих припаркованных двигателей вблизи игрока.\n• Состояние основных машин сохраняется при сохранении игры.\n\n0.7.36 — Проверки ДПС\n• На служебном авто с маячком или в форме проезд на красный без санкций.\n• В форме на гражданском авто инспектор проверяет удостоверение. Без него — три звезды и погоня.\n• Удостоверение можно взять в раздевалке или выдать через чит-меню.\n• Исправлен шаг звёзд в чит-меню.\n\n0.7.35 — Перемещение в CamHack\n• Красная метка переносит игрока с переходом через вид сверху.\n• Кнопка CamHack остаётся видимой. Элементы режима полупрозрачны.\n• Высота камеры управляется кнопками вверх и вниз.\n• Исправлено повторное кружение патруля и выбор места парковки.\n\n0.7.34 — Вид от первого лица и движение\n• Руки соответствуют одежде и выбранному предмету.\n• Камера водителя в салоне, поворот руля.\n• Разные маршруты NPC, остановка на красный и видимые стоп-линии.\n\n0.7.33 — Проходы и пороги\n• Исправлена опора ног у турникета и порогов домов.\n• Расширен проход в будку, исправлены точки возврата охранника.\n• Коллизии ступеней и подвижных автомобилей согласованы для игрока и NPC.\n\n0.7.32 — CamHack\n• Свободная камера, управление высотой двумя пальцами и переключаемый быстрый полёт.\n• Подписи инспекторов сохранены.\n\n0.7.31 — Начальная загрузка\n• Фоновое чтение ресурсов, загрузка кварталов и текстур по этапам.\n• Кэш коллизий, подготовка первого кадра и обновляемый прогресс.\n\n0.7.30 — Загрузочный экран\n• Добавлена иллюстрированная заставка с полосой и процентом загрузки.\n\n0.7.29 — Анимация формы ДПС\n• Игрок в форме использует позы ходьбы и ожидания инспектора.\n\n0.7.28 — Общение NPC\n• NPC поворачиваются к собеседнику. Шаги зависят от пройденного расстояния.\n• Статусы инспекторов видны дальше.\n\n0.7.27 — Тротуары и предметы\n• Убраны прямоугольные мокрые накладки на дороге.\n• Исправлены маршруты NPC, проходы и повторное размещение ключей.\n• Частицы по умолчанию 25%, дальность 75 м.\n\n0.7.26 — Замки и аварийка\n• Кнопка переключает замки без движения двери. По умолчанию замки открыты и автоматически открываются при выходе.\n• Аварийка перенесена под кнопку «Назад».\n\n0.7.25 — Двери и остановка ДПС\n• Добавлены управление дверью из салона и задержка открытия инспектором.\n• Усилен звук стартера, продлена прокрутка. Исправлен порог будки.\n\n0.7.24 — Будка и запуск двигателя\n• Стены будки и ограды соединены. Добавлена синяя двускатная крыша с красными полосами.\n• Добавлены звуки стартера и неудачного запуска при пустом баке или сильном повреждении.\n\n0.7.23 — Коллизии и свет\n• Закрыта секция у турникета. Уменьшены жёлтые поворотники.\n• Выключены маячки припаркованных машин, добавлены отблески при включении.\n• Уточнён обход препятствий и восстановлен звук двигателя.\n\n0.7.22 — Розыск и маячки\n• Исправлены шаги розыска в чит-меню.\n• Кнопка ДПС доступна только служебным машинам.\n• Исправлено положение и свечение маячков.\n\n0.7.21 — Выдача предметов\n• Добавлена выдача игрового оружия и патронов через чит-меню. Повторная выдача пополняет запас.\n\n0.7.20 — Создание автомобилей\n• Новые машины создаются отдельно от существующих. До шести дополнительных седанов за сессию.\n• Подключены физические тела, посадка, управление и колёса.\n\n0.7.19 — Чит-меню\n• Удерживайте баланс 3 секунды для открытия меню.\n• Добавлены управление миром, ремонт, предметы, скин, деньги и розыск.\n• Добавлено перемещение существующих автомобилей.\n\n0.7.18 — Подписи и поворотники\n• Добавлены подписи поста и патруля.\n• Добавлены указатели поворота и аварийная сигнализация.\n\n0.7.17 — Машины ДПС\n• Колёса парковочных машин используют общую анимацию.\n• Согласованы маячки и положение световых элементов.\n\n0.7.16 — Кольцо и NPC\n• Добавлен тротуар по краям кольца, перенесены фонари.\n• Исправлены подход инспектора и направление его взгляда на посту.\n• Добавлены проверки столкновений с движущимися машинами и персонажами.\n• Закрыта секция забора справа от турникета, охранник смотрит на вход.\n\n0.7.15 — Инспектор и турникет\n• Инспектор начинает подходить пешком при остановке рядом.\n• Патрульная машина проверяет свободное место перед поворотом и движением.\n• Закрыта правая стенка будки, добавлен проход сзади для охранника.\n\n0.7.14 — Дорожное движение и багажник\n• Ремкомплект предлагается только для повреждённых машин.\n• Один список багажника с кнопками и прозрачным фоном.\n• Исправлено покрытие у кольца. NPC движутся по правой стороне и против часовой стрелки по кольцу.\n\n0.7.13 — Пост и анимация NPC\n• Охранник возвращается в будку через проход, обходя препятствия.\n• Машина ДПС стоит вдоль дороги, инспектор рядом со стороны тротуара.\n• Добавлена ходьба инспектора с сохранением его внешности.\n\n0.7.12 — Участок и возвращение NPC\n• Экран и клавиатура развёрнуты к дежурному.\n• Продолжен забор справа от турникета.\n• Уточнена граница закрытой парковки и повторное начисление розыска.\n• Исправлено возвращение инспектора к машине после проверки.\n\n0.7.11 — Автомобили и дороги\n• Пост ДПС у дороги, ночные маячки.\n• Увеличен расход топлива, исправлен задний ход без двигателя.\n• Круговое движение с островком и коллизии знаков.\n• Дым и отказ двигателя при сильных повреждениях.\n• Ремкомплекты на АЗС и в сервисе.\n• Багажник с анимацией и хранением предметов.\n\n0.7.10 — Маршруты NPC и парковка\n• Служебные машины не вызывают розыск при въезде.\n• Без формы после выхода на парковке начисляется розыск.\n• Закрыта щель справа от турникета.\n• Добавлен поиск пути инспектора и охранника с обходом препятствий.\n\n0.7.9 — Парковка и район\n• Исправлена проверка документов охранником у остановившегося автомобиля.\n• Добавлен возврат охранника через проход к будке.\n• Уличный турникет у будки.\n• Северная улица и четыре жилых дома.\n\n0.7.8 — Стабильность\n• Убрана зависимость запуска физики от системного источника случайных чисел.\n• Добавлены отметки этапов создания физического мира и навигации.\n• Проверяются границы коллайдеров при построении навигации.\n• Освещение помещений обновляется при смене комнаты.\n\n0.7.6 — Коллизии\n• Падение при наезде распространено на инспектора ДПС и охранника парковки.\n• При наезде автомобиля игрока гражданские NPC падают и затем встают; длительность зависит от скорости.\n• Громкость музыки по умолчанию 10%, голосов NPC — 20%.\n• Добавлены столкновения автомобилей игрока и патруля с пешеходами, игрока пешком с охранником.\n• Добавлена отдельная регулировка громкости фоновой музыки и асинхронный аудиоплеер.\n• Ворота гаража автомеханика открываются только по гудку автомобиля поблизости.\n• Розыск за парковку начисляется однократно после 5 секунд, после взятки — 15 секунд на выход.\n• Добавлен таймер выхода и открытие шлагбаума для выхода в льготный период.\n• Высота моделей всех автомобилей учитывает поверхность под четырьмя колёсами.\n• Добавлены поверхности опоры тротуаров, бордюров и дорожек для игрока и NPC.\n• Дополнительные проверки столкновения игрока с перекладиной шлагбаума.\n\n0.7.5 — Дальность прорисовки\n• Добавлен выбор дальности камеры: 50, 75, 100, 125 или 145 м.\n• Настройка сохраняется; исходная дальность 145 м по умолчанию.\n\n0.7.4 — Оптимизация HUD\n• Повторное использование контуров карты и геометрии зданий.\n• Кэширование текста скорости и баланса без изменения отображения.\n\n0.7.3 — Свет и стабильность\n• Filament обновлён с 1.56.0 до 1.66.0 для устранения известной ошибки нескольких источников света на Mali.\n• Лимит 30 FPS по умолчанию для уменьшения нагрузки; 60 FPS доступны в графике.\n• Оптимизированы запросы коллизий NPC и обновления колёс стоящих автомобилей.\n• Внутренний свет активен только в текущем помещении.\n• Убрано повторное создание шрифта HUD.\n• Нативный игровой код и библиотеки физики собираются с оптимизацией O2.\n• Обновлены номер версии в меню и имя APK.\n\n0.7.2 — Освещение и производительность\n• Отключены 15 динамических уличных фонарей; модели и коллизии сохранены.\n• Неактивные источники света исключаются из сцены; внутреннее освещение отключается снаружи.\n• Фары, мигалки и освещение зданий сохранены.\n\n0.7.1 — Исправления и оптимизация\n• Исправлено положение дежурного парковки и поворот шлагбаума вокруг опоры.\n• Исправлен экспорт модели жезла.\n• Форма ДПС разрешает посадку в служебные машины на парковке без розыска.\n• После оплаты штрафа сбрасывается прежнее преследование.\n• Кэширование положения машин ДПС, дежурного и шлагбаума, яркости патрульных фар.\n• Повторное использование объектов тумана и карты.\n• Качество графики не снижено.\n\n0.7.0 — ДПС и исправления\n• Коллизия шлагбаума, ограничение высоты подъёма.\n• Дежурный парковки: обнаружение, преследование и задержание.\n• Убраны видимые блоки под машинами ДПС.\n• Оптимизированы обновления фар, мигалок и повреждений кузова.\n• Постоянное ночное освещение дорожных фонарей.\n• Исправлено смещение модели игрока в форме ДПС.\n• Добавлен жезл инспектора и движение жезла при остановке.\n\n0.6.9 — Детализация и механики\n• Независимые повреждения передних фар, единый порог 48%.\n• Опора персонажей на низкие ступени и обход препятствий NPC.\n• Диалоги с прохожими и инспектором.\n• Настройка света и уменьшение громкости гудка.\n• Постоянное освещение отдела, детализация мебели и сложенной формы, расширение зоны её подбора.\n• Подсчёт геометрии автомобилей при сборке.\n\n0.6.8 — Освещение и исправления\n• Уличное освещение, подсветка АЗС, участка, магазинов и гаража.\n• Перенос АЗС, расширение проездов и перенос точек взаимодействия.\n• Исправление двери раздевалки и получения формы.\n• Новый алгоритм обхода машин инспектором.\n• Мигание розыска после 10 секунд вне видимости, снятие через следующие 60 секунд.\n\n0.6.7 — Транспорт и небо\n• Спидометр и топливомер перенесены левее.\n• Яркость фар увеличена на 30%, радиус на 25%.\n• Ночной доступ машин ДПС через шлагбаум, защита от закрытия над автомобилем.\n• Повреждения и ремонт девяти автомобилей, деформация панелей и раздельное скрытие повреждённых линз.\n• Повышено разрешение фотографического неба.\n\n0.6.6 — Звук, транспорт и полиция\n• Настройки громкости игры, голосов NPC (50% по умолчанию) и погоды.\n• Контекстные требования полиции.\n• Проверка препятствий инспектором и обход машин пешеходами.\n• Перенос АЗС и её интерактивных точек.\n• Коллизии и падение светофоров.\n• Усилено освещение мигалки ДПС.\n\n0.6.5 — Интерфейс и отдел полиции\n• Компактный баланс, кнопка инвентаря и уведомления о предметах.\n• Магнитный ключ для служебной двери и раздевалки, обновлены дверные проёмы и ограничения прохода.\n• Парковочные машины используют модель и оформление городского патруля.\n\n0.6.4 — Инвентарь и отдел полиции\n• Постоянный инвентарь с сохранением предметов.\n• Форма ДПС разрешает вход на служебную парковку без розыска.\n• Перенос парковки, исправление шлагбаума и освещение отдела.\n\n0.6.3 — Двигатель и столкновения\n• Ручной запуск и остановка двигателя со звуком стартера.\n• Без топлива двигатель не запускается.\n• Исправлено отталкивание автомобилей и воспроизведение гудка.\n• Светодиодная балка ДПС с двойными вспышками.\n• Диалоги прохожих и русские субтитры.\n• Посадка в свободную стоящую машину ДПС, три звезды розыска и отдельное управление мигалкой.\n• Закрытая парковка полиции, КПП, шлагбаум и две звезды за проникновение.\n\n0.6.2 — АЗС Лукойл\n• Красно-белая АЗС, магазин и кассиры.\n• Оплата топлива на кассе по номеру колонки.\n• Остаток оплаченных литров сохраняется.\n\n0.6.1 — Общественные работы\n• Сбор 10 предметов мусора вместо штрафа при нехватке денег.\n• Автосохранение задержания и прогресса.\n• Обозначенная дверь выхода из участка.\n\n0.6.0 — Вождение и повреждения\n• Кнопка заднего обзора при удержании.\n• Инерционное смещение припаркованных машин и сопротивление качению.\n• Реакция на наезд на инспектора без проверки взгляда; проверка ДТП рядом с патрульной машиной.\n• Увеличен расход топлива с учётом нагрузки.\n• Взвешенная стоимость ремонта, уменьшен урон и добавлен интервал между начислениями.\n\n0.5.9 — Автосервис, отдел полиции и коллизии ДПС\n• Перед переводом в камеру добавлена 1,8-секундная фаза задержания с наклоном персонажа и сообщением о наручниках.\n• Два дополнительных сотрудника перемещаются в закрытой зоне отдела и не выходят на улицу.\n• У шести автомобилей индивидуальные российские номера спереди и сзади.\n• При повреждении передней части последовательно отключаются фары, при повреждении задней — задние огни; ремонт восстанавливает освещение и разбитые стёкла.\n• Шесть индивидуальных синтезированных звуков двигателей с изменением тона от скорости и нагрузки.\n• Игра переименована в «Свой район».\n• Новая иконка приложения: российский двор, красный автомобиль и название игры.\n• Сидящий дежурный за открытым окном, закрытая служебная зона, железная дверь со считывателем, отдельный выход и интерьер приёмной.\n• Ремонт кузова за 100 ₽ за процент повреждений (минимум 300 ₽), восстановление деформаций без изменения топлива и цвета.\n• Интерьер автосервиса: верстак, инструментальные шкафы, стеллажи, канистры, колёса, домкрат и рабочее освещение; механик в синем комбинезоне.\n• Проверка габаритов всех машин с учётом их поворота и промежуточных положений патрульного автомобиля.\n\n0.5.8 — ДПС и гудок\n• Добавлена проверка препятствий при движении патрульной машины.\n• Инспектор учитывает коллизию собственного патрульного автомобиля при выходе и возвращении.\n• При отказе оплатить штраф инспектор остаётся у остановленного водителя, без повторного появления у патрульной машины.\n• Кнопка гудка слева от света, двухтональный автомобильный сигнал при удержании.\n• При новом запуске у каждого доступного автомобиля случайный остаток топлива от 5 до 45 л.\n\n0.5.7 — Коллизии столбов\n• Сбитые столбы больше не блокируют движение автомобиля и игрока. Падение, повреждение машины и штраф сохранены.\n• Инспектор обходит кузов автомобиля при проверке документов, подходит к водительской стороне.\n• Две отдельные фары, увеличены яркость и дальность света, улучшено ночное фоновое освещение.\n• Стрелочный топливомер с точным положением стрелки, округлённым остатком в литрах и красной зоной до 5 л.\n\n0.5.6 — Столбы и дежурный\n• Уличные фонарные столбы: столкновения пешком и на автомобиле, падение от сильного удара, повреждение машины. Лежащий столб остаётся препятствием.\n• Дежурный в форме за открытым окном участка, коллизия стойки и персонажа, спокойное покачивание.\n• После задержания штраф 1000 ₽ оплачивается у дежурного; выход до оплаты закрыт.\n\n0.5.5 — Интерфейс автомобиля\n• Спидометр и топливомер уменьшены на 20% и опущены к нижнему краю.\n\n0.5.4 — Проверки и штрафы ДПС\n• Разделены обычные проверки, штрафы и уголовный розыск.\n• Красный свет — 1000 ₽, ДТП — 500 ₽ при обнаружении полицией.\n• Встречная полоса без наказания.\n\n0.5.3 — Исправления инспектора и коллизий\n• Возвращена прежняя модель инспектора ДПС.\n• Добавлены границы инспектора для игрока и автомобиля.\n• Пересмотрены высоты опоры крыши и капота, сброс прыжка при посадке.\n\n0.5.2 — Коллизии и инспектор\n• Исправлено направление поворота колёс, расчёт приземления на автомобиль, добавлены границы пешеходов.\n• Синхронизация шагов инспектора с движением, единая модель при ходьбе и остановке.\n• Изменена ближняя плоскость камеры для уменьшения полос на текстурах.\n• Исправлен конфликт переменных при компиляции.\n\n0.5.1 — История версий\n• Добавлен журнал обновлений в настройках. Лицензии сохранены внутри журнала.\n\n0.5.0 — ДПС, автомобили и интерфейс\n• Проверка документов, отказ — две звезды, взятка 500 ₽.\n• Патрулирование 80/20, реакция на ДТП, скрытие инспектора при движении.\n• Конфискация оружия на уровне стрельбы, штраф 1000 ₽ при выходе из участка.\n• Габариты и стоп-сигналы, коррекция пересвета.\n• Меню с вкладками, большая карта, масштабирование, метки и упрощённый маршрут, пауза симуляции.\n• Детали камеры, лампа, лавка, окно дежурного.\n• Разделение обычной проверки и ареста, повреждения второй машины, отскок и смещение при ДТП.\n• Коррекция ночной видимости и устранение ошибочного уменьшения/проваливания персонажа.\n• Различия пропорций NPC, локальные деформации кузова, детализированное оружие, отдача, перезарядка и звук.\n• Гаражи, покраска за 100 ₽, минутный отсчёт розыска, задержание на 10 секунд.\n• Полноценные анимации, физика ДТП и визуальная конфискация ещё требуют доработки.\n\n0.4.1 — Управление и освещение\n• Плавный руль, крен и клевок кузова, сцепление ручника, сглаживание движений героя и дверей, настройка ночного света.\n\n0.4.0 — Расширение района\n• Квартиры, сохранения, магазины, пешеходы, обратная связь при вождении.\n• Исправления интерфейса автомобиля, освещения, оплаты топлива и дверей.\n• Текстурированные модели автомобилей и людей, PBR-материалы.\n\n0.2.0 — Городские механики\n• Погода, вождение, патрули, взаимодействия в городе.\n• Калибровка расхода топлива, безопасный запуск персонажа, дневное освещение, инспектор, работающие светофоры и детали фасадов.\n\n0.1–0.1.1 — Первые сборки\n• Российский двор, камеры и управление, нативный движок Filament.\n• Тестовый автомобиль, кнопки HUD, небо HDR, растительность, отражения и модели.\n• Исправления HUD, сборочной среды, фонового освещения и диагностики запуска; совместимый OpenGL ES и безопасное восстановление.")
             .setNeutralButton("Лицензии",(d,w)->new AlertDialog.Builder(this).setMessage(credits).setPositiveButton("Назад",(a,b)->showVersionHistory()).show())
             .setPositiveButton("Закрыть",null).show();
     }
@@ -2386,8 +2434,8 @@ public final class MainActivity extends Activity {
         add.accept("Время суток",()->new AlertDialog.Builder(this).setItems(new String[]{"Авто","День","Ночь"},(d,w)->timeChoice=w).show());
         add.accept("Ремонт автомобиля",()->{boolean ok=nativeCheat(nativeGame,2,0);saveMessage=ok?"Автомобиль отремонтирован":"Сначала сядьте в авто";saveMessageTime=3;});
         add.accept("Выдать предмет",()->{
-            String[] keys={"food","repair_kit","chief_key","inspector_uniform","dps_id"};
-            new AlertDialog.Builder(this).setItems(new String[]{"Продукты","Ремкомплект","Ключи начальника","Форма ДПС","Удостоверение ДПС"},(d,k)->inventoryChange(keys[k],1)).show();
+            String[] keys={"food","repair_kit","chief_key","inspector_uniform","dps_id","traffic_baton"};
+            new AlertDialog.Builder(this).setItems(new String[]{"Продукты","Ремкомплект","Ключи начальника","Форма ДПС","Удостоверение ДПС","Жезл ДПС"},(d,k)->inventoryChange(keys[k],1)).show();
         });
         add.accept("Выдать оружие / патроны",()->new AlertDialog.Builder(this)
             .setItems(new String[]{"Пистолет","Автомат","Патроны +60"},(d,k)->{
@@ -2433,7 +2481,7 @@ public final class MainActivity extends Activity {
         android.widget.LinearLayout root=new android.widget.LinearLayout(this);
         root.setOrientation(1);root.setPadding(18,12,18,12);root.setBackgroundColor(0xe9101113);
         android.widget.TextView header=new android.widget.TextView(this);
-        header.setText("СВОЙ РАЙОН                                      0.7.38   /   ПАУЗА");header.setTextColor(Color.WHITE);header.setTextSize(25);header.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));header.setPadding(12,4,12,10);root.addView(header);
+        header.setText("СВОЙ РАЙОН                                      0.7.39   /   ПАУЗА");header.setTextColor(Color.WHITE);header.setTextSize(25);header.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));header.setPadding(12,4,12,10);root.addView(header);
         android.widget.LinearLayout tabs=new android.widget.LinearLayout(this);root.addView(tabs);
         android.widget.LinearLayout body=new android.widget.LinearLayout(this);body.setOrientation(1);root.addView(body,new android.widget.LinearLayout.LayoutParams(-1,0,1));
         String[] sections={"КАРТА","ГРАФИКА","МИР","НАСТРОЙКИ"};
@@ -2519,8 +2567,11 @@ public final class MainActivity extends Activity {
             p.setShadowLayer(dp(3),0,dp(1),Color.BLACK);c.drawText(label,sx,sy,p);p.clearShadowLayer();
         }
         int moneyHoldId=-1;
-        final Runnable openCheat=()->{if(moneyHoldId!=-1){moneyHoldId=-1;showCheats();}};
-        void cancelMoneyHold(){moneyHoldId=-1;removeCallbacks(openCheat);}
+        long moneyDownAt=0,lastMoneyTap=0;
+        void cancelMoneyHold(){moneyHoldId=-1;moneyDownAt=0;lastMoneyTap=0;}
+        boolean moneyHit(float x,float y,float w){
+            return x>=w-dp(285)&&x<=w-dp(149)&&y>=dp(59)&&y<=dp(88);
+        }
         void driveAxes(){moveX=(rightId>=0?1:0)-(leftId>=0?1:0);moveY=(gasId>=0?1:0)-(brakeId>=0?1:0);}
         void driveButton(Canvas c,float x,float y,String label,boolean held){
             p.setColor(held?0xdd739a83:0xb9182024);c.drawCircle(x,y,dp(32),p);
@@ -2677,7 +2728,7 @@ public final class MainActivity extends Activity {
             txt(c,third?"3-е":"1-е",x-dp(95),dp(38),16,Color.WHITE,Paint.Align.CENTER);
             round(c,w/2-dp(48),dp(58),w/2+dp(48),dp(85),dp(7),rearId!=-1?0xdd63856c:0xcc233c34);
             txt(c,"НАЗАД",w/2,dp(77),11,Color.WHITE,Paint.Align.CENTER);
-            if(gameState[49]>0||gameState[130]>0||gameState[131]>0||nearChiefKeys()||nearLocker()||nearUniform()||nearDpsId()){
+            if(gameState[49]>0||gameState[130]>0||gameState[131]>0||nearChiefKeys()||nearLocker()||nearUniform()||nearDpsId()||nearBaton()){
                 float ax=actionCenter(w);
                 round(c,ax-dp(72),dp(91),ax+dp(72),dp(131),dp(9),0xcc293c33);
                 txt(c,interactionLabel(),ax,dp(117),12,Color.WHITE,Paint.Align.CENTER);
@@ -2731,7 +2782,7 @@ public final class MainActivity extends Activity {
             }
             if(!carMode){
                 driveButton(c,w-dp(137),h-dp(150),"ОРУЖИЕ",weaponWheel);
-                if(weapon>0){
+                if(weapon==1||weapon==2){
                     driveButton(c,w-dp(215),h-dp(69),"ОГОНЬ",fireHeld);
                     driveButton(c,w-dp(215),h-dp(150),"ЗАРЯД.",reloadRemaining>0);
                     txt(c,magazine+" / "+reserveAmmo,w-dp(205),dp(103),12,Color.WHITE,Paint.Align.RIGHT);
@@ -2739,9 +2790,10 @@ public final class MainActivity extends Activity {
             }
             if(weaponWheel){
                 p.setColor(0xcc182024);c.drawCircle(w/2,h/2,dp(105),p);
-                txt(c,"КУЛАКИ",w/2,h/2-dp(55),13,Color.WHITE,Paint.Align.CENTER);
-                txt(c,"ПИСТОЛЕТ",w/2-dp(57),h/2+dp(35),12,Color.WHITE,Paint.Align.CENTER);
-                txt(c,"ВИНТОВКА",w/2+dp(57),h/2+dp(35),12,Color.WHITE,Paint.Align.CENTER);
+                txt(c,"КУЛАКИ",w/2-dp(49),h/2-dp(35),12,Color.WHITE,Paint.Align.CENTER);
+                txt(c,"ПИСТОЛЕТ",w/2+dp(49),h/2-dp(35),12,Color.WHITE,Paint.Align.CENTER);
+                txt(c,"ВИНТОВКА",w/2-dp(49),h/2+dp(35),12,Color.WHITE,Paint.Align.CENTER);
+                txt(c,inventoryCount("traffic_baton")>0?"ЖЕЗЛ":"ЖЕЗЛ · НЕТ",w/2+dp(49),h/2+dp(35),12,Color.WHITE,Paint.Align.CENTER);
             }
             if(muzzleTime>0){p.setColor(0xfff4cd68);c.drawCircle(w/2+dp(15),h/2+dp(12),dp(6),p);}
             p.setColor(0xaaffffff);c.drawCircle(w/2,h/2,dp(1.7f),p);
@@ -2765,7 +2817,7 @@ public final class MainActivity extends Activity {
                 p.setTextAlign(Paint.Align.CENTER);p.setTextSize(4);
                 c.drawText("ПОЛИЦИЯ",-46,56,p);p.setColor(0xffeba657);c.drawText("ГАРАЖ",30,34,p);
             }
-            p.setColor(0xff88a396);c.drawCircle(47,-11,2.4f,p);
+            p.setColor(0xff88a396);c.drawCircle(47,-26,2.4f,p);
             p.setColor(0xff7aafdb);c.drawCircle(27,29,2.5f,p);
             p.setColor(0xffddddad);c.drawCircle(25,4.5f,2,p);c.drawCircle(-25,58,2,p);
             p.setColor(0xffe6be65);c.drawCircle(gameState[20],gameState[21],2,p);
@@ -2856,16 +2908,17 @@ public final class MainActivity extends Activity {
                 Math.abs(x-(w-dp(177)))<dp(22)&&Math.abs(y-dp(33))<dp(22)){toggleFreeCamera();return true;}
             if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN){
                 if(x>=w-dp(285)&&x<=w-dp(149)&&y>=dp(59)&&y<=dp(88)){
-                    cancelMoneyHold();moneyHoldId=id;postDelayed(openCheat,3000);return true;
+                    moneyHoldId=id;moneyDownAt=android.os.SystemClock.uptimeMillis();return true;
                 }
                 if(Math.abs(x-(w-dp(231)))<dp(23)&&Math.abs(y-dp(33))<dp(21)){showInventory();return true;}
                 if(weaponWheel){
-                    magazines[weapon]=magazine;int selected=y<h/2?0:x<w/2?1:2;
+                    magazines[weapon]=magazine;int selected=y<h/2?(x<w/2?0:1):(x<w/2?2:3);
+                    ownedWeapons[3]=inventoryCount("traffic_baton")>0;
                     if(ownedWeapons[selected]){weapon=selected;reloadRemaining=0;magazine=magazines[weapon];}
                     weaponWheel=false;return true;
                 }
                 if(gameState[86]<.5f&&!carMode&&Math.abs(x-(w-dp(137)))<dp(35)&&Math.abs(y-(h-dp(150)))<dp(35)){weaponWheel=true;return true;}
-                if(!carMode&&weapon>0&&Math.abs(x-(w-dp(215)))<dp(35)){
+                if(!carMode&&(weapon==1||weapon==2)&&Math.abs(x-(w-dp(215)))<dp(35)){
                     if(Math.abs(y-(h-dp(69)))<dp(35)){fireHeld=true;fireId=id;return true;}
                     if(Math.abs(y-(h-dp(150)))<dp(35)&&reserveAmmo>0&&reloadRemaining<=0){reloadRemaining=1.8f;return true;}
                 }
@@ -2878,7 +2931,7 @@ public final class MainActivity extends Activity {
                 if(x>=dp(16)&&x<=dp(144)&&y>=dp(92)&&y<=dp(220)){showMap();return true;}
                 if(Math.abs(x-w/2)<dp(48)&&y>=dp(58)&&y<=dp(85)){rearId=id;return true;}
                 if(conversationTarget()>=0&&Math.abs(x-w/2)<dp(72)&&y>=dp(talkButtonTop())&&y<=dp(talkButtonTop()+36)){openConversation();return true;}
-                if((gameState[49]>0||gameState[130]>0||gameState[131]>0||nearChiefKeys()||nearLocker()||nearUniform()||nearDpsId())&&Math.abs(x-actionCenter(w))<dp(76)&&y>=dp(91)&&y<=dp(131)){interact();return true;}
+                if((gameState[49]>0||gameState[130]>0||gameState[131]>0||nearChiefKeys()||nearLocker()||nearUniform()||nearDpsId()||nearBaton())&&Math.abs(x-actionCenter(w))<dp(76)&&y>=dp(91)&&y<=dp(131)){interact();return true;}
                 if(gameState[25]>.5f&&y>=dp(91)&&y<=dp(131)&&Math.abs(x-actionCenter(w))<dp(62)){fuelId=id;refueling=true;return true;}
                 if(carMode&&(int)gameState[28]>=6&&(int)gameState[28]<=8&&Math.abs(x-(w-dp(206)))<dp(35)&&Math.abs(y-dp(118))<dp(35)){actionFlags|=2097152;invalidate();return true;}
                 if(carMode&&Math.abs(x-(w-dp(128)))<dp(35)&&Math.abs(y-dp(118))<dp(35)){if(hornId==-1){hornId=id;startHorn();}invalidate();return true;}
@@ -2914,7 +2967,14 @@ public final class MainActivity extends Activity {
                 int a=e.findPointerIndex(moveId);if(a>=0)updateMove(e.getX(a),e.getY(a));
                 a=e.findPointerIndex(lookId);if(a>=0){float nx=e.getX(a),ny=e.getY(a);lookX+=(nx-px)/density;lookY+=(ny-py)/density;px=nx;py=ny;}
             }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP){
-                if(id==moneyHoldId)cancelMoneyHold();
+                if(id==moneyHoldId){
+                    long now=android.os.SystemClock.uptimeMillis(),duration=now-moneyDownAt;
+                    moneyHoldId=-1;moneyDownAt=0;
+                    if(moneyHit(x,y,w)&&duration<=350){
+                        if(lastMoneyTap>0&&now-lastMoneyTap<=400){lastMoneyTap=0;showCheats();}
+                        else lastMoneyTap=now;
+                    }else lastMoneyTap=0;
+                }
                 if(id==rearId)rearId=-1;
                 if(id==hornId){hornId=-1;stopHorn();}
                 if(id==fireId){fireId=-1;fireHeld=false;}

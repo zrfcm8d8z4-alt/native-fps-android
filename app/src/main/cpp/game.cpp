@@ -190,7 +190,7 @@ struct Game {
         if(interior==2)return z<0?5:4;
         if(interior==6)return z< -1.3f?23:z>2?4:0;
         if(interior>=3)return z<0?6:4;
-        if(std::hypot(x-47,z+18.2f)<1.5f)return 24;
+        if(std::hypot(x-47,z+33.2f)<1.5f)return 24;
         if(std::hypot(x-25,z-4.5f)<3)return 1;
         if(std::hypot(x-27,z-29)<3)return 2;
         if(std::hypot(x+25,z-58)<3)return 7;
@@ -485,7 +485,10 @@ struct Game {
         }
         return false;
     }
-    bool atPump() const { return inCar && std::hypot(carX-47.f,carZ+11.f)<8.0f; }
+    bool atPump() const {
+        return inCar && std::abs(carVelocity)<.55f &&
+            std::min(std::hypot(carX-43.5f,carZ+26.f),std::hypot(carX-50.5f,carZ+26.f))<3.3f;
+    }
     float guardX=district::guardHomeX,guardZ=district::guardHomeZ,guardYaw=0,guardGoalX=district::guardHomeX,guardGoalZ=district::guardHomeZ;
     bool guardChasing=false;
     int guardReturnStage=0, parkedPost=-1;
@@ -800,6 +803,19 @@ struct Game {
         float vx=std::sin(p.yaw)-slope*std::cos(p.yaw),vz=-std::cos(p.yaw);
         p.x+=shift;p.yaw=std::atan2(vx,-vz);return p;
     }
+    bool trafficStaticClear(TrafficPoint p) const {
+        const float sx=std::sin(p.yaw),sz=-std::cos(p.yaw);
+        const float rx=std::cos(p.yaw),rz=std::sin(p.yaw);
+        for(const auto &b:policeObstacles){
+            float dx=b[0]-p.x,dz=b[1]-p.z;
+            if(std::abs(dx)>=b[2]+2.4f*std::abs(sx)+1.08f*std::abs(rx))continue;
+            if(std::abs(dz)>=b[3]+2.4f*std::abs(sz)+1.08f*std::abs(rz))continue;
+            if(std::abs(dx*sx+dz*sz)>=2.4f+b[2]*std::abs(sx)+b[3]*std::abs(sz))continue;
+            if(std::abs(dx*rx+dz*rz)>=1.08f+b[2]*std::abs(rx)+b[3]*std::abs(rz))continue;
+            return false;
+        }
+        return true;
+    }
     void trafficStep(float dt){
         for(int i=0;i<3;i++){
             const auto &path=trafficPathFor(i);
@@ -828,7 +844,17 @@ struct Game {
             // Smooth acceleration and braking while respecting the stopping distance.
             trafficVelocity[i]+=std::clamp(speed-trafficVelocity[i],-5.f*dt,2.f*dt);
             float travel=std::min(speed,std::max(0.f,trafficVelocity[i]))*dt;
-            trafficDistance[i]=std::fmod(trafficDistance[i]+travel,path.total());
+            // Sweep the complete car footprint along the next path segment.
+            // Static pumps, columns and walls must block traffic too.
+            int samples=std::max(1,int(std::ceil(travel/.20f)));
+            float safe=0;
+            for(int k=1;k<=samples;k++){
+                float d=travel*k/samples;
+                if(!trafficStaticClear(trafficLanePose(path.at(trafficDistance[i]+d))))break;
+                safe=d;
+            }
+            if(safe+0.001f<travel)trafficVelocity[i]=0;
+            trafficDistance[i]=std::fmod(trafficDistance[i]+safe,path.total());
             trafficPose[i]=trafficLanePose(path.at(trafficDistance[i]));
         }
     }
