@@ -1305,11 +1305,11 @@ public final class MainActivity extends Activity {
                 lightActive(mesh,on);
                 if(light!=0){
                     float a27=gameState[323],side=color==0?-.28f:.28f;
-                    int l=lm.getInstance(light);
-                    lm.setPosition(l,gameState[321]+side*(float)Math.cos(a27),
+                    int cityInstance=lm.getInstance(light);
+                    lm.setPosition(cityInstance,gameState[321]+side*(float)Math.cos(a27),
                         vehicleGround(gameState[321],gameState[322],a27)+1.65f,
                         gameState[322]+side*(float)Math.sin(a27));
-                    lm.setIntensity(l,on?24000f:0f);lightActive(light,on&&!indoors);
+                    lm.setIntensity(cityInstance,on?24000f:0f);lightActive(light,on&&!indoors);
                 }
             }
             lastBlueOn=blueOn;beaconCacheReady=true;
