@@ -291,16 +291,26 @@ for bi,(bx,bz,bw,bd,bf,bs) in enumerate([(-26,23,24,12,5,0),(27,22,25,11,5,1),(-
                 xx=bx-bw/2+1.35+j*(bw-2.7)/max(1,int(bw/2.5)-1)
                 for k in range(7):
                     box(group,steel,xx-.84+k*.28,1.95+f*2.85-.40,zz+side*1.10,.025,.66,.025)
+# Solid stop bars, set back from the intersection on each approach.
+for x,z,w,d in ((2.5,-9.5,4.75,.34),(-2.5,-18.5,4.75,.34),
+                 (-5.5,-11.65,.34,4.45),(5.5,-16.35,.34,4.45)):
+    box('StopMarkings',white,x,.052,z,w,.008,d)
 # Traffic signal housings with separate named lamp meshes.
 signal_colors=[mat('Signal red',(.65,.015,.008),.25,emissive=(.7,.01,.005)),mat('Signal amber',(.8,.35,.01),.25,emissive=(.8,.32,.01)),mat('Signal green',(.015,.65,.08),.25,emissive=(.01,.7,.08))]
-for i,(xx,zz,side) in enumerate([(5.7,-9.5,1),(-5.7,-18.5,-1)]):
+for i,(xx,zz,side) in enumerate([(5.7,-9.5,1),(-5.7,-18.5,-1),(-5.7,-10.0,1),(5.7,-18.0,-1)]):
     cyl('SignalBody'+str(i),steel,xx,1.9,zz,.075,3.8,16)
+    if i>=2:box('SignalBody'+str(i),steel,xx,1.9,zz,.12,3.8,.12,solid=True)
 
     box('SignalBody'+str(i),black,xx,3.35,zz,.32,.95,.25)
     for j,m in enumerate(signal_colors):
         yy=3.65-j*.30
-        ellipsoid('SignalLamp%d_%d'%(i,j),m,xx,yy,zz+side*.14,.105,.105,.045,16,8)
-        box('SignalBody'+str(i),black,xx,yy+.12,zz+side*.18,.26,.045,.18)
+        if i<2:
+            ellipsoid('SignalLamp%d_%d'%(i,j),m,xx,yy,zz+side*.14,.105,.105,.045,16,8)
+            box('SignalBody'+str(i),black,xx,yy+.12,zz+side*.18,.26,.045,.18)
+        else:
+            face=-1 if i==2 else 1
+            ellipsoid('SignalLamp%d_%d'%(i,j),m,xx+face*.19,yy,zz,.045,.105,.105,16,8)
+            box('SignalBody'+str(i),black,xx+face*.21,yy+.12,zz,.18,.045,.26)
 
 # One-storey local shop, recessed storefront and canopy.
 box('Shop',brick,25,2.1,-1,16,4.2,8,2,True)
@@ -928,6 +938,64 @@ for name,gm in groups.items():
 for i in range(9):
     for side in ('Left','Right'):
         node('Indicator'+str(i)+side,mesh('Indicator'+side,groups['Indicator'+side]),scene=True)
+# First-person meshes use separate sleeves and skin for the civilian and DPS outfits.
+fpSkin=mat('View hands skin',(.55,.35,.235),.72)
+fpCivil=mat('View civilian sleeve',(.26,.28,.31),.94)
+fpUniform=mat('View DPS sleeve',(.035,.065,.115),.9)
+fpCuff=mat('View cuff seam',(.045,.052,.065),.93)
+def finger_segment(group,material,a,b,r1,r2):
+    axis=tuple(b[i]-a[i] for i in range(3)); length=math.sqrt(sum(v*v for v in axis))
+    axis=tuple(v/length for v in axis)
+    ref=(0,1,0) if abs(axis[1])<.9 else (1,0,0)
+    u=(axis[1]*ref[2]-axis[2]*ref[1],axis[2]*ref[0]-axis[0]*ref[2],axis[0]*ref[1]-axis[1]*ref[0])
+    l=math.sqrt(sum(v*v for v in u));u=tuple(v/l for v in u)
+    v=(axis[1]*u[2]-axis[2]*u[1],axis[2]*u[0]-axis[0]*u[2],axis[0]*u[1]-axis[1]*u[0])
+    def point(c,r,t):
+        return tuple(c[k]+r*(u[k]*math.cos(t)+v[k]*math.sin(t)) for k in range(3))
+    for j in range(12):
+        t=j*math.tau/12;tt=(j+1)*math.tau/12
+        quad(group,material,point(a,r1,t),point(a,r1,tt),point(b,r2,tt),point(b,r2,t))
+for outfit,sleeve in enumerate((fpCivil,fpUniform)):
+    for side in (-1,1):
+        for pose in range(3):  # fist, pistol grip, rifle support
+            name='ViewArm%d_%d_%d'%(outfit,side+1,pose)
+            finger_segment(name,sleeve,(0,-.045,.34),(0,0,.025),.081,.055)
+            finger_segment(name,fpCuff,(0,0,.048),(0,0,.019),.057,.054)
+            ellipsoid(name,fpSkin,0,0,-.055,.052,.034,.087,16,10)
+            for digit in range(4):
+                xx=(digit-1.5)*.022
+                if pose==0:
+                    ellipsoid(name,fpSkin,xx,.018,-.115,.014,.026,.032,10,7)
+                else:
+                    tip=(xx,-.018,-.145+(abs(digit-1)*.008))
+                    finger_segment(name,fpSkin,(xx,.004,-.096),tip,.014,.011)
+                    ellipsoid(name,fpSkin,*tip,.011,.012,.014,10,6)
+            thumb=(-side*.047,-.005,-.072)
+            finger_segment(name,fpSkin,thumb,(-side*.026,-.025,-.112),.019,.014)
+            ellipsoid(name,fpSkin,-side*.026,-.025,-.112,.014,.014,.018,10,6)
+            node(name,mesh(name,groups[name]),scene=True)
+# Interior geometry is shared by all cars in the driver's view.
+dash='ViewDashboard';wheel='ViewSteering'
+dashMat=mat('Dashboard charcoal',(.055,.062,.07),.88)
+dial=mat('Instrument markings',(.60,.66,.65),.65)
+box(dash,dashMat,0,1.05,-.89,1.62,.24,.46)
+box(dash,rubber,-.38,1.18,-.87,.48,.12,.19)
+for xx in (-.49,-.29):
+    ellipsoid(dash,black,xx,1.20,-.77,.079,.065,.014,16,8)
+    box(dash,dial,xx,1.20,-.752,.009,.071,.008)
+for xx in (-.79,.79):
+    finger_segment(dash,dashMat,(xx,1.12,-.94),(xx*.94,1.67,-.68),.040,.033)
+box(dash,dashMat,0,1.02,-.40,.22,.20,.55)
+# Wheel lies in XY, with its pivot at the origin for steering rotation.
+for j in range(32):
+    a=j*math.tau/32;b=(j+1)*math.tau/32
+    finger_segment(wheel,rubber,(.205*math.cos(a),.205*math.sin(a),0),
+                   (.205*math.cos(b),.205*math.sin(b),0),.018,.018)
+for a in (0,math.pi,1.5*math.pi):
+    finger_segment(wheel,dashMat,(0,0,0),(.19*math.cos(a),.19*math.sin(a),0),.026,.018)
+ellipsoid(wheel,dashMat,0,0,0,.075,.058,.032,16,8)
+node(dash,mesh(dash,groups[dash]),scene=True)
+node(wheel,mesh(wheel,groups[wheel]),scene=True)
 from import_models import ModelLibrary
 models=ModelLibrary(g,blob,base/'tools/assets')
 colors=[(.30,.34,.38),(.055,.085,.14),(.09,.10,.11),(.34,.055,.035),(.63,.64,.60),(.14,.24,.18)]

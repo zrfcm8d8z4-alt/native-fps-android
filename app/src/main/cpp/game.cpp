@@ -22,6 +22,7 @@
 #include "street_poles.hpp"
 #include "station.hpp"
 #include "walk_support.hpp"
+#include "traffic_rules.hpp"
 
 using namespace JPH;
 struct Broad final: BroadPhaseLayerInterface {
@@ -210,6 +211,25 @@ struct Game {
         const auto seed=std::chrono::steady_clock::now().time_since_epoch().count();
         std::mt19937 rng(static_cast<std::mt19937::result_type>(seed));
         __android_log_print(ANDROID_LOG_INFO,"DistrictNative","Creating physics world");
+        // Shuffle route assignments and starting positions without spawning overlapping cars.
+        int firstRoute=std::uniform_int_distribution<int>(0,1)(rng);
+        int minority=std::uniform_int_distribution<int>(0,2)(rng);
+        for(int i=0;i<3;i++){
+            trafficRoute[i]=(i==minority)?1-firstRoute:firstRoute;
+            trafficSpeed[i]=std::uniform_real_distribution<float>(4.5f,7.f)(rng);
+            const auto &path=trafficPathFor(i);
+            trafficDistance[i]=path.total()*(i+std::uniform_real_distribution<float>(.10f,.75f)(rng))/3.f;
+            for(int attempt=0;attempt<30;attempt++){
+                auto candidate=path.at(trafficDistance[i]);bool clear=true;
+                for(int j=0;j<i;j++)if(std::hypot(candidate.x-trafficPose[j].x,candidate.z-trafficPose[j].z)<8.f)clear=false;
+                for(const auto &car:cars)if(std::hypot(candidate.x-car.x,candidate.z-car.z)<6.f)clear=false;
+                if(clear)break;
+                trafficDistance[i]=std::uniform_real_distribution<float>(0,path.total())(rng);
+            }
+            trafficPose[i]=path.at(trafficDistance[i]);
+            trafficGap[i]=std::uniform_real_distribution<float>(6.2f,9.f)(rng);
+            trafficVelocity[i]=trafficSpeed[i]*.7f;
+        }
         std::uniform_real_distribution<double> initialFuel(5.0,45.0);
         for(auto &car:cars)car.fuel=initialFuel(rng);
         preciseFuel=cars[0].fuel;fuel=static_cast<float>(preciseFuel);
@@ -634,7 +654,7 @@ struct Game {
     struct TrafficPath {
         std::vector<std::pair<float,float>> points;
         std::vector<float> length;
-        TrafficPath(){
+        TrafficPath(bool cross=false){
             auto add=[&](float x,float z){
                 if(!points.empty()&&std::hypot(x-points.back().first,z-points.back().second)<.0001f)return;
                 float d=points.empty()?0.f:length.back()+std::hypot(x-points.back().first,z-points.back().second);
@@ -646,6 +666,14 @@ struct Game {
             auto curve=[&](float x,float z,float a,float b,float c,float d,float u,float v){
                 for(int i=0;i<=80;i++){float t=i/80.f,q=1-t;add(q*q*q*x+3*q*q*t*a+3*q*t*t*c+t*t*t*u,q*q*q*z+3*q*q*t*b+3*q*t*t*d+t*t*t*v);}
             };
+            if(cross){
+                // Two independent right-hand lanes on the cross street.
+                line(-52,-11.65f,52,-11.65f);
+                curve(52,-11.65f,55.15f,-11.65f,55.15f,-16.35f,52,-16.35f);
+                line(52,-16.35f,-52,-16.35f);
+                curve(-52,-16.35f,-55.15f,-16.35f,-55.15f,-11.65f,-52,-11.65f);
+                return;
+            }
             constexpr float r=8.2f, start=.34f, end=2.1f-6.283185307f;
             float ax=r*std::cos(start),az=-45+r*std::sin(start);
             float bx=r*std::cos(end),bz=-45+r*std::sin(end);
@@ -672,10 +700,16 @@ struct Game {
         }
     };
     float trafficDistance[3]={12,78,144},trafficSpeed[3]={5.8f,6.4f,5.4f},policeRouteDistance=-1;
+    float trafficVelocity[3]{},trafficGap[3]{7.f,7.f,7.f};
     TrafficPoint trafficPose[3]{};
+    int trafficRoute[3]{};
     const TrafficPath &trafficPath()const{static const TrafficPath path;return path;}
+    const TrafficPath &trafficPathFor(int i)const{
+        static const TrafficPath cross(true);
+        return trafficRoute[i]?cross:trafficPath();
+    }
     TrafficPoint trafficLanePose(TrafficPoint p)const{
-        if(policeState!=0||std::fmod(patrolClock,150.f)>=120.f||(inCar&&activeCar==6)||std::abs(p.x)>4.f||p.x*policeX<=0)return p;
+        if(std::abs(p.z+14.f)<7.f || std::abs(std::cos(p.yaw))<.8f || policeState!=0||std::fmod(patrolClock,150.f)>=120.f||(inCar&&activeCar==6)||std::abs(p.x)>4.f||p.x*policeX<=0)return p;
         auto offset=[&](float zz){
             float t=std::clamp((14.f-std::abs(zz-policeZ))/8.f,0.f,1.f);
             return -std::copysign(1.30f*t*t*(3-2*t),p.x);
@@ -685,16 +719,16 @@ struct Game {
         p.x+=shift;p.yaw=std::atan2(vx,-vz);return p;
     }
     void trafficStep(float dt){
-        const auto &path=trafficPath();
         for(int i=0;i<3;i++){
+            const auto &path=trafficPathFor(i);
             auto p=trafficLanePose(path.at(trafficDistance[i]));float speed=trafficSpeed[i];
             auto slow=[&](float x,float z,float width=2.1f){
                 float dx=x-p.x,dz=z-p.z;
                 float ahead=dx*std::sin(p.yaw)-dz*std::cos(p.yaw);
                 float side=std::abs(dx*std::cos(p.yaw)+dz*std::sin(p.yaw));
-                if(ahead>0&&side<width)speed=std::min(speed,std::max(0.f,(ahead-5.8f)*1.3f));
+                if(ahead>0&&side<width)speed=std::min(speed,std::max(0.f,(ahead-trafficGap[i])*1.3f));
             };
-            for(int j=0;j<3;j++)if(i!=j){auto q=trafficLanePose(path.at(trafficDistance[j]));slow(q.x,q.z);}
+            for(int j=0;j<3;j++)if(i!=j){auto q=trafficLanePose(trafficPathFor(j).at(trafficDistance[j]));slow(q.x,q.z);}
             for(int j=0;j<6;j++)if(cars[j].exists&&!(inCar&&activeCar==j))slow(cars[j].x,cars[j].z);
             for(int j=0;j<2;j++)if(yardCars[j].exists&&!(inCar&&activeCar==7+j))slow(yardCars[j].x,yardCars[j].z);
             for(int j=0;j<6;j++)if(spawned[j].exists&&!(inCar&&activeCar==9+j))slow(spawned[j].x,spawned[j].z);
@@ -704,7 +738,15 @@ struct Game {
             if(officerVisible()&&npcFall[4]<=0)slow(officerX,officerZ,1.65f);
             if(npcFall[5]<=0)slow(guardX,guardZ,1.65f);
             slow(policeX,policeZ,1.35f);
-            trafficDistance[i]=std::fmod(trafficDistance[i]+speed*dt,path.total());
+            auto stop=district::stopApproach(p.x,p.z,p.yaw);
+            if(district::signalPhase(worldTime,stop.cross)==0 && std::isfinite(stop.distance)){
+                speed=std::min(speed,std::sqrt(2.f*3.5f*stop.distance));
+                if(dt>0)speed=std::min(speed,stop.distance/dt);
+            }
+            // Smooth acceleration and braking while respecting the stopping distance.
+            trafficVelocity[i]+=std::clamp(speed-trafficVelocity[i],-5.f*dt,2.f*dt);
+            float travel=std::min(speed,std::max(0.f,trafficVelocity[i]))*dt;
+            trafficDistance[i]=std::fmod(trafficDistance[i]+travel,path.total());
             trafficPose[i]=trafficLanePose(path.at(trafficDistance[i]));
         }
     }
@@ -832,7 +874,11 @@ struct Game {
                 parkedPost=-1;
                 const auto &path=trafficPath();
                 if(policeRouteDistance<0)policeRouteDistance=path.nearest(policeX,policeZ);
-                float next=std::fmod(policeRouteDistance+5.f*dt,path.total());
+                float patrolStep=5.f*dt;
+                auto stop=district::stopApproach(policeX,policeZ,policeYaw);
+                if(district::signalPhase(worldTime,stop.cross)==0 && std::isfinite(stop.distance))
+                    patrolStep=std::min(patrolStep,stop.distance);
+                float next=std::fmod(policeRouteDistance+patrolStep,path.total());
                 auto pose=path.at(next);
                 if(std::hypot(pose.x-policeX,pose.z-policeZ)>1.f){
                     policeDriveTo(pose.x,pose.z,5.f,dt);
@@ -997,7 +1043,7 @@ struct Game {
         }
         if(len>.00001f)
             fraction=std::min(fraction,trafficSweep(carX,carZ,forwardX*distance,forwardZ*distance,carYaw,1.05f,2.35f));
-        float oldZ=carZ;
+        float oldX=carX,oldZ=carZ;
         carX=std::clamp(carX+forwardX*distance*fraction,-68.5f,68.5f);
         carZ=std::clamp(carZ+forwardZ*distance*fraction,-68.5f,68.5f);
         if(fraction<.6f||officerContact){
@@ -1051,10 +1097,8 @@ struct Game {
         if(engineRunning)preciseFuel=std::max(0.0,preciseFuel-(std::abs(distance*fraction)*litersPerMeter+(6.0/3600)*dt));
         if(preciseFuel<=0 || noseDamage[activeCar]>=.85f)engineRunning=false;
         fuel=static_cast<float>(preciseFuel);
-        bool crossedNorth=oldZ>-9.5f && carZ<=-9.5f;
-        bool crossedSouth=oldZ<-18.5f && carZ>=-18.5f;
-        bool red=(std::fmod(worldTime,24.f)>=12.f);
-        if(std::abs(carX)<5 && red && (crossedNorth||crossedSouth))trafficFine(1,1000);
+        if(carVelocity>0 && district::crossedRedStop(oldX,oldZ,carX,carZ,carYaw,worldTime))
+            trafficFine(1,1000);
         // Routine speeding does not by itself trigger custody.
         if(std::abs(carX)<5 && std::abs(carVelocity)>2 && std::abs(carZ+14)>6){
             bool wrong=(carX>0 && forwardZ*direction>0)||(carX<0 && forwardZ*direction<0);
@@ -1162,8 +1206,11 @@ struct Game {
             float f=std::clamp(fraction-.04f,.05f,1.f);
             eyeX=x+bx*f;eyeY=1.52f+by*f+jumpY-(.48f*crouchPose);eyeZ=z+bz*f;
         }else if(inCar){
-            // Hood camera works with both licensed car and geometry fallback.
-            eyeX=carX+std::sin(carYaw)*1.15f;eyeZ=carZ-std::cos(carYaw)*1.15f;eyeY=1.42f;
+            // Driver's seat, in vehicle-local coordinates.
+            float lx=-.38f,lz=.22f;
+            eyeX=carX+std::cos(carYaw)*lx-std::sin(carYaw)*lz;
+            eyeZ=carZ+std::sin(carYaw)*lx+std::cos(carYaw)*lz;
+            eyeY=1.46f;
         }
         float viewYaw=yaw;
         if(flags&65536){viewYaw=inCar?carYaw+3.14159265f:yaw+3.14159265f;fy=0;fc=1;
@@ -1201,6 +1248,7 @@ struct Game {
         out[64]=officerX;out[65]=officerZ;out[66]=officerYaw;
         for(int i=0;i<6;i++){out[67+i]=paint[i];out[73+i]=noseDamage[i];out[79+i]=tailDamage[i];}
         out[130]=float(nearbyVehicle(false)+1);out[131]=float(nearbyVehicle(true)+1);
+        out[244]=inCar?steering:0;
         out[59]=inCar?bodyRoll:0;out[60]=inCar?bodyPitch:0;
         out[28]=static_cast<float>(activeCar);out[47]=static_cast<float>(money);
         out[48]=float(interior);out[49]=float(prompt());out[50]=brakeLevel;out[51]=impact;out[52]=health;
@@ -1225,9 +1273,9 @@ extern "C" JNIEXPORT jlong JNICALL Java_ru_district_game_MainActivity_nativeCrea
     return reinterpret_cast<jlong>(new Game(boxes));
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeStep(JNIEnv* env,jclass,jlong ptr,jfloat dt,jfloat side,jfloat forward,jfloat dx,jfloat dy,jboolean sprint,jboolean third,jboolean enter,jint flags,jfloatArray output){
-    if(!ptr)return;float result[244]{};
+    if(!ptr)return;float result[245]{};
     reinterpret_cast<Game*>(ptr)->step(dt,side,forward,dx,dy,sprint,third,enter,flags,result);
-    env->SetFloatArrayRegion(output,0,std::min<jsize>(244,env->GetArrayLength(output)),result);
+    env->SetFloatArrayRegion(output,0,std::min<jsize>(245,env->GetArrayLength(output)),result);
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong ptr){
     delete reinterpret_cast<Game*>(ptr);

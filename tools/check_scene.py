@@ -91,3 +91,9 @@ for step in range(96):
 assert not pedestrian_blocked(-64.18,55.8), 'Guard home blocked'
 assert abs(-64.18-(-64.85))>2*.27, 'Guard home overlaps passage'
 print('Booth passage and guard position clear for pedestrians.')
+
+assert 'StopMarkings' in names
+assert {'ViewDashboard','ViewSteering'}.issubset(names)
+assert all(f'ViewArm{o}_{s}_{p}' in names for o in range(2) for s in (0,2) for p in range(3))
+assert all(f'SignalLamp{i}_{j}' in names for i in range(4) for j in range(3))
+print('First-person arms, cockpit, stop markings and signal meshes verified.')
