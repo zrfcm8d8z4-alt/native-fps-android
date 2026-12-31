@@ -69,6 +69,32 @@ struct Game {
     int pendingFine=0,stopReason=0;
     int wanted=0,policeState=0; double money=10000;
     bool engineRunning=false; float starterTime=0;
+    // Player-operated equipment belongs to the vehicle, including while parked.
+    bool parkedEngine[15]{}, equipmentUsed[15]{};
+    int vehicleLight[15]{}, vehicleSignal[15]{};
+    bool vehicleBeacon[15]{};
+    int equipment(int i) const {
+        return (parkedEngine[i]?1:0)|(vehicleLight[i]<<1)|(vehicleSignal[i]<<3)
+            |(vehicleBeacon[i]?32:0)|(equipmentUsed[i]?64:0);
+    }
+    double &vehicleFuel(int i){
+        if(i==6)return policeFuel;
+        if(i>=9)return spawned[i-9].fuel;
+        if(i>=7)return yardCars[i-7].fuel;
+        return cars[i].fuel;
+    }
+    bool vehicleExists(int i) const {
+        return i==6 || (i>=9?spawned[i-9].exists:i>=7?yardCars[i-7].exists:cars[i].exists);
+    }
+    void idleParked(float dt){
+        for(int i=0;i<15;i++){
+            if(!parkedEngine[i] || (inCar&&activeCar==i) || !vehicleExists(i))continue;
+            double &f=vehicleFuel(i);
+            f=std::max(0.0,f-(6.0/3600.0)*dt);
+            if(f<=0){parkedEngine[i]=false;vehicleLight[i]=0;}
+        }
+    }
+
     bool doorLocked[15]{}; float lockForceTime=0;
     bool inspectionLockReady(float dt,float distance){
         if(!inCar || distance>=1.f || std::abs(carVelocity)>=.15f){lockForceTime=0;return false;}
@@ -391,9 +417,10 @@ struct Game {
         if(!inCar){
             int index=nearestCar();if(index<0)return;
             activeCar=index;
-            if(index==6){playerBeacon=false;carX=policeX;carZ=policeZ;carYaw=policeYaw;preciseFuel=policeFuel;parkedBody=policeBody;}
-            else{auto &car=index>=9?spawned[index-9]:index>=7?yardCars[index-7]:cars[index];if(index==7||index==8){playerBeacon=false;}carX=car.x;carZ=car.z;carYaw=car.yaw;preciseFuel=car.fuel;parkedBody=car.body;}
-            engineRunning=false;starterTime=0;doorLocked[activeCar]=false;lockForceTime=0;
+            if(index==6){carX=policeX;carZ=policeZ;carYaw=policeYaw;preciseFuel=policeFuel;parkedBody=policeBody;}
+            else{auto &car=index>=9?spawned[index-9]:index>=7?yardCars[index-7]:cars[index];carX=car.x;carZ=car.z;carYaw=car.yaw;preciseFuel=car.fuel;parkedBody=car.body;}
+            engineRunning=parkedEngine[activeCar];playerBeacon=vehicleBeacon[activeCar];
+            equipmentUsed[activeCar]=true;starterTime=0;doorLocked[activeCar]=false;lockForceTime=0;
             bi.RemoveBody(parkedBody);carInWorld=false;inCar=true;
             steering=bodyRoll=bodyPitch=footVX=footVZ=0;motionYaw=carYaw;
             jumpY=jumpV=0;carLook=0;yaw=carYaw;pitch=-.09f;
@@ -404,11 +431,15 @@ struct Game {
                 if(ray(carX,.8f,carZ,dx,0,dz)<1.f){dx=-dx;dz=-dz;}
                 if(ray(carX,.8f,carZ,dx,0,dz)<1.f)return;
             }
+            parkedEngine[activeCar]=engineRunning;
+            vehicleBeacon[activeCar]=playerBeacon;
+            if(!engineRunning)vehicleLight[activeCar]=0;
+            starterTime=0;
             doorLocked[activeCar]=false;lockForceTime=0;
             x=carX+dx;z=carZ+dz;yaw=carYaw;heading=yaw;inCar=false;carVelocity=0;
             bi.SetPositionAndRotation(parkedBody,RVec3(carX,carCenterY,carZ),Quat::sRotation(Vec3::sAxisY(),-carYaw),EActivation::DontActivate);
             bi.AddBody(parkedBody,EActivation::DontActivate);carInWorld=true;
-            if(activeCar==6){policeX=carX;policeZ=carZ;policeYaw=carYaw;policeFuel=preciseFuel;playerBeacon=false;if(policeState!=3)policeState=wanted>0?2:0;}else{auto &car=activeCar>=9?spawned[activeCar-9]:activeCar>=7?yardCars[activeCar-7]:cars[activeCar];if(activeCar==7||activeCar==8)playerBeacon=false;car.x=carX;car.z=carZ;car.yaw=carYaw;car.fuel=preciseFuel;}
+            if(activeCar==6){policeX=carX;policeZ=carZ;policeYaw=carYaw;policeFuel=preciseFuel;playerBeacon=false;if(policeState!=3)policeState=wanted>0?2:0;}else{auto &car=activeCar>=9?spawned[activeCar-9]:activeCar>=7?yardCars[activeCar-7]:cars[activeCar];playerBeacon=false;car.x=carX;car.z=carZ;car.yaw=carYaw;car.fuel=preciseFuel;}
         }
     }
     // Search near the camera's ground projection without placing the player in geometry.
@@ -1177,6 +1208,8 @@ struct Game {
         const float litersPerMeter=.0012f+.00075f*std::max(0.f,throttle)+.00030f*velocityRatio;
         if(engineRunning)preciseFuel=std::max(0.0,preciseFuel-(std::abs(distance*fraction)*litersPerMeter+(6.0/3600)*dt));
         if(preciseFuel<=0 || noseDamage[activeCar]>=.85f)engineRunning=false;
+        parkedEngine[activeCar]=engineRunning;
+        if(preciseFuel<=0)vehicleLight[activeCar]=0;
         fuel=static_cast<float>(preciseFuel);
         if(carVelocity>0 && district::crossedRedStop(oldX,oldZ,carX,carZ,carYaw,worldTime)){
             const bool service=activeCar>=6&&activeCar<9;
@@ -1203,6 +1236,7 @@ struct Game {
         teleportStaffOpen=staffOpen;teleportLockerOpen=lockerOpen;
         dt=std::clamp(dt,0.f,.05f);
         worldTime+=dt;
+        idleParked(dt);
         if(policeState!=2 || !inCar)lockForceTime=0;
         updatePoles(dt);
         updatePushedCars(dt);impactCooldown=std::max(0.f,impactCooldown-dt);
@@ -1251,9 +1285,11 @@ struct Game {
         lastJump=jump;
         if(!inCar){jumpV-=12.f*dt;}
         if(inCar){
-            if(activeCar>=6&&activeCar<9&&(flags&2097152))playerBeacon=!playerBeacon;
+            if(activeCar>=6&&activeCar<9&&(flags&2097152)){
+                playerBeacon=!playerBeacon;vehicleBeacon[activeCar]=playerBeacon;
+            }
             if(flags&536870912){doorLocked[activeCar]=!doorLocked[activeCar];lockForceTime=0;}
-            if(flags&1048576){if(engineRunning){engineRunning=false;starterTime=0;}else if(starterTime<=0)starterTime=1.65f;}
+            if(flags&1048576){if(engineRunning){engineRunning=false;starterTime=0;parkedEngine[activeCar]=false;}else if(starterTime<=0)starterTime=1.65f;}
             if(starterTime>0){starterTime=std::max(0.f,starterTime-dt);if(starterTime==0&&preciseFuel>0&&noseDamage[activeCar]<.85f)engineRunning=true;}
             drive(dt,side,forward,handbrake);
             carLook=std::clamp(carLook+lookX*.0035f,-1.7f,1.7f);
@@ -1331,7 +1367,10 @@ struct Game {
             out[k]=occupied?carX:spawned[i].x;out[k+1]=occupied?carZ:spawned[i].z;
             out[k+2]=occupied?carYaw:spawned[i].yaw;out[k+3]=spawned[i].exists?float(spawnType[i]+1):0.f;
         }
-        for(int i=0;i<15;i++)out[226+i]=doorLocked[i]?1.f:0.f;
+        for(int i=0;i<15;i++){
+            out[226+i]=doorLocked[i]?1.f:0.f;
+            out[245+i]=float(equipment(i));
+        }
         out[243]=float(inCar?activeCar:nearestCar());
         out[241]=inCar&&doorLocked[activeCar]?1.f:0.f;
         out[242]=std::clamp(lockForceTime/2.f,0.f,1.f);
@@ -1365,9 +1404,9 @@ extern "C" JNIEXPORT jlong JNICALL Java_ru_district_game_MainActivity_nativeCrea
     return reinterpret_cast<jlong>(new Game(boxes));
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeStep(JNIEnv* env,jclass,jlong ptr,jfloat dt,jfloat side,jfloat forward,jfloat dx,jfloat dy,jboolean sprint,jboolean third,jboolean enter,jint flags,jfloatArray output){
-    if(!ptr)return;float result[245]{};
+    if(!ptr)return;float result[260]{};
     reinterpret_cast<Game*>(ptr)->step(dt,side,forward,dx,dy,sprint,third,enter,flags,result);
-    env->SetFloatArrayRegion(output,0,std::min<jsize>(245,env->GetArrayLength(output)),result);
+    env->SetFloatArrayRegion(output,0,std::min<jsize>(260,env->GetArrayLength(output)),result);
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong ptr){
     delete reinterpret_cast<Game*>(ptr);
@@ -1378,20 +1417,24 @@ extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeDestr
 extern "C" JNIEXPORT jfloatArray JNICALL Java_ru_district_game_MainActivity_nativeSnapshot(JNIEnv* env,jclass,jlong ptr){
     if(!ptr)return nullptr;
     Game &g=*reinterpret_cast<Game*>(ptr);
-    float v[68]={5,g.worldTime,float(g.money),g.health,g.returnX,g.returnZ};
+    float v[113]={6,g.worldTime,float(g.money),g.health,g.returnX,g.returnZ};
     for(int i=0;i<6;i++){int b=6+i*5;v[b]=g.cars[i].x;v[b+1]=g.cars[i].z;v[b+2]=g.cars[i].yaw;v[b+3]=float(g.cars[i].fuel);v[b+4]=g.damage[i];}
     for(int i=0;i<6;i++){v[40+i]=g.paint[i];v[46+i]=g.noseDamage[i];v[52+i]=g.tailDamage[i];}
     v[58]=g.interior==5?1.f:0.f;v[59]=g.fineDue?1.f:0.f;v[60]=g.weaponConfiscated?1.f:0.f;v[61]=g.cellTime;v[62]=g.x;v[63]=g.z;
     v[64]=g.communityWork?1.f:0.f;v[65]=float(g.trashMask);
     v[66]=float(g.prepaidFuel[0]);v[67]=float(g.prepaidFuel[1]);
-    jfloatArray result=env->NewFloatArray(68);env->SetFloatArrayRegion(result,0,68,v);return result;
+    for(int i=0;i<9;i++){
+        int b=68+i*5;float x,z,a;g.vehiclePose(i,x,z,a);
+        v[b]=float(g.equipment(i));v[b+1]=x;v[b+2]=z;v[b+3]=a;v[b+4]=float(g.vehicleFuel(i));
+    }
+    jfloatArray result=env->NewFloatArray(113);env->SetFloatArrayRegion(result,0,113,v);return result;
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeRestore(JNIEnv* env,jclass,jlong ptr,jfloatArray input){
     if(!ptr||!input)return false;
-    int size=env->GetArrayLength(input);if(size!=40&&size!=58&&size!=64&&size!=66&&size!=68)return false;
-    float v[68]{};env->GetFloatArrayRegion(input,0,size,v);
+    int size=env->GetArrayLength(input);if(size!=40&&size!=58&&size!=64&&size!=66&&size!=68&&size!=113)return false;
+    float v[113]{};env->GetFloatArrayRegion(input,0,size,v);
     for(float a:v)if(!std::isfinite(a))return false;
-    if(v[0]!=(size==40?1:size==58?2:size==64?3:size==66?4:5)||v[2]<0||v[2]>10000000)return false;
+    if(v[0]!=(size==40?1:size==58?2:size==64?3:size==66?4:size==68?5:6)||v[2]<0||v[2]>10000000)return false;
     for(int i=0;i<6;i++){int b=6+i*5;if(std::abs(v[b])>70||std::abs(v[b+1])>70||v[b+3]<0||v[b+3]>45)return false;}
     Game &g=*reinterpret_cast<Game*>(ptr);
     if(g.inCar)return false;
@@ -1399,11 +1442,31 @@ extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeR
     g.returnX=v[4];g.returnZ=v[5];g.interior=2;g.x=130;g.z=2;g.jumpY=0;
     if(size>=64){g.weaponConfiscated=v[60]>.5f;if(v[58]>.5f){g.interior=5;g.fineDue=v[59]>.5f;g.cellTime=std::clamp(v[61],0.f,10.f);g.x=std::clamp(v[62],186.f,194.f);g.z=std::clamp(v[63],-4.f,4.f);}}
     if(size>=66&&g.interior==5&&g.fineDue){g.communityWork=v[64]>.5f;g.trashMask=int(std::clamp(v[65],0.f,1023.f));}
-    if(size==68){g.prepaidFuel[0]=std::max(0.f,v[66]);g.prepaidFuel[1]=std::max(0.f,v[67]);}
+    if(size>=68){g.prepaidFuel[0]=std::max(0.f,v[66]);g.prepaidFuel[1]=std::max(0.f,v[67]);}
     auto &bi=g.physics.GetBodyInterface();
     for(int i=0;i<6;i++){int b=6+i*5;auto &c=g.cars[i];c.x=v[b];c.z=v[b+1];c.yaw=v[b+2];/* Keep this session's randomized fuel. */g.damage[i]=std::clamp(v[b+4],0.f,1.f);
         g.paint[i]=int(std::clamp(v[40+i],0.f,5.f));g.noseDamage[i]=std::clamp(v[46+i],0.f,1.f);g.tailDamage[i]=std::clamp(v[52+i],0.f,1.f);
         if(c.exists)bi.SetPositionAndRotation(c.body,RVec3(c.x,.68f,c.z),Quat::sRotation(Vec3::sAxisY(),-c.yaw),EActivation::DontActivate);}
+    if(size==113){
+        for(int i=0;i<9;i++){
+            int b=68+i*5;
+            if(std::abs(v[b+1])>70||std::abs(v[b+2])>70||v[b+4]<0||v[b+4]>45)continue;
+            int bits=int(v[b]);g.parkedEngine[i]=(bits&1)!=0&&v[b+4]>0;
+            g.vehicleLight[i]=std::clamp((bits>>1)&3,0,2);
+            g.vehicleSignal[i]=(bits>>3)&3;g.vehicleBeacon[i]=i>=6&&(bits&32);
+            g.equipmentUsed[i]=(bits&64)!=0;g.vehicleFuel(i)=v[b+4];
+            if(i<6)continue; // Existing civilian positions were restored above.
+            float x=v[b+1],z=v[b+2],a=v[b+3];
+            if(i==6){
+                g.policeX=x;g.policeZ=z;g.policeYaw=a;
+                if(g.hasPoliceBody)bi.SetPositionAndRotation(g.policeBody,RVec3(x,.68f,z),Quat::sRotation(Vec3::sAxisY(),-a),EActivation::DontActivate);
+            }else{
+                auto &c=g.yardCars[i-7];c.x=x;c.z=z;c.yaw=a;
+                if(c.exists)bi.SetPositionAndRotation(c.body,RVec3(x,.68f,z),Quat::sRotation(Vec3::sAxisY(),-a),EActivation::DontActivate);
+            }
+        }
+        for(int i=0;i<6;i++)g.cars[i].fuel=v[68+i*5+4];
+    }
     return true;
 }
 
@@ -1481,6 +1544,16 @@ extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeC
         if(!g.inCar)return false;
         int i=g.activeCar;g.damage[i]=g.noseDamage[i]=g.tailDamage[i]=0;
         g.lampDamage[i][0]=g.lampDamage[i][1]=0;return true;
+    }
+    if(action==6 || action==7){
+        if(!g.inCar)return false;
+        int i=g.activeCar;
+        if(action==6)g.vehicleLight[i]=(g.vehicleLight[i]+1)%3;
+        else {
+            if(value<1||value>3)return false;
+            g.vehicleSignal[i]=g.vehicleSignal[i]==value?0:value;
+        }
+        return true;
     }
     if(action==4 || action==5){
         if(g.policeState!=3 || (g.stopReason!=3 && g.stopReason!=4))return false;

@@ -79,8 +79,8 @@ jobs:
           unzip -l app/build/outputs/apk/debug/app-debug.apk > /tmp/apk-contents.txt
           for item in lib/arm64-v8a/libdistrict.so lib/arm64-v8a/libfilament-jni.so assets/district0.glb assets/district1.glb assets/district2.glb assets/colliders.bin assets/loading_art.jpg assets/assets_ibl.ktx assets/assets_skybox.ktx; do grep -F "$item" /tmp/apk-contents.txt; done
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/Svoy-Rayon-0.7.36-arm64.apk
-          (cd dist && zip -j Svoy-Rayon-0.7.36-arm64.zip Svoy-Rayon-0.7.36-arm64.apk)
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Svoy-Rayon-0.7.37-arm64.apk
+          (cd dist && zip -j Svoy-Rayon-0.7.37-arm64.zip Svoy-Rayon-0.7.37-arm64.apk)
           sha256sum dist/*.apk dist/*.zip
       - uses: actions/upload-artifact@v4
         with:
@@ -94,5 +94,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="prototype-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" dist/Svoy-Rayon-0.7.36-arm64.apk dist/Svoy-Rayon-0.7.36-arm64.zip --title "Свой район 0.7.36 • build ${GITHUB_RUN_NUMBER}" --notes "ARM64 Android offline test build. Native C++20 logic, Filament OpenGL." --prerelease --target "$GITHUB_SHA"
+          gh release create "$tag" dist/Svoy-Rayon-0.7.37-arm64.apk dist/Svoy-Rayon-0.7.37-arm64.zip --title "Свой район 0.7.37 • build ${GITHUB_RUN_NUMBER}" --notes "ARM64 Android offline test build. Native C++20 logic, Filament OpenGL." --prerelease --target "$GITHUB_SHA"
 

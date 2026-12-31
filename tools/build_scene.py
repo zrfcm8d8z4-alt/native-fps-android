@@ -871,6 +871,10 @@ for idx in range(1,7):
 front_on=mat('Lit headlamp',(.9,.95,1),.18,emissive=(5,5,4))
 brake_on=mat('Lit brake lamp',(.85,.002,.001),.2,emissive=(1.35,.002,.001))
 tail_on=mat('Lit running tail lamp',(.48,.003,.002),.3,emissive=(.22,.001,.001))
+# Local-space lamps are instanced for service and spawned cars.
+for side in (-1,1):
+    box('LocalHeadlamp',front_on,side*.62,.70,-2.27,.42,.13,.025)
+    box('LocalTail',tail_on,side*.69,.92,2.25,.32,.11,.025)
 for k,(xx,zz) in enumerate(car_positions):
     for side in (-1,1):
         box('HeadlampGlow'+str(k),front_on,xx+side*.62,.70,zz-2.27,.42,.13,.025)
@@ -939,10 +943,13 @@ for side,label in ((-1,'Left'),(1,'Right')):
     for zz in (-2.17,2.17):
         box('Indicator'+label,amber,side*.79,.70,zz,.16,.065,.045)
 for name,gm in groups.items():
-    if name not in ('PoliceLivery','BeaconRedMesh','BeaconBlueMesh','IndicatorLeft','IndicatorRight'):node(name,mesh(name,gm),scene=True)
-for i in range(9):
+    if name not in ('PoliceLivery','BeaconRedMesh','BeaconBlueMesh','IndicatorLeft','IndicatorRight','LocalHeadlamp','LocalTail'):node(name,mesh(name,gm),scene=True)
+for i in range(15):
     for side in ('Left','Right'):
         node('Indicator'+str(i)+side,mesh('Indicator'+side,groups['Indicator'+side]),scene=True)
+for i in range(6,15):
+    node('ParkedHeadlamp'+str(i),mesh('LocalHeadlamp',groups['LocalHeadlamp']),scene=True)
+    node('ParkedTail'+str(i),mesh('LocalTail',groups['LocalTail']),scene=True)
 # First-person meshes use separate sleeves and skin for the civilian and DPS outfits.
 fpSkin=mat('View hands skin',(.55,.35,.235),.72)
 fpCivil=mat('View civilian sleeve',(.26,.28,.31),.94)
