@@ -470,6 +470,8 @@ struct CityLife {
                 else {c.damaged=chaseOutcome==1;policeMode=Approach;}
             }
         }
+        if(policeMode!=Patrol && policeMode!=Chase && policeMode!=Approach &&
+           policeMode!=Transport && policeMode!=ReturnPatrol)policeSpeed=0;
         if(policeMode==Patrol || policeMode==Chase || policeMode==Approach ||
            policeMode==Transport || policeMode==ReturnPatrol){
             float targetS=policeS;
@@ -570,7 +572,7 @@ struct CityLife {
             CityPoint p=c.mode==Drive?projected(c.pos,c.s,c.speed,c.avoidance):c.pos;
             if(hit(p,true,c.yaw))return true;
         }
-        CityPoint pp=projected(policePos,policeS,policeSpeed,policeAvoidance);
+        CityPoint pp=projected(policePos,policeS,playerControl?0.f:policeSpeed,policeAvoidance);
         if(ignore!=-1 && hit(pp,true,policeYaw))return true;
         for(int i=0;i<People;i++)if(i/2!=ignore && people[i].visible==1 && hit(people[i].pos,false,0))return true;
         if(ignore!=-1 && officerVisible && hit(officer,false,0))return true;

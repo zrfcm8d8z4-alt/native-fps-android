@@ -88,6 +88,11 @@ int main(){
     for(int i=0;i<100;i++)angled.stepPolice(.02f,
         [](CityPoint,int,bool,float){return true;},[](CityPoint,float){return INFINITY;});
     assert(cityLength(angled.policePos-before)>1.f);
+    // A patrol that has stopped must not be projected forward by other cars.
+    angled.policeMode=CityLife::Station;angled.policeSpeed=6;
+    angled.stepPolice(.02f,[](CityPoint,int,bool,float){return true;},
+        [](CityPoint,float){return INFINITY;});
+    assert(angled.policeSpeed==0);
 
     // A blocked exit must wait, then depart when the obstruction clears.
     CityLife departure;
