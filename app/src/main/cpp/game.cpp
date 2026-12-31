@@ -21,6 +21,7 @@
 #include "controls.hpp"
 #include "street_poles.hpp"
 #include "station.hpp"
+#include "walk_support.hpp"
 
 using namespace JPH;
 struct Broad final: BroadPhaseLayerInterface {
@@ -46,7 +47,7 @@ struct Game {
     std::vector<std::array<float,4>> policeObstacles;
     std::vector<std::array<float,5>> walkSurfaces;
     float groundHeight(float px,float pz)const{float r=std::hypot(px,pz+45);
-        float h=(r>=10.3f&&r<=12.3f&&std::abs(px)>=7.1f&&pz>=-50.4f)?.15f:0.f;for(const auto &b:walkSurfaces)if(std::abs(px-b[0])<=b[2]&&std::abs(pz-b[1])<=b[3])h=std::max(h,b[4]);return h;}
+        float h=std::max(district::boothRampHeight(px,pz),(r>=10.3f&&r<=12.3f&&std::abs(px)>=7.1f&&pz>=-50.4f)?.15f:0.f);for(const auto &b:walkSurfaces)if(std::abs(px-b[0])<=b[2]&&std::abs(pz-b[1])<=b[3])h=std::max(h,b[4]);return h;}
     std::array<district::Pole,17> poles=district::streetPoles();
     std::array<BodyID,17> poleBodies;
     float x=0, z=28, yaw=0, pitch=-0.08f, heading=0, walk=0, speed=0;
@@ -104,7 +105,7 @@ struct Game {
         if(officerX<-900){officerX=policeX+std::copysign(2.2f,policeX);officerZ=policeZ;}
         policeState=std::hypot(officerX-policeX,officerZ-policeZ)>3.f?4:0;
         if(insidePoliceYard())yardReported=true;
-        guardChasing=false;guardReturnStage=0;guardGoalX=-64.8f;guardGoalZ=55.8f;officerPath=WalkRoute{};guardPath=WalkRoute{};hiddenFromPolice=0;
+        guardChasing=false;guardReturnStage=0;guardGoalX=district::guardHomeX;guardGoalZ=district::guardHomeZ;officerPath=WalkRoute{};guardPath=WalkRoute{};hiddenFromPolice=0;
     }
     void custody(bool bribe){
         if(policeState!=3 || (bribe && money<500))return;
@@ -389,7 +390,7 @@ struct Game {
         }
     }
     bool atPump() const { return inCar && std::hypot(carX-47.f,carZ+11.f)<8.0f; }
-    float guardX=-64.8f,guardZ=55.8f,guardYaw=0,guardGoalX=-64.8f,guardGoalZ=55.8f;
+    float guardX=district::guardHomeX,guardZ=district::guardHomeZ,guardYaw=0,guardGoalX=district::guardHomeX,guardGoalZ=district::guardHomeZ;
     bool guardChasing=false;
     int guardReturnStage=0, parkedPost=-1;
     float chaseFootTime=0,driveStuck=0,driveCurve=0;
@@ -526,6 +527,7 @@ struct Game {
     WalkRoute officerPath,guardPath;
     bool walkClear(float xx,float zz) const {
         if(std::abs(xx)>69 || std::abs(zz)>69 || !pedestrianClear(xx,zz))return false;
+        if(!inCar && !interior && std::hypot(xx-x,zz-z)<.62f)return false;
         float dx=xx-policeX,dz=zz-policeZ;
         if(std::abs(dx*std::cos(policeYaw)+dz*std::sin(policeYaw))<1.25f &&
            std::abs(dx*std::sin(policeYaw)-dz*std::cos(policeYaw))<2.50f)return false;
@@ -722,19 +724,23 @@ struct Game {
         }else{
             // Use the open side of the booth from the yard and the pedestrian
             // entrance from the street. Keep the chosen route until inside.
-            if(guardReturnStage==0 && std::hypot(guardX+64.8f,guardZ-55.8f)>.25f){
+            if(guardReturnStage==0 && std::hypot(guardX-district::guardHomeX,guardZ-district::guardHomeZ)>.25f){
                 guardReturnStage=guardZ<54.45f?1:2;
             }
             if(guardReturnStage==1){
-                guardGoalX=-64.8f;guardGoalZ=53.25f;
+                guardGoalX=district::boothLaneX;guardGoalZ=53.25f;
                 if(std::hypot(guardX-guardGoalX,guardZ-guardGoalZ)<.30f)guardReturnStage=3;
             }
             if(guardReturnStage==2){
-                guardGoalX=-64.8f;guardGoalZ=58.f;
+                guardGoalX=district::boothLaneX;guardGoalZ=58.f;
                 if(std::hypot(guardX-guardGoalX,guardZ-guardGoalZ)<.30f)guardReturnStage=3;
             }
-            if(guardReturnStage==3 || guardReturnStage==0){
-                guardGoalX=-64.8f;guardGoalZ=55.8f;
+            if(guardReturnStage==3){
+                guardGoalX=district::boothLaneX;guardGoalZ=56.1f;
+                if(std::hypot(guardX-guardGoalX,guardZ-guardGoalZ)<.30f)guardReturnStage=4;
+            }
+            if(guardReturnStage==4 || guardReturnStage==0){
+                guardGoalX=district::guardHomeX;guardGoalZ=district::guardHomeZ;
                 if(std::hypot(guardX-guardGoalX,guardZ-guardGoalZ)<.20f)guardReturnStage=0;
             }
         }

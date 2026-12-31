@@ -14,14 +14,20 @@ final class TerrainQueries {
             if(top>0 && top<=.65f && bottom<.45f){
                 System.arraycopy(boxes,i,floors,f,6);f+=6;
             }
-            if(top>.65f && bottom<1.6f){
+            boolean vehicle=Math.abs(boxes[i+3]-2.05f)<.02f && Math.abs(boxes[i+5]-4.55f)<.02f && Math.abs(boxes[i+4]-1.36f)<.02f;
+            if(top>.65f && bottom<1.6f && !vehicle){
                 System.arraycopy(boxes,i,walls,w,6);w+=6;
             }
         }
         surfaces=Arrays.copyOf(floors,f);obstacles=Arrays.copyOf(walls,w);
     }
+    static float boothRampHeight(float x,float z) {
+        if(x < -65.85f || x > -63.75f || z < 53.65f || z > 53.95f)return 0;
+        float t=Math.max(0,Math.min(1,(z-53.65f)/.30f));
+        return .015f+(.24f-.015f)*t;
+    }
     float groundHeight(float x,float z) {
-        float h=0;
+        float h=boothRampHeight(x,z);
         for(int i=0;i<surfaces.length;i+=6){
             if(Math.abs(x-surfaces[i])<=surfaces[i+3]*.5f && Math.abs(z-surfaces[i+2])<=surfaces[i+5]*.5f)
                 h=Math.max(h,surfaces[i+1]+surfaces[i+4]*.5f);

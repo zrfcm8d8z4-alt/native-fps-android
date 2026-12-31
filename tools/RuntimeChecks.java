@@ -15,12 +15,13 @@ public final class RuntimeChecks {
     private static boolean referenceClear(float[] boxes,float x,float z){
         for(int i=0;i+5<boxes.length;i+=6){
             float top=boxes[i+1]+boxes[i+4]*.5f;
-            if(top>.65f&&boxes[i+1]-boxes[i+4]*.5f<1.6f&&Math.abs(x-boxes[i])<boxes[i+3]*.5f+.28f&&Math.abs(z-boxes[i+2])<boxes[i+5]*.5f+.28f)return false;
+            boolean vehicle=Math.abs(boxes[i+3]-2.05f)<.02f && Math.abs(boxes[i+5]-4.55f)<.02f && Math.abs(boxes[i+4]-1.36f)<.02f;
+            if(!vehicle&&top>.65f&&boxes[i+1]-boxes[i+4]*.5f<1.6f&&Math.abs(x-boxes[i])<boxes[i+3]*.5f+.28f&&Math.abs(z-boxes[i+2])<boxes[i+5]*.5f+.28f)return false;
         }
         return true;
     }
     private static void compare(TerrainQueries query,float[] boxes,float x,float z){
-        check(query.groundHeight(x,z)==referenceHeight(boxes,x,z),"Surface changed at "+x+","+z);
+        check(query.groundHeight(x,z)==Math.max(referenceHeight(boxes,x,z),TerrainQueries.boothRampHeight(x,z)),"Surface changed at "+x+","+z);
         check(query.worldClear(x,z)==referenceClear(boxes,x,z),"Obstacle changed at "+x+","+z);
     }
     private static void terrain(){
@@ -42,6 +43,12 @@ public final class RuntimeChecks {
         }
         TerrainQueries empty=new TerrainQueries(new float[0]);
         check(empty.groundHeight(0,0)==0&&empty.worldClear(0,0),"Empty terrain");
+        check(Math.abs(empty.groundHeight(-64.85f,53.8f)-.1275f)<.0001f,"Booth ramp midpoint");
+        check(empty.groundHeight(-64.85f,53.5f)==0,"Outside booth ramp");
+        TerrainQueries car=new TerrainQueries(new float[]{0,.68f,0,2.05f,1.36f,4.55f});
+        check(car.worldClear(0,0),"Moving cars use live collision checks");
+        TerrainQueries wall=new TerrainQueries(new float[]{0,1.2f,0,.15f,2.4f,2});
+        check(!wall.worldClear(0,0),"Walls still block pedestrians");
     }
     private static void pacing(){
         for(int refresh:new int[]{60,90,120})for(int target:new int[]{30,60}){

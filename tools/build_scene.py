@@ -261,8 +261,8 @@ def building(group,x,z,w,d,floors,style=0):
         box(group,steel,doorx,1.15,doorz+signZ*.08,1.53,2.12,.08)
         box(group,black,doorx,1.23,doorz+signZ*.15,.66,.82,.04)
         box(group,chrome,doorx+.55,1.03,doorz+signZ*.17,.08,.23,.04)
-        box(group,curb,doorx,.30,doorz+signZ*.55,2.5,.30,1.1)
-        box(group,curb,doorx,.12,doorz+signZ*1.1,2.6,.24,.8)
+        box(group,curb,doorx,.30,doorz+signZ*.55,2.5,.30,1.1,solid=True)
+        box(group,curb,doorx,.12,doorz+signZ*1.1,2.6,.24,.8,solid=True)
         box(group,roof,doorx,2.6,doorz+signZ*.72,2.55,.14,1.5)
         if signZ==1:face_panel(group,address_sign,doorx+2.35,2.18,doorz+.05,1.80,.42,1)
     # End facades, narrow window strips and panel seams.
@@ -550,12 +550,12 @@ box('GuardTurnstile',stationGreen,-65.55,1.10,54.8,.34,.08,.40)
 # Continuous fence return between the turnstile divider and barrier post.
 # The pedestrian turnstile remains open on the left.
 for zz in (54,54.8):
-    box('GuardTurnstile',steel,-63.8125,1.25,zz,.975,2.5,.18,solid=True)
-    box('GuardTurnstile',steel,-63.8125,2.48,zz,.975,.08,.16)
+    box('GuardTurnstile',steel,-63.6625,1.25,zz,.675,2.5,.18,solid=True)
+    box('GuardTurnstile',steel,-63.6625,2.48,zz,.675,.08,.16)
     for k in range(8):
-        xx=-64.27+k*.13
+        xx=-63.98+k*.09
         box('GuardTurnstile',steel,xx,1.63,zz,.045,1.7,.07)
-box('GuardTurnstile',steel,-64.30,1.25,54.4,.15,2.5,.8,solid=True)
+box('GuardTurnstile',steel,-63.99,1.25,54.4,.15,2.5,.8,solid=True)
 box('GuardTurnstile',steel,-63.35,1.25,54.4,.12,2.5,.8,solid=True)
 for yy in (.75,.92,1.08):
     box('GuardTurnstile',steel,-65.12,yy,54.8,.70,.05,.05)
@@ -583,15 +583,15 @@ for zz,center,length in ((68,-61,15),(54,-66,5),(54,-56,5)):
             xx=center-length/2+k*.25
             box('PoliceYard',steel,xx,yy,zz,.035,.025,.13)
             box('PoliceYard',steel,xx,yy,zz,.035,.12,.025)
-box('PoliceYard',concrete,-64.8,.12,55.8,2.1,.24,2.5)
+box('PoliceYard',concrete,-64.8,.12,55.8,2.1,.24,2.5,solid=True)
 # Continuous entrance slab and a shallow ramp under the turnstile.
-box('PoliceYard',concrete,-64.8,.12,54.25,2.1,.24,.60)
+box('PoliceYard',concrete,-64.8,.12,54.25,2.1,.24,.60,solid=True)
 quad('PoliceYard',concrete,(-65.85,.015,53.65),(-65.85,.24,53.95),
      (-63.75,.24,53.95),(-63.75,.015,53.65),norm=(0,.8,-.6))
 
 # Rear pedestrian door for the guard; the street-side right wall is closed.
-box('PoliceYard',concrete,-65.6125,1.15,57,.475,2.3,.16,solid=True)
-box('PoliceYard',concrete,-63.9875,1.15,57,.475,2.3,.16,solid=True)
+box('PoliceYard',concrete,-65.72,1.15,57,.16,2.3,.16,solid=True)
+box('PoliceYard',concrete,-63.88,1.15,57,.16,2.3,.16,solid=True)
 box('PoliceYard',concrete,-63.75,1.15,55.90,.15,2.3,2.2,solid=True)
 box('PoliceYard',steel,-65.8,1.15,55.8,.15,2.3,2.5,solid=True)
 # Extend both walls until they meet beside the pedestrian entrance.

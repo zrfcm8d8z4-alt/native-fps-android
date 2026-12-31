@@ -1,8 +1,12 @@
 #include "../app/src/main/cpp/street_poles.hpp"
 #include "../app/src/main/cpp/station.hpp"
+#include "../app/src/main/cpp/walk_support.hpp"
 #include <cassert>
 #include <iostream>
 int main(){
+    assert(std::abs(district::boothRampHeight(-64.85f,53.8f)-.1275f)<.0001f);
+    assert(district::boothRampHeight(-64.85f,53.5f)==0);
+    assert(std::abs(district::guardHomeX-district::boothLaneX)>.54f);
     auto poles=district::streetPoles();
     assert(poles.size()==17);
     auto p=poles[0];

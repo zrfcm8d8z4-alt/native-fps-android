@@ -78,3 +78,16 @@ binary=(p/'colliders.bin').read_bytes()
 assert len(binary)==len(coll)*4
 assert all(abs(a-b)<0.0001 for a,b in zip(struct.unpack('<%df'%len(coll),binary),coll))
 print('District partitions and precomputed collision cache verified.')
+
+
+# The turnstile lane must remain traversable for a pedestrian capsule.
+def pedestrian_blocked(x,z,radius=.27):
+    return any(cy+height/2>.65 and cy-height/2<1.6
+               and abs(x-cx)<width/2+radius and abs(z-cz)<depth/2+radius
+               for cx,cy,cz,width,height,depth in zip(*[iter(coll)]*6))
+for step in range(96):
+    z=53.25+step*.05
+    assert not pedestrian_blocked(-64.85,z), f'Blocked booth lane at {z}'
+assert not pedestrian_blocked(-64.18,55.8), 'Guard home blocked'
+assert abs(-64.18-(-64.85))>2*.27, 'Guard home overlaps passage'
+print('Booth passage and guard position clear for pedestrians.')
