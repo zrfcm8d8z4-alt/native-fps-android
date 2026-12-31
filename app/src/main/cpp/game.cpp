@@ -354,6 +354,24 @@ struct Game {
             poleBodies[i]=bi.CreateAndAddBody(bs,EActivation::DontActivate);
             if(!poleBodies[i].IsInvalid()) bodies.push_back(poleBodies[i]);
         }
+        // The scene and city vehicles are available only after the static
+        // colliders have been loaded. Reject those spawn positions as well.
+        // Overlapping cars cannot safely make their first movement.
+        for(int i=0;i<3;i++){
+            const auto &path=trafficPathFor(i);
+            for(int attempt=0;attempt<200;attempt++){
+                auto q=path.at(trafficDistance[i]);
+                bool clear=trafficStaticClear(q) && !city.overlap({q.x,q.z},true,q.yaw,-2)
+                    && std::hypot(q.x-policeX,q.z-policeZ)>8.f;
+                for(int j=0;j<i;j++)
+                    if(std::hypot(q.x-trafficPose[j].x,q.z-trafficPose[j].z)<8.f)clear=false;
+                for(const auto &car:cars)
+                    if(std::hypot(q.x-car.x,q.z-car.z)<8.f)clear=false;
+                trafficPose[i]=q;
+                if(clear)break;
+                trafficDistance[i]=std::uniform_real_distribution<float>(0,path.total())(rng);
+            }
+        }
         physics.OptimizeBroadPhase();
         __android_log_print(ANDROID_LOG_INFO,"DistrictNative","Physics bodies ready; building navigation");
         makeNavGrid(boxes);
