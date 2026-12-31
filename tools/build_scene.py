@@ -1041,9 +1041,10 @@ for outfit,sleeve in enumerate((fpCivil,fpUniform)):
         for pose in range(3):  # fist, pistol grip, rifle support
             name='ViewArm%d_%d_%d'%(outfit,side+1,pose)
             # Extend the forearm down out of view, keeping it beyond the near plane.
-            finger_segment(name,sleeve,(side*.055,-.23,.15),(0,0,.025),.078,.055)
-            finger_segment(name,fpCuff,(0,0,.048),(0,0,.019),.057,.054)
-            ellipsoid(name,handMat,0,0,-.055,.052,.034,.087,16,10)
+            finger_segment(name,sleeve,(side*.055,-.23,.15),(0,0,.04),.078,.052)
+            finger_segment(name,sleeve,(0,0,.04),(0,0,.012),.052,.047)
+            finger_segment(name,handMat,(0,0,.023),(0,0,-.042),.044,.045)
+            ellipsoid(name,handMat,0,0,-.055,.049,.032,.078,16,10)
             for digit in range(4):
                 xx=(digit-1.5)*.022
                 if pose==0:

@@ -2,9 +2,22 @@
 #include "../app/src/main/cpp/station.hpp"
 #include "../app/src/main/cpp/walk_support.hpp"
 #include "../app/src/main/cpp/traffic_rules.hpp"
+#include "../app/src/main/cpp/vehicle_surface.hpp"
 #include <cassert>
 #include <iostream>
 int main(){
+    using Surface=district::VehicleSurface;
+    assert(Surface::height(0,0)>1.49f);
+    assert(Surface::height(0,-2)>0.75f && Surface::height(0,-2)<.95f);
+    assert(Surface::height(1.2f,0)<0);
+    assert(Surface::height(0,-.8f)>Surface::height(0,-1.05f));
+    assert(Surface::blocks(0,0,1.0f,0));
+    assert(!Surface::blocks(0,0,1.55f,0));
+    for(float a:{0.f,.7f,1.57f,3.14f}){
+        float x=Surface::worldX(.7f,-1.2f,a),z=Surface::worldZ(.7f,-1.2f,a);
+        assert(std::abs(Surface::localX(x,z,a)-.7f)<.001f);
+        assert(std::abs(Surface::localZ(x,z,a)+1.2f)<.001f);
+    }
     assert(std::abs(district::boothRampHeight(-64.85f,53.8f)-.1275f)<.0001f);
     assert(district::boothRampHeight(-64.85f,53.5f)==0);
     assert(std::abs(district::guardHomeX-district::boothLaneX)>.54f);
