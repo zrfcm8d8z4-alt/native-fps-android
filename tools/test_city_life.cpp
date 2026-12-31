@@ -43,16 +43,22 @@ int main(){
 
     // A parked obstacle is passed without overlap and the lane is recovered.
     RoadAvoidance avoid;
-    auto straight=[](float d){return CityPoint{0,-d};};
+    auto straight=[](float d){return CityPoint{2.35f,40-d};};
     auto clear=[](CityPoint p,float){
-        return std::abs(p.z+30)>5.1f || std::abs(p.x)>2.25f;
+        return std::abs(p.z-10)>5.1f || std::abs(p.x-2.35f)>2.25f;
     };
     CityPoint pos=straight(0);float yaw=0,dist=0;
     for(int tick=0;tick<600;tick++){
-        if(avoid.advance(straight,clear,dist,.12f,.02f,pos,yaw))dist+=.12f;
+        dist+=avoid.advance(straight,clear,dist,.12f,.02f,pos,yaw);
         assert(clear(pos,yaw));
     }
     assert(dist>60 && std::abs(avoid.offset)<.02f);
+    assert(!passingAllowed({2.35f,-14},{0,-1}));
+    assert(passingAllowed({2.35f,25},{0,-1}));
+    // A red light or blocked lane cannot move a stopped vehicle sideways.
+    RoadAvoidance stopped;CityPoint still={0,0};float heading=0;
+    for(int i=0;i<200;i++)assert(stopped.advance(straight,clear,0,0,.02f,still,heading)==0);
+    assert(cityLength(still)<.001f&&stopped.offset==0);
     CityLife ownership;
     assert(ownership.canTake(0));
     auto original=ownership.cars[0].pos;

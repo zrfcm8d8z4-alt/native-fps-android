@@ -95,5 +95,8 @@ print('Booth passage and guard position clear for pedestrians.')
 assert 'StopMarkings' in names
 assert {'ViewDashboard','ViewSteering'}.issubset(names)
 assert all(f'ViewArm{o}_{s}_{p}' in names for o in range(2) for s in (0,2) for p in range(3))
+assert all(f'ViewSteerHand{o}_{s}' in names for o in range(2) for s in (0,2))
+assert all(f'SignalBody{i}' in names for i in range(4))
 assert all(f'SignalLamp{i}_{j}' in names for i in range(4) for j in range(3))
 print('First-person arms, cockpit, stop markings and signal meshes verified.')
+

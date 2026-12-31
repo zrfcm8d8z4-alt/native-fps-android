@@ -52,8 +52,8 @@ struct Game {
     std::vector<std::array<float,5>> walkSurfaces;
     float groundHeight(float px,float pz)const{float r=std::hypot(px,pz+45);
         float h=std::max(district::boothRampHeight(px,pz),(r>=10.3f&&r<=12.3f&&std::abs(px)>=7.1f&&pz>=-50.4f)?.15f:0.f);for(const auto &b:walkSurfaces)if(std::abs(px-b[0])<=b[2]&&std::abs(pz-b[1])<=b[3])h=std::max(h,b[4]);return h;}
-    std::array<district::Pole,17> poles=district::streetPoles();
-    std::array<BodyID,17> poleBodies;
+    std::array<district::Pole,19> poles=district::streetPoles();
+    std::array<BodyID,19> poleBodies;
     float x=0, z=28, yaw=0, pitch=-0.08f, heading=0, walk=0, speed=0;
     int navPolys=0;
     BodyID parkedBody,policeBody; bool hasPoliceBody=false;
@@ -566,7 +566,7 @@ struct Game {
             if(t<1) f=std::min(f,std::max(0.f,(t*(len+rad)-rad-.008f)/len));
         }
         if(!interior)for(const auto &p:poles){
-            if(!p.falling && jumpY<p.height)
+            if((!p.falling || (p.angle>=1.3f && jumpY<.45f)) && jumpY<p.height)
                 f=std::min(f,district::poleTravel(p,x,z,dx,dz,rad));
         }
         if(!interior && jumpY<1.65f){
@@ -795,7 +795,13 @@ struct Game {
                 && std::abs(dx*rx+dz*rz)<1.08f+hw*std::abs(rx)+hl*std::abs(rz);
         };
         for(const auto &b:policeObstacles)if(overlaps(b[0],b[1],b[2],b[3]))return false;
-        for(const auto &p:poles)if(!p.falling && overlaps(p.x,p.z,.18f,.18f))return false;
+        for(const auto &p:poles){
+            if(!p.falling && overlaps(p.x,p.z,.18f,.18f))return false;
+            if(p.falling && p.angle>=1.3f)for(int j=0;j<=12;j++){
+                float d=p.height*std::sin(p.angle)*j/12.f;
+                if(overlaps(p.x+p.dx*d,p.z+p.dz*d,.14f,.14f))return false;
+            }
+        }
         // Use the rendered vehicle poses even if their static body was not registered.
         auto carOverlap=[&](float bx,float bz,float yaw){
             float dx=bx-px,dz=bz-pz;
@@ -1073,6 +1079,8 @@ struct Game {
             return dist;
         }
     };
+    district::RoadAvoidance primaryPatrolAvoidance;
+    bool patrolJoined=false;
     float trafficDistance[3]={12,78,144},trafficSpeed[3]={5.8f,6.4f,5.4f},policeRouteDistance=-1;
     float trafficVelocity[3]{},trafficGap[3]{7.f,7.f,7.f};
     TrafficPoint trafficPose[3]{};
@@ -1083,16 +1091,7 @@ struct Game {
         static const TrafficPath cross(true);
         return trafficRoute[i]?cross:trafficPath();
     }
-    TrafficPoint trafficLanePose(TrafficPoint p)const{
-        if(std::abs(p.z+14.f)<7.f || std::abs(std::cos(p.yaw))<.8f || policeState!=0||std::fmod(patrolClock,150.f)>=120.f||(inCar&&activeCar==6)||std::abs(p.x)>4.f||p.x*policeX<=0)return p;
-        auto offset=[&](float zz){
-            float t=std::clamp((14.f-std::abs(zz-policeZ))/8.f,0.f,1.f);
-            return -std::copysign(1.30f*t*t*(3-2*t),p.x);
-        };
-        float shift=offset(p.z),slope=(offset(p.z+.05f)-offset(p.z-.05f))/.1f;
-        float vx=std::sin(p.yaw)-slope*std::cos(p.yaw),vz=-std::cos(p.yaw);
-        p.x+=shift;p.yaw=std::atan2(vx,-vz);return p;
-    }
+    TrafficPoint trafficLanePose(TrafficPoint p)const{return p;}
     bool trafficStaticClear(TrafficPoint p) const {
         const float sx=std::sin(p.yaw),sz=-std::cos(p.yaw);
         const float rx=std::cos(p.yaw),rz=std::sin(p.yaw);
@@ -1119,7 +1118,7 @@ struct Game {
                 float dx=x-p.x,dz=z-p.z;
                 float ahead=dx*std::sin(p.yaw)-dz*std::cos(p.yaw);
                 float side=std::abs(dx*std::cos(p.yaw)+dz*std::sin(p.yaw));
-                if(ahead>0&&side<width && trafficAvoid[i].side==0)speed=std::min(speed,std::max(0.f,(ahead-trafficGap[i])*1.3f));
+                if(ahead>0&&side<width)speed=std::min(speed,std::max(0.f,(ahead-trafficGap[i])*1.3f));
             };
             for(int j=0;j<3;j++)if(i!=j){auto q=trafficPose[j];if(std::abs(trafficAvoid[i].offset-trafficAvoid[j].offset)<1.9f)slow(q.x,q.z);}
             for(int j=0;j<6;j++)if(cars[j].exists&&!(inCar&&activeCar==j))slow(cars[j].x,cars[j].z);
@@ -1131,8 +1130,9 @@ struct Game {
             if(officerVisible()&&npcFall[4]<=0)slow(officerX,officerZ,1.65f);
             if(npcFall[5]<=0)slow(guardX,guardZ,1.65f);
             slow(policeX,policeZ,1.35f);
-            auto stop=district::stopApproach(p.x,p.z,p.yaw);
-            if((district::signalPhase(worldTime,stop.cross)==0 || junctionBlocked(p.x,p.z,p.yaw,15+i)) && std::isfinite(stop.distance)){
+            auto base=path.at(trafficDistance[i]);
+            auto stop=district::stopApproach(base.x,base.z,base.yaw);
+            if((district::signalPhase(worldTime,stop.cross)==0 || junctionBlocked(base.x,base.z,base.yaw,15+i)) && std::isfinite(stop.distance)){
                 speed=std::min(speed,std::sqrt(2.f*3.5f*stop.distance));
                 if(dt>0)speed=std::min(speed,stop.distance/dt);
             }
@@ -1155,7 +1155,19 @@ struct Game {
                         if(std::abs(dx*u+dz*v)>=r)return false;
                     }return true;
                 };
-                for(int j=0;j<3;j++)if(j!=i&&hit(trafficPose[j].x,trafficPose[j].z,trafficPose[j].yaw))return false;
+                float lateral=std::abs((q.x-p.x)*std::cos(p.yaw)+(q.z-p.z)*std::sin(p.yaw));
+                float ahead=(q.x-p.x)*std::sin(p.yaw)-(q.z-p.z)*std::cos(p.yaw);
+                auto oncoming=[&](float x,float z,float b,float speed){
+                    if(lateral<1.6f || ahead<2.f || ahead>28.f || std::cos(b-p.yaw)>-.65f)return false;
+                    float t=std::clamp(ahead/std::max(3.5f,trafficVelocity[i]),0.f,6.f);
+                    for(float extra:{0.f,1.f})if(hit(x+std::sin(b)*speed*(t+extra),z-std::cos(b)*speed*(t+extra),b))return true;
+                    return false;
+                };
+                for(int j=0;j<3;j++)if(j!=i&&(hit(trafficPose[j].x,trafficPose[j].z,trafficPose[j].yaw) ||
+                    oncoming(trafficPose[j].x,trafficPose[j].z,trafficPose[j].yaw,trafficVelocity[j])))return false;
+                for(const auto &c:city.cars)if(oncoming(c.pos.x,c.pos.z,c.yaw,c.speed))return false;
+                if(oncoming(policeX,policeZ,policeYaw,5.f) ||
+                   oncoming(city.policePos.x,city.policePos.z,city.policeYaw,city.policeSpeed))return false;
                 for(int j=0;j<6;j++)if(cars[j].exists&&hit(cars[j].x,cars[j].z,cars[j].yaw))return false;
                 for(int j=0;j<2;j++)if(yardCars[j].exists&&hit(yardCars[j].x,yardCars[j].z,yardCars[j].yaw))return false;
                 for(const auto &c:spawned)if(c.exists&&hit(c.x,c.z,c.yaw))return false;
@@ -1171,18 +1183,12 @@ struct Game {
                 return true;
             };
             district::CityPoint q{p.x,p.z};float a=p.yaw;
-            if(trafficAvoid[i].advance(pathPoint,clear,trafficDistance[i],travel,dt,q,a)){
-                trafficDistance[i]=std::fmod(trafficDistance[i]+travel,path.total());
-                trafficPose[i]={q.x,q.z,a};
-            }else {
-                if(travel>0.00001f){
-                    float distance=trafficDistance[i];district::CityPoint back{p.x,p.z};float heading=p.yaw;
-                    trafficAvoid[i].recover(pathPoint,clear,distance,dt,back,heading);
-                    trafficDistance[i]=std::fmod(distance+path.total(),path.total());
-                    trafficPose[i]={back.x,back.z,heading};
-                }
-                trafficVelocity[i]=0;
-            }
+            float cap=trafficAvoid[i].safeSpeed(pathPoint,clear,trafficDistance[i],speed,dt);
+            travel=std::min(travel,cap*dt);
+            float moved=trafficAvoid[i].advance(pathPoint,clear,trafficDistance[i],travel,dt,q,a);
+            trafficDistance[i]=std::fmod(trafficDistance[i]+moved,path.total());
+            trafficPose[i]={q.x,q.z,a};
+            if(moved+0.00001f<travel)trafficVelocity[i]=dt>0?moved/dt:0;
         }
     }
     void cityPlayerStep(float dt){
@@ -1229,6 +1235,9 @@ struct Game {
         }
     }
     void policeStep(float dt) {
+        if(policeState!=0 || (inCar&&activeCar==6) || cityPlayerCase){
+            patrolJoined=false;primaryPatrolAvoidance={};policeRouteDistance=-1;
+        }
         trafficStep(dt);
         if(cityPlayerCase){cityPlayerStep(dt);return;}
         for(float &t:npcFall)t=std::max(0.f,t-dt);
@@ -1352,39 +1361,34 @@ struct Game {
             if(driving){
                 parkedPost=-1;
                 const auto &path=trafficPath();
-                if(policeRouteDistance<0)policeRouteDistance=path.nearest(policeX,policeZ);
-                // Follow a point ahead of the car. A fixed nearby target made
-                // the car circle it when it rejoined the route facing backwards.
-                patrolSampleTime-=dt;
-                if(patrolSampleTime<=0){
-                    patrolNearest=path.nearest(policeX,policeZ);patrolSampleTime=.15f;
+                auto pathPoint=[&](float s){auto q=path.at(s);return district::CityPoint{q.x,q.z};};
+                if(!patrolJoined){
+                    float nearest=path.nearest(policeX,policeZ);
+                    auto entry=path.at(nearest);
+                    float delta=std::remainder(entry.yaw-policeYaw,6.2831853f);
+                    if(std::hypot(entry.x-policeX,entry.z-policeZ)<2.f && std::abs(delta)<.48f){
+                        patrolJoined=true;policeRouteDistance=nearest;primaryPatrolAvoidance={};
+                        auto f=path.at(nearest+.3f);
+                        primaryPatrolAvoidance.offset=(policeX-entry.x)*std::cos(f.yaw)+(policeZ-entry.z)*std::sin(f.yaw);
+                    }else{
+                        auto target=path.at(nearest+10.f);
+                        policeDriveTo(target.x,target.z,4.2f,dt);
+                    }
                 }
-                float nearest=patrolNearest;
-                if(patrolWatchDistance<0){patrolWatchDistance=nearest;patrolWatchTime=0;}
-                auto currentStop=district::stopApproach(policeX,policeZ,policeYaw);
-                bool waitingRed=district::signalPhase(worldTime,currentStop.cross)==0 && currentStop.distance<=.35f;
-                if(waitingRed){patrolWatchDistance=nearest;patrolWatchTime=0;}
-                else patrolWatchTime+=dt;
-                if(patrolWatchTime>=4.f){
-                    float advance=std::fmod(nearest-patrolWatchDistance+path.total(),path.total());
-                    if(advance<2.f || advance>path.total()-2.f){
-                        patrolRecovery=std::min(3,patrolRecovery+1);
-                        patrolPause=2.f;driveCurve=0;driveStuck=.8f;
-                    }else if(advance>8.f)patrolRecovery=0;
-                    patrolWatchDistance=nearest;patrolWatchTime=0;
+                if(patrolJoined){
+                    auto base=path.at(policeRouteDistance);
+                    auto stop=district::stopApproach(base.x,base.z,base.yaw);
+                    float v=5.2f;
+                    if((district::signalPhase(worldTime,stop.cross)==0 || junctionBlocked(base.x,base.z,base.yaw,6)) && std::isfinite(stop.distance))
+                        v=std::min(v,std::min(std::sqrt(7.f*stop.distance),stop.distance/std::max(dt,.001f)));
+                    auto free=[&](district::CityPoint q,float a){return policeClear(q.x,q.z,a,6);};
+                    district::CityPoint pos{policeX,policeZ};
+                    v=primaryPatrolAvoidance.safeSpeed(pathPoint,free,policeRouteDistance,v,dt);
+                    float moved=primaryPatrolAvoidance.advance(pathPoint,free,policeRouteDistance,v*dt,dt,pos,policeYaw);
+                    policeRouteDistance=std::fmod(policeRouteDistance+moved,path.total());
+                    policeX=pos.x;policeZ=pos.z;
+                    if(hasPoliceBody)physics.GetBodyInterface().SetPositionAndRotation(policeBody,RVec3(policeX,.68f,policeZ),Quat::sRotation(Vec3::sAxisY(),-policeYaw),EActivation::DontActivate);
                 }
-                policeRouteDistance=nearest;
-                auto stop=district::stopApproach(policeX,policeZ,policeYaw);
-                bool redStop=district::signalPhase(worldTime,stop.cross)==0 && std::isfinite(stop.distance);
-                if(patrolPause>0)patrolPause=std::max(0.f,patrolPause-dt);
-                else if(!redStop || stop.distance>.35f){
-                    float lookAhead=6.f+4.f*patrolRecovery;
-                    auto pose=path.at(nearest+lookAhead);
-                    float pace=5.f-.6f*patrolRecovery;
-                    if(redStop)pace=std::min(pace,stop.distance/std::max(dt,.001f));
-                    policeDriveTo(pose.x,pose.z,pace,dt);
-                }else{driveCurve=driveStuck=0;}
-
                 officerX=-1000.f;
             }else{
                 patrolWatchDistance=-1;patrolWatchTime=patrolPause=patrolSampleTime=0;patrolRecovery=0;
@@ -1480,7 +1484,14 @@ struct Game {
             auto &p=poles[i];
             if(!p.falling || p.angle>=1.5707963f)continue;
             p.angle=std::min(1.5707963f,p.angle+dt*(.8f+p.angle*2.5f));
-            // Fallen pole is visual only; its physics body stays below the map.
+            if(p.angle>=1.5707963f){
+                float half=p.height*.5f, lift=std::max(0.f,-district::poleLowPoint(p,int(i)));
+                float floor=groundHeight(p.x+p.dx*half,p.z+p.dz*half);
+                Vec3 axis(p.dz,0,-p.dx);
+                physics.GetBodyInterface().SetPositionAndRotation(poleBodies[i],
+                    RVec3(p.x+p.dx*half,floor+lift,p.z+p.dz*half),
+                    Quat::sRotation(axis,1.5707963f),EActivation::DontActivate);
+            }
         }
     }
     void updatePushedCars(float dt){
@@ -1518,7 +1529,7 @@ struct Game {
         // Sweep the complete car footprint so narrow poles cannot slip between rays.
         for(size_t i=0;i<poles.size();i++){
             auto &p=poles[i];
-            if(p.falling)continue;
+            if(p.falling && p.angle<1.3f)continue;
             float contact=1;
             for(float along : {-1.45f,-.72f,0.f,.72f,1.45f})
                 contact=std::min(contact,district::poleTravel(p,carX+std::sin(carYaw)*along,
@@ -1837,7 +1848,8 @@ struct Game {
         out[86]=weaponConfiscated?1.f:0.f;out[87]=float(pendingFine);out[88]=float(stopReason);
         out[89]=fineDue?1.f:0.f;out[135]=communityWork?1.f:0.f;out[136]=float(trashMask);out[137]=float(prepaidFuel[0]);out[138]=float(prepaidFuel[1]);out[139]=engineRunning?1.f:0.f;out[140]=starterTime;out[225]=(inCar&&(preciseFuel<=0||noseDamage[activeCar]>=.85f))?1.f:0.f;out[141]=playerBeacon?1.f:0.f;out[142]=yardGateLift;for(int k=0;k<2;k++){bool occupied=inCar&&activeCar==7+k;out[143+k*3]=occupied?carX:yardCars[k].x;out[144+k*3]=occupied?carZ:yardCars[k].z;out[145+k*3]=occupied?carYaw:yardCars[k].yaw;}
         for(size_t i=0;i<poles.size();i++){
-            int k=i<15?90+i*3:149+(i-15)*3;out[k]=poles[i].angle;out[k+1]=poles[i].dx;out[k+2]=poles[i].dz;
+            int k=i<15?90+i*3:i<17?149+(i-15)*3:375+(i-17)*3;out[k]=poles[i].angle;out[k+1]=poles[i].dx;out[k+2]=poles[i].dz;
+            out[381+i]=std::max(0.f,-district::poleLowPoint(poles[i],i));
         }
         for(int i=6;i<9;i++){out[155+(i-6)*3]=damage[i];out[156+(i-6)*3]=noseDamage[i];out[157+(i-6)*3]=tailDamage[i];}
         for(int i=0;i<9;i++)for(int j=0;j<2;j++)out[164+i*2+j]=lampDamage[i][j];
@@ -1915,9 +1927,9 @@ extern "C" JNIEXPORT jlong JNICALL Java_ru_district_game_MainActivity_nativeCrea
     return reinterpret_cast<jlong>(new Game(boxes));
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeStep(JNIEnv* env,jclass,jlong ptr,jfloat dt,jfloat side,jfloat forward,jfloat dx,jfloat dy,jboolean sprint,jboolean third,jboolean enter,jint flags,jfloatArray output){
-    if(!ptr)return;float result[375]{};
+    if(!ptr)return;float result[400]{};
     reinterpret_cast<Game*>(ptr)->step(dt,side,forward,dx,dy,sprint,third,enter,flags,result);
-    env->SetFloatArrayRegion(output,0,std::min<jsize>(375,env->GetArrayLength(output)),result);
+    env->SetFloatArrayRegion(output,0,std::min<jsize>(400,env->GetArrayLength(output)),result);
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong ptr){
     delete reinterpret_cast<Game*>(ptr);

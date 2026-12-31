@@ -53,59 +53,83 @@ struct CityRoad {
 };
 // A bounded lateral manoeuvre. All positions, including the return to the
 // lane centre, are checked against the caller's full vehicle footprint.
+// Passing is restricted to straight carriageways away from junctions.
+inline bool passingAllowed(CityPoint p,CityPoint forward){
+    if(std::abs(p.x)<15 && std::abs(p.z+14)<9)return false;
+    if(std::hypot(p.x,p.z+45)<17 || std::abs(p.z-51)<8)return false;
+    bool main=std::abs(p.x)<3.2f && std::abs(forward.z)>.98f;
+    bool cross=std::abs(p.z+14)<3.2f && std::abs(forward.x)>.98f;
+    bool south=std::abs(p.z-51)<3.2f && std::abs(forward.x)>.98f;
+    return main||cross||south;
+}
 struct RoadAvoidance {
-    float offset=0,side=0,clearTime=0,stuck=0,reverseTime=0;
+    float offset=0,side=0,clearTime=0,blockedTime=0,scanTimer=0,speedCap=100;
     template<class Path> static CityPoint point(Path path,float s,float lateral){
         CityPoint f=cityUnit(path(s+.3f)-path(s-.3f));
         return path(s)+CityPoint{-f.z,f.x}*lateral;
     }
     template<class Path,class Clear>
-    void recover(Path path,Clear clear,float &s,float dt,CityPoint &pos,float &yaw){
-        stuck+=dt;
-        if(stuck<3.f)return;
-        // Back up only while the rear footprint is clear, then retry forward.
-        float d=std::min(.9f*dt,.12f);
-        auto q=point(path,s-d,offset);
-        float a=cityYaw(point(path,s-d+.3f,offset)-point(path,s-d-.3f,offset));
-        if(clear(q,a)){s-=d;pos=q;yaw=a;reverseTime+=dt;}
-        if(reverseTime>1.3f){stuck=0;reverseTime=0;side=0;clearTime=0;}
+    float safeSpeed(Path path,Clear clear,float s,float desired,float dt){
+        scanTimer-=dt;
+        if(scanTimer<=0){
+            scanTimer=.12f;speedCap=100;
+            for(float d:{.5f,1.5f,3.f,5.f,8.f,12.f,17.f,24.f}){
+                float off=offset+std::clamp(side-offset,-.28f*d,.28f*d);
+                auto q=point(path,s+d,off);
+                float a=cityYaw(point(path,s+d+.3f,off)-point(path,s+d-.3f,off));
+                if(!clear(q,a)){speedCap=std::sqrt(7.f*std::max(0.f,d-.45f));break;}
+            }
+        }
+        return std::min(desired,speedCap);
     }
+    // Return the distance actually travelled. Offset changes with distance so
+    // stopped cars never slide sideways or teleport into the opposite lane.
     template<class Path,class Clear>
-    bool advance(Path path,Clear clear,float s,float distance,float dt,CityPoint &pos,float &yaw){
+    float advance(Path path,Clear clear,float s,float distance,float dt,CityPoint &pos,float &yaw){
         auto fits=[&](float at,float off){
             auto q=point(path,at,off);
             float a=cityYaw(point(path,at+.35f,off)-point(path,at-.35f,off));
             return clear(q,a);
         };
-        bool centreBlocked=false;
-        for(float d:{2.f,5.f,8.f,11.f,14.f})if(!fits(s+d,0)){centreBlocked=true;break;}
-        if(centreBlocked){
-            clearTime=0;
-            if(side==0){
-                for(float candidate:{-2.5f,1.3f}){
-                    bool ok=true;
-                    for(float d:{3.f,6.f,9.f,12.f,15.f})if(!fits(s+d,candidate)){ok=false;break;}
-                    if(ok){side=candidate;break;}
+        bool blocked=false;
+        for(float d:{5.f,8.f,11.f,14.f,17.f})if(!fits(s+d,0)){blocked=true;break;}
+        if(blocked){
+            clearTime=0;blockedTime+=dt;
+            auto f=cityUnit(path(s+.4f)-path(s-.4f));
+            auto far=cityUnit(path(s+18)-path(s+17));
+            if(side==0 && blockedTime>.65f && passingAllowed(path(s),f)
+                && f.x*far.x+f.z*far.z>.985f){
+                // On right-hand roads passing is on the left. Never use the sidewalk.
+                float candidate=-3.1f;bool ok=true;
+                for(float d:{3.f,6.f,9.f,12.f,16.f,20.f,24.f}){
+                    float off=offset+std::clamp(candidate-offset,-.28f*d,.28f*d);
+                    if(!passingAllowed(path(s+d),f) || !fits(s+d,off)){ok=false;break;}
                 }
+                if(ok)side=candidate;
             }
-        }else if(side!=0){
-            clearTime+=dt;
-            // Keep the offset until the obstacle is behind the rear bumper.
-            if(clearTime>1.3f)side=0;
+        }else{
+            blockedTime=0;
+            if(side!=0 && (clearTime+=dt)>2.f){
+                // Check the return corridor before merging back.
+                bool ok=true;
+                for(float d:{2.f,5.f,8.f,12.f}){
+                    float off=offset+std::clamp(-offset,-.28f*d,.28f*d);
+                    if(!fits(s+d,off)){ok=false;break;}
+                }
+                if(ok)side=0;
+            }
         }
-        float next=offset+std::clamp(side-offset,-1.7f*dt,1.7f*dt);
-        if(distance<=0)return false;
-        int n=std::max(1,int(std::ceil(distance/.16f)));
-        CityPoint start=pos;float old=offset;
-        for(int k=1;k<=n;k++){
-            float t=float(k)/n,off=old+(next-old)*t;
-            auto q=point(path,s+distance*t,off);
-            float a=cityYaw(q-start);
-            if(!clear(q,a))return false;
+        if(distance<=0)return 0;
+        int n=std::max(1,int(std::ceil(distance/.12f)));
+        float moved=0,step=distance/n;
+        for(int k=0;k<n;k++){
+            float next=offset+std::clamp(side-offset,-.28f*step,.28f*step);
+            auto q=point(path,s+moved+step,next);
+            float a=cityYaw(q-pos);
+            if(!clear(q,a))break;
+            pos=q;yaw=a;offset=next;moved+=step;
         }
-        auto q=point(path,s+distance,next);
-        if(cityLength(q-pos)>.0001f)yaw=cityYaw(q-pos);
-        pos=q;offset=next;stuck=reverseTime=0;return true;
+        return moved;
     }
 };
 struct CityLife {
@@ -120,6 +144,7 @@ struct CityLife {
     std::array<CityPoint,Slots> slots={CityPoint{9.5f,5}, {9.5f,24},{9.5f,44},
                                       {-9.5f,5},{-9.5f,20},{-9.5f,34},{30,45}};
     std::array<Car,N> cars;
+    RoadAvoidance policeAvoidance;
     std::array<Person,People> people;
     CityPoint policePos{},officer{};float policeYaw=0,officerYaw=0,policeS=0,policeSpeed=0,
         policeTimer=0,officerPhase=0,policeDoor=0,policeJoin=0,policeExit=0;
@@ -302,7 +327,7 @@ struct CityLife {
                 float speed=c.offender?10.f:6.f+float(i)*.45f;
                 float target=road.wrap(slotRoad(c.dest)-8.f);
                 float remain=road.ahead(c.s,target);
-                float stop=signal(c.pos,c.yaw);
+                float stop=signal(road.at(c.s),cityYaw(road.tangent(c.s)));
                 if(night && i==2 && clock<90)speed*=.75f;
                 if((policeMode==Chase||policeMode==Transport)&&caseCar!=i){
                     CityPoint d=policePos-c.pos,f=cityForward(c.yaw);
@@ -310,15 +335,14 @@ struct CityLife {
                     if(ahead>0&&ahead<16&&side<2.5f)speed=std::min(speed,std::max(0.f,(ahead-5)*.8f));
                 }
                 if(std::isfinite(stop)&&!c.offender)speed=std::min(speed,std::sqrt(std::max(0.f,7*stop)));
-                c.speed+=std::clamp(speed-c.speed,-5*dt,2*dt);
-                float d=std::min(std::max(0.f,c.speed)*dt,remain);
                 auto path=[&](float s){return road.at(s);};
                 auto free=[&](CityPoint q,float a){return clear(q,i,true,a);};
-                if(c.avoidance.advance(path,free,c.s,d,dt,c.pos,c.yaw))c.s=road.wrap(c.s+d);
-                else {
-                    if(d>0.00001f){c.avoidance.recover(path,free,c.s,dt,c.pos,c.yaw);c.s=road.wrap(c.s);}
-                    c.speed=0;
-                }
+                speed=c.avoidance.safeSpeed(path,free,c.s,speed,dt);
+                c.speed+=std::clamp(speed-c.speed,-5*dt,2*dt);
+                float d=std::min(std::max(0.f,c.speed)*dt,remain);
+                float moved=c.avoidance.advance(path,free,c.s,d,dt,c.pos,c.yaw);
+                c.s=road.wrap(c.s+moved);
+                if(moved+0.00001f<d)c.speed=0;
                 if(c.offender&&reportCooldown<=0&&witness(c.pos)){
                     reportCooldown=2.f;c.offender=false;
                     if(caseCar<0){
@@ -436,14 +460,16 @@ struct CityLife {
             float v=policeMode==Chase?11.f:policeMode==Transport?7.f:5.8f;
             if(policeMode==Patrol)targetS=road.wrap(policeS+v*dt);
             else v=std::min(v,std::max(0.f,distance/dt));
-            float stop=signal(policePos,policeYaw);
+            float stop=signal(road.at(policeS),cityYaw(road.tangent(policeS)));
             if(std::isfinite(stop)&&policeMode!=Chase)v=std::min(v,std::sqrt(std::max(0.f,7*stop)));
             float d=std::min(v*dt,11.f*dt);
-            CityPoint q=road.at(policeS+d);
-            if(clear(q,-1,true,cityYaw(road.tangent(policeS+d)))){
-                policeS=road.wrap(policeS+d);policePos=q;policeYaw=cityYaw(road.tangent(policeS));
-                policeSpeed=v;
-            }else policeSpeed=0;
+            auto path=[&](float s){return road.at(s);};
+            auto free=[&](CityPoint q,float a){return clear(q,-1,true,a);};
+            v=policeAvoidance.safeSpeed(path,free,policeS,v,dt);
+            d=std::min(d,v*dt);
+            float moved=policeAvoidance.advance(path,free,policeS,d,dt,policePos,policeYaw);
+            policeS=road.wrap(policeS+moved);
+            policeSpeed=dt>0?moved/dt:0;
             if(policeMode==Approach&&caseCar>=0&&cars[caseCar].mode==StopWait&&distance<.25f){
                 policeMode=EscortBack;policeTimer=0;escortStage=0;officer=policePos;officerVisible=true;
                 officerVisibleMode=1;policeDoor=1;

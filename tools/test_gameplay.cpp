@@ -34,7 +34,7 @@ int main(){
     assert(crossedRedStop(-10.9f,-11.65f,-10.5f,-11.65f,1.5707963f,3)==1);
     assert(crossedRedStop(2,-12,2,-13,0,13)==0);
     auto poles=district::streetPoles();
-    assert(poles.size()==17);
+    assert(poles.size()==19);
     auto p=poles[0];
     // Fast crossing cannot tunnel through a narrow standing pole.
     assert(district::poleTravel(p,p.x-5,p.z,10,0,.32f)<.5f);
@@ -43,8 +43,9 @@ int main(){
     assert(district::poleTravel(p,p.x-.3f,p.z,-1,0,.32f)==1);
     assert(district::poleTravel(p,p.x-.3f,p.z,1,0,.32f)==0);
     p.falling=true;p.angle=1.5707963f;p.dx=1;p.dz=0;
-    assert(district::poleTravel(p,p.x+3,p.z-2,0,4,.32f)==1);
-    assert(district::poleTravel(p,p.x+p.height,p.z-2,0,4,1.f)==1);
+    assert(district::poleTravel(p,p.x+3,p.z-2,0,4,.32f)<1);
+    assert(district::poleTravel(p,p.x+p.height,p.z-2,0,4,1.f)<1);
+    assert(district::poleLowPoint(p,0)<=0);
     p.angle=.1f;
     assert(district::poleTravel(p,p.x-2,p.z,4,0,1.f)==1);
     assert(district::poleTravel(p,p.x-2,p.z-2,0,4,.32f)==1);

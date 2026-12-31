@@ -1032,34 +1032,54 @@ def finger_segment(group,material,a,b,r1,r2):
     v=(axis[1]*u[2]-axis[2]*u[1],axis[2]*u[0]-axis[0]*u[2],axis[0]*u[1]-axis[1]*u[0])
     def point(c,r,t):
         return tuple(c[k]+r*(u[k]*math.cos(t)+v[k]*math.sin(t)) for k in range(3))
+    def normal(t):
+        return tuple(u[k]*math.cos(t)+v[k]*math.sin(t) for k in range(3))
     for j in range(12):
         t=j*math.tau/12;tt=(j+1)*math.tau/12
-        quad(group,material,point(a,r1,t),point(a,r1,tt),point(b,r2,tt),point(b,r2,t))
+        nt,nn=normal(t),normal(tt)
+        aa,ab,bb,ba=point(a,r1,t),point(a,r1,tt),point(b,r2,tt),point(b,r2,t)
+        tri(group,material,[aa,ab,bb],normal=(nt,nn,nn))
+        tri(group,material,[aa,bb,ba],normal=(nt,nn,nt))
+        tri(group,material,[a,ab,aa],normal=tuple(-x for x in axis))
+        tri(group,material,[b,ba,bb],normal=axis)
 for outfit,sleeve in enumerate((fpCivil,fpUniform)):
     handMat=fpGlove if outfit else fpSkin
     for side in (-1,1):
-        for pose in range(3):  # fist, pistol grip, rifle support
+        for pose in range(3):
             name='ViewArm%d_%d_%d'%(outfit,side+1,pose)
-            # Extend the forearm down out of view, keeping it beyond the near plane.
-            finger_segment(name,sleeve,(side*.055,-.23,.15),(0,0,.04),.078,.052)
-            finger_segment(name,sleeve,(0,0,.04),(0,0,.012),.052,.047)
-            finger_segment(name,handMat,(0,0,.023),(0,0,-.042),.044,.045)
-            ellipsoid(name,handMat,0,0,-.055,.049,.032,.078,16,10)
+            # The cuff ends behind the wrist, with no exposed seam crossing the hand.
+            finger_segment(name,sleeve,(side*.055,-.25,.18),(0,-.008,.032),.071,.041)
+            finger_segment(name,handMat,(0,-.008,.036),(0,0,-.035),.033,.041)
+            ellipsoid(name,handMat,0,0,-.055,.046,.031,.067,20,12)
             for digit in range(4):
-                xx=(digit-1.5)*.022
+                xx=(digit-1.5)*.021
+                length=(.0,.004,.001,-.006)[digit]
                 if pose==0:
-                    finger_segment(name,handMat,(xx,.012,-.083),(xx,.015,-.115),.014,.014)
-                    finger_segment(name,handMat,(xx,.015,-.115),(xx,-.017,-.113),.014,.012)
-                    ellipsoid(name,handMat,xx,-.017,-.108,.012,.014,.016,12,8)
+                    ellipsoid(name,handMat,xx,.014,-.092-length,.013,.017,.024,12,8)
+                    finger_segment(name,handMat,(xx,.012,-.103-length),(xx,-.017,-.101-length),.012,.011)
+                    ellipsoid(name,handMat,xx,-.018,-.095-length,.011,.012,.014,12,8)
                 else:
-                    tip=(xx,-.018,-.145+(abs(digit-1)*.008))
-                    finger_segment(name,handMat,(xx,.004,-.096),tip,.014,.011)
-                    ellipsoid(name,handMat,*tip,.011,.012,.014,10,6)
-            thumb=(-side*.047,-.005,-.072)
-            thumb_end=(-side*.014,-.027,-.108) if pose==0 else (-side*.026,-.025,-.112)
-            finger_segment(name,handMat,thumb,thumb_end,.019,.014)
-            ellipsoid(name,handMat,*thumb_end,.014,.014,.018,10,6)
+                    tip=(xx,-.018,-.139+abs(digit-1)*.008)
+                    finger_segment(name,handMat,(xx,.004,-.089),tip,.012,.010)
+                    ellipsoid(name,handMat,*tip,.010,.011,.012,12,8)
+            thumb=(-side*.039,-.005,-.059)
+            end=(-side*.005,-.029,-.094) if pose==0 else (-side*.023,-.023,-.108)
+            finger_segment(name,handMat,thumb,end,.016,.012)
+            ellipsoid(name,handMat,*end,.012,.013,.016,12,8)
             node(name,mesh(name,groups[name]),scene=True)
+        # Steering hands are authored in wheel space, gripping the rim.
+        name='ViewSteerHand%d_%d'%(outfit,side+1)
+        finger_segment(name,sleeve,(side*.29,-.23,.26),(side*.207,-.028,.050),.070,.040)
+        finger_segment(name,handMat,(side*.207,-.028,.055),(side*.201,.004,.018),.032,.036)
+        ellipsoid(name,handMat,side*.202,.004,.025,.033,.059,.030,20,12)
+        for k in range(4):
+            y=.040-k*.023
+            finger_segment(name,handMat,(side*.218,y,.023),(side*.190,y,-.021),.012,.011)
+            finger_segment(name,handMat,(side*.190,y,-.021),(side*.164,y,-.007),.011,.010)
+            ellipsoid(name,handMat,side*.164,y,-.007,.010,.011,.012,12,8)
+        finger_segment(name,handMat,(side*.180,.031,.040),(side*.154,.016,.015),.016,.012)
+        ellipsoid(name,handMat,side*.154,.016,.015,.013,.013,.015,12,8)
+        node(name,mesh(name,groups[name]),scene=True)
 # Baton grips are built in item space so the hand encloses the handle.
 for outfit,sleeve in enumerate((fpCivil,fpUniform)):
     name='ViewBatonGrip'+str(outfit)
@@ -1079,7 +1099,15 @@ for outfit,sleeve in enumerate((fpCivil,fpUniform)):
 dash='ViewDashboard';wheel='ViewSteering'
 dashMat=mat('Dashboard charcoal',(.055,.062,.07),.88)
 dial=mat('Instrument markings',(.60,.66,.65),.65)
-box(dash,dashMat,0,1.05,-.89,1.62,.24,.46)
+# Curved padded dashboard, below the windscreen sightline.
+sections=[(-1.04,1.12,.78),(-.91,1.19,.81),(-.73,1.16,.81),(-.63,1.08,.77)]
+for (za,ya,wa),(zb,yb,wb) in zip(sections,sections[1:]):
+    for j in range(16):
+        u=-1+2*j/16;v=-1+2*(j+1)/16
+        def top(z,y,w,t):return (w*t,y-.035*t*t,z+.025*t*t)
+        quad(dash,dashMat,top(za,ya,wa,u),top(zb,yb,wb,u),
+             top(zb,yb,wb,v),top(za,ya,wa,v))
+box(dash,dashMat,0,1.025,-.80,1.55,.14,.40)
 box(dash,rubber,-.38,1.18,-.87,.48,.12,.19)
 for xx in (-.49,-.29):
     ellipsoid(dash,black,xx,1.20,-.77,.079,.065,.014,16,8)
@@ -1090,10 +1118,10 @@ box(dash,dashMat,0,1.02,-.40,.22,.20,.55)
 # Wheel lies in XY, with its pivot at the origin for steering rotation.
 for j in range(32):
     a=j*math.tau/32;b=(j+1)*math.tau/32
-    finger_segment(wheel,rubber,(.205*math.cos(a),.205*math.sin(a),0),
-                   (.205*math.cos(b),.205*math.sin(b),0),.018,.018)
+    finger_segment(wheel,rubber,(.185*math.cos(a),.185*math.sin(a),0),
+                   (.185*math.cos(b),.185*math.sin(b),0),.018,.018)
 for a in (0,math.pi,1.5*math.pi):
-    finger_segment(wheel,dashMat,(0,0,0),(.19*math.cos(a),.19*math.sin(a),0),.026,.018)
+    finger_segment(wheel,dashMat,(0,0,0),(.172*math.cos(a),.172*math.sin(a),0),.026,.018)
 ellipsoid(wheel,dashMat,0,0,0,.075,.058,.032,16,8)
 # Cabin trim, vents, glove box, console and mirror.
 trim=mat('Cabin trim satin',(.13,.15,.16),.42,.25)
@@ -1109,9 +1137,9 @@ for zz in (-.51,-.42):
     box(dash,black,0,1.155,zz,.13,.025,.06)
 finger_segment(dash,black,(0,1.13,-.31),(0,1.26,-.28),.018,.018)
 ellipsoid(dash,black,0,1.27,-.28,.035,.035,.035,12,8)
-finger_segment(dash,black,(0,1.68,-.70),(0,1.59,-.64),.018,.018)
-box(dash,black,0,1.58,-.63,.24,.085,.045)
-box(dash,trim,0,1.58,-.603,.21,.062,.012)
+finger_segment(dash,black,(0,1.79,-.79),(0,1.72,-.75),.012,.012)
+box(dash,black,0,1.71,-.74,.22,.07,.035)
+box(dash,trim,0,1.71,-.718,.195,.052,.009)
 for xx in (-.49,-.29):
     for j in range(9):
         a=math.pi*(.18+.64*j/8)
