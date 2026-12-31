@@ -100,3 +100,27 @@ assert all(f'SignalBody{i}' in names for i in range(4))
 assert all(f'SignalLamp{i}_{j}' in names for i in range(4) for j in range(3))
 print('First-person arms, cockpit, stop markings and signal meshes verified.')
 
+
+# Wheel pivots and seated figures must survive scene generation.
+wheel_rows=(p/'wheel_parts.txt').read_text().splitlines()
+for prefix in ([f'CarFallback{i}' for i in range(6)]+['PoliceCar']+
+               [f'YardPolice{i}' for i in range(2)]+[f'SpawnCar{i}' for i in range(6)]):
+    expected={prefix+'_'+part for part in ('steer_FL','steer_FR','wheel_FL','wheel_FR','wheel_RL','wheel_RR')}
+    assert expected.issubset(wheel_rows),prefix
+assert not any('steering_wheel' in row for row in wheel_rows)
+node_by_name={n.get('name'):n for n in j['nodes']}
+for prefix in ([f'CarFallback{i}' for i in range(6)]+['PoliceCar']+
+               [f'YardPolice{i}' for i in range(2)]+[f'SpawnCar{i}' for i in range(6)]):
+    for side in ('FL','FR'):
+        pivot=node_by_name[prefix+'_steer_'+side]
+        wheel=node_by_name[prefix+'_wheel_'+side]
+        assert j['nodes'].index(wheel) in pivot.get('children',[]),(prefix,side)
+for root in ('CitySeat0','SeatedPlayer','SeatedOfficer','CityPatrolDriver'):
+    assert root in names,root
+    parts=[n for n in j['nodes'] if n.get('name','').startswith(root+'_') and 'mesh' in n]
+    assert parts,root
+    for part in parts:
+        for prim in j['meshes'][part['mesh']]['primitives']:
+            a=j['accessors'][prim['attributes']['POSITION']]
+            assert a['min'][1]>=.249 and a['max'][1]<1.50,(root,a['min'],a['max'])
+print('Steering pivots, rotating wheels and seated character heights verified.')

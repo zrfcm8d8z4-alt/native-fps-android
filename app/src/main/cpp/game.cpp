@@ -805,6 +805,7 @@ struct Game {
     void beginCityPlayerCase(){
         if(cityPlayerCase)return;
         cityPlayerCase=true;city.playerControl=true;
+        city.patrolRestState=0;city.patrolRestSlot=-1;city.patrolDriveTime=0;
         savedOfficerX=officerX;savedOfficerZ=officerZ;savedOfficerYaw=officerYaw;
         officerX=-1000;officerPath=WalkRoute{};
     }

@@ -94,6 +94,61 @@ int main(){
         [](CityPoint,float){return INFINITY;});
     assert(angled.policeSpeed==0);
 
+    // Patrol parks outside the traffic lane, waits, and reverses the same
+    // path back onto the road before resuming.
+    CityLife park;
+    for(auto &c:park.cars)c.mode=CityLife::Processing;
+    bool entered=false,waited=false,backed=false,resumed=false;
+    for(int tick=0;tick<15000;tick++){
+        int previous=park.patrolRestState;
+        CityPoint old=park.policePos;
+        park.stepPolice(.02f,[](CityPoint,int,bool,float){return true;},[](CityPoint,float){return INFINITY;});
+        entered|=park.patrolRestState==2;
+        waited|=park.patrolRestState==3;
+        backed|=park.patrolRestState==4;
+        if(previous==4 && park.patrolRestState==0){
+            assert(cityLength(park.policePos-old)<.2f);
+            resumed=true;break;
+        }
+    }
+    assert(entered&&waited&&backed&&resumed);
+    // A call during the wait releases the parking slot without teleporting.
+    CityLife interrupted;
+    for(auto &c:interrupted.cars)c.mode=CityLife::Processing;
+    for(int tick=0;tick<15000 && interrupted.patrolRestState!=3;tick++)
+        interrupted.stepPolice(.02f,[](CityPoint,int,bool,float){return true;},[](CityPoint,float){return INFINITY;});
+    assert(interrupted.patrolRestState==3);
+    int slot=interrupted.patrolRestSlot;
+    assert(!interrupted.freeSlot(slot,-1));
+    interrupted.policeMode=CityLife::Approach;
+    for(int tick=0;tick<1000 && interrupted.patrolRestState!=0;tick++){
+        CityPoint old=interrupted.policePos;
+        interrupted.stepPolice(.02f,[](CityPoint,int,bool,float){return true;},[](CityPoint,float){return INFINITY;});
+        assert(cityLength(interrupted.policePos-old)<.2f);
+    }
+    assert(interrupted.patrolRestState==0);
+    // Returning after a chase must not teleport the patrol to the route.
+    CityLife rejoin;
+    rejoin.policeMode=CityLife::ReturnPatrol;
+    rejoin.policePos={20,20};
+    rejoin.policeS=rejoin.road.nearest(rejoin.policePos);
+    bool reached=false;
+    for(int tick=0;tick<1500;tick++){
+        auto old=rejoin.policePos;
+        rejoin.stepPolice(.02f,[](CityPoint,int,bool,float){return true;},[](CityPoint,float){return INFINITY;});
+        assert(cityLength(rejoin.policePos-old)<.15f);
+        if(cityLength(rejoin.policePos-rejoin.road.at(rejoin.policeS))<.2f){reached=true;break;}
+    }
+    assert(reached);
+    // A car blocking the manoeuvre keeps the patrol in place.
+    CityLife blocked;
+    blocked.patrolRestState=4;blocked.patrolRestSlot=3;blocked.patrolRestProgress=1;
+    blocked.patrolRestRoad=blocked.road.wrap(blocked.slotRoad(3)-8);
+    blocked.policePos=blocked.slotPos(3);
+    CityPoint stoppedAt=blocked.policePos;
+    for(int i=0;i<100;i++)blocked.stepPolice(.02f,
+        [](CityPoint,int,bool,float){return false;},[](CityPoint,float){return INFINITY;});
+    assert(blocked.patrolRestState==4 && cityLength(blocked.policePos-stoppedAt)<.001f);
     // A blocked exit must wait, then depart when the obstruction clears.
     CityLife departure;
     for(auto &c:departure.cars)c.mode=CityLife::Processing;

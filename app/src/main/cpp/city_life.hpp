@@ -172,6 +172,10 @@ struct CityLife {
     PoliceMode policeMode=Patrol;bool playerControl=false;int caseCar=-1;uint32_t seed=92841;
     bool officerVisible=false,patrolTrunkOpen=false;int officerVisibleMode=0,chaseOutcome=0,escortStage=0;
     float clock=0,reportCooldown=0;
+    // Patrol alternates between driving and waiting in a free parking space.
+    // 0 cruising, 1 approaching, 2 entering, 3 waiting, 4 backing out.
+    int patrolRestState=0,patrolRestSlot=-1;
+    float patrolDriveTime=0,patrolRestTime=0,patrolRestProgress=0,patrolRestRoad=0;
     enum TowMode {TowIdle,TowApproach,TowLoad,TowHaul,TowUnload};
     TowMode towMode=TowIdle;int towCar=-1;float towS=0,towYaw=0,towTimer=0,towProgress=0;
     CityPoint towPos{},impound{30,45};
@@ -232,6 +236,7 @@ struct CityLife {
         c.foot=r;c.footNext=0;
     }
     bool freeSlot(int slot,int except)const{
+        if(patrolRestState>=1 && slot==patrolRestSlot)return false;
         for(int i=0;i<N;i++)if(i!=except&&(cars[i].slot==slot||cars[i].dest==slot))return false;
         return true;
     }
@@ -461,6 +466,53 @@ struct CityLife {
         if(patrolTrunkOpen && (policeMode==Patrol||policeMode==ReturnPatrol)){
             policeSpeed=0;return;
         }
+        // Finish a parking manoeuvre before responding to a new case.
+        // On interruption the patrol reverses the same checked path to the
+        // road, so it never jumps to a distant point on its route.
+        if(patrolRestState>=2){
+            if(policeMode!=Patrol && patrolRestState!=4)patrolRestState=4;
+            if(patrolRestState==3){
+                policeSpeed=0;
+                patrolRestTime-=dt;
+                if(patrolRestTime<=0)patrolRestState=4;
+                return;
+            }
+            bool entering=patrolRestState==2;
+            float t=std::clamp(patrolRestProgress+(entering?dt:-dt)/3.f,0.f,1.f);
+            CityPoint q=spur(patrolRestSlot,patrolRestRoad,t,false);
+            CityPoint ahead=spur(patrolRestSlot,patrolRestRoad,std::min(1.f,t+.01f),false);
+            float a=cityYaw(ahead-q);
+            if(t>=.999f)a=slotYaw(patrolRestSlot);
+            if(clear(q,-1,true,a)){
+                float moved=cityLength(q-policePos);
+                policePos=q;policeYaw=a;patrolRestProgress=t;
+                policeSpeed=dt>0?moved/dt:0;
+                if(entering && t>=1.f){
+                    patrolRestState=3;patrolRestTime=22.f+random()*14.f;policeSpeed=0;
+                }else if(!entering && t<=0.f){
+                    policeS=patrolRestRoad;policeAvoidance=RoadAvoidance{};
+                    patrolRestState=0;patrolRestSlot=-1;patrolDriveTime=0;policeSpeed=0;
+                }
+            }else policeSpeed=0;
+            return;
+        }
+        if(policeMode!=Patrol && patrolRestState==1){
+            patrolRestState=0;patrolRestSlot=-1;
+        }
+        if(policeMode==Patrol){
+            patrolDriveTime+=dt;
+            if(patrolRestState==0 && patrolDriveTime>=25.f){
+                float best=1e9f;int slot=-1;
+                for(int i=0;i<6;i++)if(freeSlot(i,-1)){
+                    float start=road.wrap(slotRoad(i)-8.f),d=road.ahead(policeS,start);
+                    if(d>8.f && d<best){best=d;slot=i;}
+                }
+                if(slot>=0){
+                    patrolRestSlot=slot;patrolRestRoad=road.wrap(slotRoad(slot)-8.f);
+                    patrolRestState=1;
+                }
+            }
+        }
         if(caseCar>=0 && policeMode==Chase){
             auto &c=cars[caseCar];c.timer+=dt;
             // Outcomes are selected once when the chase starts.
@@ -468,6 +520,28 @@ struct CityLife {
                 c.offender=false;c.timer=0;
                 if(chaseOutcome==2){caseCar=-1;policeMode=ReturnPatrol;}
                 else {c.damaged=chaseOutcome==1;policeMode=Approach;}
+            }
+        }
+        // After a player pursuit the patrol may be far from its route.
+        // Rejoin with checked short movements instead of snapping to it.
+        if(policeMode==ReturnPatrol){
+            auto route=[&](float d){return road.at(d);};
+            CityPoint target=RoadAvoidance::point(route,policeS,policeAvoidance.offset);
+            CityPoint delta=target-policePos;
+            float distance=cityLength(delta);
+            if(distance>.02f){
+                CityPoint direction=cityUnit(delta);bool moved=false;
+                for(float angle:{0.f,.45f,-.45f,.85f,-.85f}){
+                    float co=std::cos(angle),si=std::sin(angle);
+                    CityPoint v={direction.x*co-direction.z*si,direction.x*si+direction.z*co};
+                    float pace=std::min(distance,2.4f*dt);
+                    CityPoint q=policePos+v*pace;float a=cityYaw(v);
+                    if(clear(q,-1,true,a)){
+                        policePos=q;policeYaw=a;policeSpeed=dt>0?pace/dt:0;moved=true;break;
+                    }
+                }
+                if(!moved)policeSpeed=0;
+                return;
             }
         }
         if(policeMode!=Patrol && policeMode!=Chase && policeMode!=Approach &&
@@ -484,8 +558,11 @@ struct CityLife {
             }
             float distance=road.ahead(policeS,targetS);
             float v=policeMode==Chase?11.f:policeMode==Transport?7.f:5.8f;
-            if(policeMode==Patrol)targetS=road.wrap(policeS+v*dt);
-            else v=std::min(v,std::max(0.f,distance/dt));
+            if(policeMode==Patrol && patrolRestState==1){
+                distance=road.ahead(policeS,patrolRestRoad);
+                v=std::min(v,distance/std::max(dt,.001f));
+            }else if(policeMode==Patrol)targetS=road.wrap(policeS+v*dt);
+            else v=std::min(v,std::max(0.f,distance/std::max(dt,.001f)));
             float stop=signal(road.at(policeS),cityYaw(road.tangent(policeS)));
             if(std::isfinite(stop)&&policeMode!=Chase)v=std::min(v,std::sqrt(std::max(0.f,7*stop)));
             float d=std::min(v*dt,11.f*dt);
@@ -499,6 +576,20 @@ struct CityLife {
             float moved=policeAvoidance.advance(path,free,policeS,d,dt,policePos,policeYaw);
             policeS=road.wrap(policeS+moved);
             policeSpeed=dt>0?moved/dt:0;
+            if(policeMode==Patrol && patrolRestState==1 && road.ahead(policeS,patrolRestRoad)<.05f){
+                bool ok=std::abs(policeAvoidance.offset)<.10f;
+                CityPoint previous=policePos;
+                for(int i=1;i<=32 && ok;i++){
+                    float t=float(i)/32;
+                    CityPoint q=spur(patrolRestSlot,patrolRestRoad,t,false);
+                    float a=cityYaw(q-previous);
+                    if(i==32)a=slotYaw(patrolRestSlot);
+                    if(!clear(q,-1,true,a))ok=false;
+                    previous=q;
+                }
+                if(ok){patrolRestState=2;patrolRestProgress=0;policeSpeed=0;}
+                else{patrolRestState=0;patrolRestSlot=-1;patrolDriveTime=15.f;}
+            }
             if(policeMode==Approach&&caseCar>=0&&cars[caseCar].mode==StopWait&&distance<.25f){
                 policeMode=EscortBack;policeTimer=0;escortStage=0;officer=policePos;officerVisible=true;
                 officerVisibleMode=1;policeDoor=1;

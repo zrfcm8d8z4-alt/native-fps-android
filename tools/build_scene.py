@@ -1112,9 +1112,26 @@ box(dash,rubber,-.38,1.18,-.87,.48,.12,.19)
 for xx in (-.49,-.29):
     ellipsoid(dash,black,xx,1.20,-.77,.079,.065,.014,16,8)
     box(dash,dial,xx,1.20,-.752,.009,.071,.008)
-for xx in (-.79,.79):
-    finger_segment(dash,dashMat,(xx,1.12,-.94),(xx*.94,1.67,-.68),.040,.033)
+# Windscreen pillars lean back towards the roof and join a cross member.
+# Their wide faces are flat trim, rather than a round post in the sightline.
+for side in (-1,1):
+    x=side*.80
+    quad(dash,dashMat,(x-.025,1.13,-1.03),(x+.025,1.13,-1.03),
+         (side*.72+.025,1.75,-.64),(side*.72-.025,1.75,-.64))
+    finger_segment(dash,dashMat,
+                   (x,1.13,-1.03),(side*.72,1.75,-.64),.022,.022)
+finger_segment(dash,dashMat,(-.72,1.75,-.64),(.72,1.75,-.64),.035,.035)
+# Front panel and narrow door sills define the cabin without blocking view.
 box(dash,dashMat,0,1.02,-.40,.22,.20,.55)
+for side in (-1,1):
+    x=side*.82
+    quad(dash,dashMat,(x,.78,-1.00),(x,.78,.62),
+         (x,.96,.62),(x,.98,-1.00))
+    box(dash,dashMat,side*.79,.94,.13,.09,.07,1.28)
+    box(dash,black,side*.79,.99,-.10,.10,.018,.25)
+# Visible inner edge of the bonnet beyond the windscreen.
+quad(dash,dashMat,(-.78,.91,-1.06),(.78,.91,-1.06),
+     (.82,.85,-2.02),(-.82,.85,-2.02))
 # Wheel lies in XY, with its pivot at the origin for steering rotation.
 for j in range(32):
     a=j*math.tau/32;b=(j+1)*math.tau/32
@@ -1215,21 +1232,43 @@ def array_values(index,fmt):
     offset=view.get('byteOffset',0)+ac.get('byteOffset',0)
     stride=view.get('byteStride',struct.calcsize(fmt))
     return [struct.unpack_from(fmt,blob,offset+i*stride) for i in range(ac['count'])]
-# Seated occupants use the same material and a bent hip and knee pose.
-for n in g['nodes']:
-    if not n.get('name','').startswith('CitySeat0_') or 'mesh' not in n:continue
-    model=copy.deepcopy(g['meshes'][n['mesh']])
-    for prim in model['primitives']:
-        coords=array_values(prim['attributes']['POSITION'],'<fff')
-        p=[]
-        for x,y,z in coords:
-            if y>=.88:ny=y-.40;nz=z
-            elif y>=.44:ny=.48;nz=z-(.88-y)*.90
-            else:ny=.04+y;nz=z-.396
-            p.extend((x,ny,nz))
-        mins=[min(p[k::3]) for k in range(3)];maxs=[max(p[k::3]) for k in range(3)]
-        prim['attributes']['POSITION']=accessor(array.array('f',p).tobytes(),'VEC3',len(p)//3,5126,34962,(mins,maxs))
-    g['meshes'].append(model);n['mesh']=len(g['meshes'])-1
+# Bake a seated character in vehicle-local space. Feet are above the
+# road surface and knees project forward into the footwell.
+def seated_pose(label):
+    for n in g['nodes']:
+        if not n.get('name','').startswith(label+'_') or 'mesh' not in n:continue
+        model=copy.deepcopy(g['meshes'][n['mesh']])
+        for prim in model['primitives']:
+            coords=array_values(prim['attributes']['POSITION'],'<fff')
+            p=[]
+            for x,y,z in coords:
+                # Preserve the upper body and hands. Fold the legs at the
+                # hips and knees, keeping both feet inside the floorpan.
+                if y>=.88:
+                    ny=y-.36; nz=z
+                else:
+                    # Keep arm vertices with the torso. Blend the leg fold
+                    # near the inner hip to avoid crushing the thigh mesh.
+                    w=max(0.,min(1.,(.29-abs(x))/.09))
+                    w=w*w*(3-2*w)
+                    if y>=.44:
+                        knee=min(1.,(.88-y)/.08)
+                        leg_y=.52-z*knee
+                        leg_z=z-(.88-y)*.90
+                    else:
+                        leg_y=.25+y*(.27/.44)-z*min(1.,y/.44)
+                        leg_z=z-.396
+                    ny=(y-.36)*(1-w)+leg_y*w
+                    nz=z*(1-w)+leg_z*w
+                    # Keep all vertices above the underside of the vehicle.
+                    ny=max(.25,ny)
+                p.extend((x,ny,nz))
+            mins=[min(p[k::3]) for k in range(3)];maxs=[max(p[k::3]) for k in range(3)]
+            prim['attributes']['POSITION']=accessor(array.array('f',p).tobytes(),'VEC3',len(p)//3,5126,34962,(mins,maxs))
+        g['meshes'].append(model);n['mesh']=len(g['meshes'])-1
+seated_pose('CitySeat0')
+models.instance('inspector','SeatedOfficer')
+seated_pose('SeatedOfficer')
 # Baked crouch poses derived from the existing idle mesh, retaining its materials.
 import copy
 idle=next((n for n in g['nodes'] if n.get('name')=='PlayerRoot_Idle' and 'mesh' in n),None)
@@ -1390,6 +1429,9 @@ def clone_officer_pose(index,old_prefix,new_prefix):
 seatroot=next(i for i,n in enumerate(g['nodes']) if n.get('name')=='CitySeat0')
 for i in range(1,6):
     g['scenes'][0]['nodes'].append(clone_officer_pose(seatroot,'CitySeat0','CitySeat'+str(i)))
+g['scenes'][0]['nodes'].append(clone_officer_pose(seatroot,'CitySeat0','SeatedPlayer'))
+officer_seat=next(i for i,n in enumerate(g['nodes']) if n.get('name')=='SeatedOfficer')
+g['scenes'][0]['nodes'].append(clone_officer_pose(officer_seat,'SeatedOfficer','CityPatrolDriver'))
 for frame in range(9):
     suffix='Idle' if frame==8 else 'Walk'+str(frame)
     source='OfficerWalk_'+suffix
@@ -1421,16 +1463,16 @@ for n in g['nodes']:
 (out/'city_paints.txt').write_text('\n'.join(cityPaint))
 (out/'spawn_paints.txt').write_text('\n'.join(spawnRows))
 (out/'paint_parts.txt').write_text('\n'.join(paintRows))
-# Select wheel assembly roots, not their individual child meshes.
-import re
+# Steering pivots and rotating wheel nodes are separate glTF nodes.
+# Emit explicit parts so the steering-wheel inside the cabin is excluded.
 wheelRows=[]
-for i,n in enumerate(g['nodes']):
-    name=n.get('name','')
-    if not re.match(r'^(CarFallback[0-5]|PoliceCar|YardPolice[01]|SpawnCar[0-5])_',name):continue
-    if not re.search(r'(wheel|tyre|tire|rim)',name,re.I):continue
-    parent=next((p for p in g['nodes'] if i in p.get('children',[])),{})
-    if re.search(r'(wheel|tyre|tire|rim)',parent.get('name',''),re.I):continue
-    wheelRows.append(name)
+for prefix in ([f'CarFallback{i}' for i in range(6)]+['PoliceCar']+
+               [f'YardPolice{i}' for i in range(2)]+[f'SpawnCar{i}' for i in range(6)]):
+    for part in ('steer_FL','steer_FR','wheel_FL','wheel_FR','wheel_RL','wheel_RR'):
+        name=prefix+'_'+part
+        if not any(n.get('name')==name for n in g['nodes']):
+            raise ValueError('Missing wheel node: '+name)
+        wheelRows.append(name)
 (out/'wheel_parts.txt').write_text('\n'.join(wheelRows))
 credits.extend([
     'Family Sedan v1, CC0 1.0: https://tevy.dev/models/family-sedan',
