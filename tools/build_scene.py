@@ -760,6 +760,11 @@ for idx in range(1,7):
         uniformSeam=mat('DPS textile stitching',(.075,.09,.13),.92)
         uniformReflect=mat('DPS reflective silver trim',(.52,.57,.60),.52)
         uniformRed=mat('DPS red piping',(.40,.025,.035),.83)
+        # Service ID lies beside the folded uniform.
+        box('DpsIdCard',uniformFold,183.17,.57,3.6,.24,.025,.15)
+        box('DpsIdCard',uniformReflect,183.17,.585,3.6,.22,.008,.13)
+        box('DpsIdCard',uniformRed,183.22,.591,3.6,.07,.005,.105)
+        box('DpsIdCard',uniformFold,183.10,.591,3.6,.055,.005,.075)
         u='InspectorUniform'
         box(u,uniformCloth,182.5,.582,3.6,.46,.064,.35)
         box(u,uniformFold,182.5,.615,3.6,.43,.018,.32)

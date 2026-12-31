@@ -852,7 +852,7 @@ struct Game {
             hiddenFromPolice=std::min(70.f,hiddenFromPolice+dt);
             if(hiddenFromPolice>=70.f){hiddenFromPolice=0;clearCase();return;}
         }else hiddenFromPolice=0;
-        bool serviceVehicle=inCar&&activeCar>=6;
+        bool serviceVehicle=inCar&&activeCar>=6&&activeCar<9;
         if(!insidePoliceYard()||uniformAccess||serviceVehicle){yardGrace=5.f;yardReported=false;}
         else if(!restrictedYard()){yardGrace=5.f;}
         else if(!yardReported&&policeState!=3){
@@ -1178,8 +1178,18 @@ struct Game {
         if(engineRunning)preciseFuel=std::max(0.0,preciseFuel-(std::abs(distance*fraction)*litersPerMeter+(6.0/3600)*dt));
         if(preciseFuel<=0 || noseDamage[activeCar]>=.85f)engineRunning=false;
         fuel=static_cast<float>(preciseFuel);
-        if(carVelocity>0 && district::crossedRedStop(oldX,oldZ,carX,carZ,carYaw,worldTime))
-            trafficFine(1,1000);
+        if(carVelocity>0 && district::crossedRedStop(oldX,oldZ,carX,carZ,carYaw,worldTime)){
+            const bool service=activeCar>=6&&activeCar<9;
+            if(service&&(playerBeacon||uniformAccess)){
+                // Authorized service driving: no red-light stop or fine.
+            }else if(service){
+                // An occasional courtesy stop, without a penalty.
+                if(std::fmod(worldTime,4.f)<2.f)trafficFine(3,1);
+            }else if(uniformAccess){
+                // The officer checks the service ID before deciding.
+                trafficFine(4,1);
+            }else trafficFine(1,1000);
+        }
         // Routine speeding does not by itself trigger custody.
         if(std::abs(carX)<5 && std::abs(carVelocity)>2 && std::abs(carZ+14)>6){
             bool wrong=(carX>0 && forwardZ*direction>0)||(carX<0 && forwardZ*direction<0);
@@ -1223,7 +1233,7 @@ struct Game {
         authorized=authorized||(officerVisible()&&std::hypot(officerX+61,officerZ-54)<1.6f);
         authorized=authorized||(insidePoliceYard()&&!yardReported&&yardGrace>0&&std::hypot((inCar?carX:x)+61,(inCar?carZ:z)-54)<3.5f);
         authorized=authorized||(uniformAccess&&!interior&&std::hypot((inCar?carX:x)+61,(inCar?carZ:z)-54)<3.5f);
-        authorized=authorized||(inCar&&activeCar>=6&&std::hypot(carX+61,carZ-54)<5.f);
+        authorized=authorized||(inCar&&activeCar>=6&&activeCar<9&&std::hypot(carX+61,carZ-54)<5.f);
         authorized=authorized||(yardGateLift>0.1f&&inCar&&std::abs(carX+61)<3.2f&&std::abs(carZ-54)<3.1f);
         yardGateLift+=std::clamp((authorized?2.8f:0.f)-yardGateLift,-dt*2.f,dt*2.f);
         if(hasYardGate){float a=std::clamp(yardGateLift/2.8f,0.f,1.f)*1.48352986f;physics.GetBodyInterface().SetPositionAndRotation(yardGateBody,RVec3(-63.35f+2.35f*std::cos(a),1.05f+2.35f*std::sin(a),54),Quat::sRotation(Vec3(0,0,1),a),EActivation::DontActivate);}
@@ -1314,7 +1324,7 @@ struct Game {
         }
         for(int i=6;i<9;i++){out[155+(i-6)*3]=damage[i];out[156+(i-6)*3]=noseDamage[i];out[157+(i-6)*3]=tailDamage[i];}
         for(int i=0;i<9;i++)for(int j=0;j<2;j++)out[164+i*2+j]=lampDamage[i][j];
-        out[182]=guardX;out[183]=guardZ;out[184]=guardYaw;out[185]=insidePoliceYard()&&!uniformAccess&&!(inCar&&activeCar>=6)&&!yardReported?yardGrace:0.f;for(int i=0;i<6;i++)out[186+i]=npcFall[i];
+        out[182]=guardX;out[183]=guardZ;out[184]=guardYaw;out[185]=insidePoliceYard()&&!uniformAccess&&!(inCar&&activeCar>=6&&activeCar<9)&&!yardReported?yardGrace:0.f;for(int i=0;i<6;i++)out[186+i]=npcFall[i];
         for(int i=0;i<3;i++){out[192+i*3]=trafficPose[i].x;out[193+i*3]=trafficPose[i].z;out[194+i*3]=trafficPose[i].yaw;}
         for(int i=0;i<6;i++){
             int k=201+i*4;bool occupied=inCar&&activeCar==9+i;
@@ -1471,6 +1481,16 @@ extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeC
         if(!g.inCar)return false;
         int i=g.activeCar;g.damage[i]=g.noseDamage[i]=g.tailDamage[i]=0;
         g.lampDamage[i][0]=g.lampDamage[i][1]=0;return true;
+    }
+    if(action==4 || action==5){
+        if(g.policeState!=3 || (g.stopReason!=3 && g.stopReason!=4))return false;
+        if(action==4){g.clearCase();return true;}
+        if(g.stopReason!=4)return false;
+        g.pendingFine=g.stopReason=0;
+        g.wanted=std::max(g.wanted,6);
+        g.policeState=1;g.stopTimer=0;g.evasion=0;g.hiddenFromPolice=0;
+        g.violationCooldown=7;g.officerPath=Game::WalkRoute{};
+        return true;
     }
     if(action==3){
         if(g.interior||g.inCar||value<0||value>=6)return false;
