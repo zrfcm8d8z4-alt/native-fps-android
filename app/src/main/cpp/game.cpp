@@ -807,7 +807,6 @@ struct Game {
     int driveFailures=0;
     bool driveAnchorValid=false;
     district::DriveRecovery cityDriveRecovery;
-    district::DriveRecovery cityDriveRecovery;
     bool parkingApproach=false;
     float patrolWatchTime=0,patrolWatchDistance=-1,patrolPause=0,parkingWatch=0,parkingBest=1e9f;
     float patrolSampleTime=0,patrolNearest=0;
