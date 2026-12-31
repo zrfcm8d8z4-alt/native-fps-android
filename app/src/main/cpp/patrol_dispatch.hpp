@@ -19,6 +19,11 @@ template<size_t N> inline Responder nearestResponderFor(const std::array<Witness
     return result;
 }
 inline Responder nearestResponder(const std::array<WitnessCandidate,3>& c){return nearestResponderFor(c);}
+// A single officer cannot activate a moving patrol car while on foot.
+// A staffed night post may keep its beacon on until the officer leaves.
+inline bool patrolBeaconAllowed(bool driverSeated,bool responding,bool staffedPost,bool night){
+    return (driverSeated && responding) || (night && (driverSeated || staffedPost));
+}
 // Emergency lights must be visible before a red-light manoeuvre and remain
 // on briefly afterwards, even if the response ends immediately.
 struct BeaconTiming {

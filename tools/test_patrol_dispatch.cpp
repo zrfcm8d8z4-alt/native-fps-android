@@ -12,6 +12,11 @@ int main(){
     c[0].witnessed=false;assert(nearestResponder(c)==Responder::None);
     c={{{true,true,4},{true,true,4},{true,true,4}}};
     assert(nearestResponder(c)==Responder::Street);
+    assert(patrolBeaconAllowed(true,true,false,false));
+    assert(!patrolBeaconAllowed(false,true,false,false));
+    assert(!patrolBeaconAllowed(false,true,false,true));
+    assert(patrolBeaconAllowed(false,false,true,true));
+    assert(!patrolBeaconAllowed(false,false,true,false));
     BeaconTiming b;b.update(.1f,true,true);assert(b.on()&&!b.ready());
     for(int i=0;i<8;i++)b.update(.1f,true,true);
     assert(b.ready());

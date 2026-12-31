@@ -2509,8 +2509,14 @@ struct Game {
         };
         bool streetEmergency=playerResponder==Responder::Street || npcCases[0].subject>=0;
         bool cityEmergency=cityPlayerCase || npcCases[1].subject>=0;
-        streetBeacon.update(dt,streetEmergency,redAhead(policeX,policeZ,policeYaw));
-        cityBeacon.update(dt,cityEmergency,redAhead(city.policePos.x,city.policePos.z,city.policeYaw));
+        bool streetDriver=!streetPatrolDetached && !officerVisible() && !patrolTransfer[0].active
+            && grabbed!=6 && grabbed!=22 && !(inCar&&activeCar==6);
+        bool cityDriver=!cityPatrolDetached && !city.officerVisible && !patrolTransfer[1].active
+            && grabbed!=27 && grabbed!=42 && !(inCar&&activeCar==27);
+        if(streetDriver)streetBeacon.update(dt,streetEmergency,redAhead(policeX,policeZ,policeYaw));
+        else streetBeacon={};
+        if(cityDriver)cityBeacon.update(dt,cityEmergency,redAhead(city.policePos.x,city.policePos.z,city.policeYaw));
+        else cityBeacon={};
         if(!(inCar&&activeCar==6))vehicleBeacon[6]=streetBeacon.on();
         updateExitActors(dt);
         updatePatrolTransfers(dt);
@@ -2732,6 +2738,17 @@ struct Game {
         out[713]=streetPatrolDetached||(inCar&&activeCar==6)||grabbed==6||grabbed==22?0.f:
             playerResponder==Responder::Street||npcCases[0].subject>=0?3.f:
             streetReturning||policeState==4?4.f:officerVisible()&&policeState==0?1.f:2.f;
+        bool streetSeated=!streetPatrolDetached && !officerVisible() && !patrolTransfer[0].active
+            && grabbed!=6 && grabbed!=22 && !(inCar&&activeCar==6);
+        bool streetPost=officerVisible() && policeState==0 && !streetReturning && !streetPatrolDetached
+            && grabbed!=22 && !(inCar&&activeCar==6) && std::hypot(officerX-policeX,officerZ-policeZ)<3.2f;
+        bool citySeated=!cityPatrolDetached && !city.officerVisible && !patrolTransfer[1].active
+            && grabbed!=27 && grabbed!=42 && !(inCar&&activeCar==27);
+        bool cityPost=city.officerVisible && city.policeMode==district::CityLife::Patrol && !cityReturning
+            && !cityPatrolDetached && grabbed!=42 && !(inCar&&activeCar==27)
+            && std::hypot(city.officer.x-city.policePos.x,city.officer.z-city.policePos.z)<3.2f;
+        out[716]=district::patrolBeaconAllowed(streetSeated,false,streetPost,true)?1.f:0.f;
+        out[717]=district::patrolBeaconAllowed(citySeated,false,cityPost,true)?1.f:0.f;
         out[715]=stationFall>0?5.f:playerResponder==Responder::Station||stationNpc>=0?3.f:stationReturning?4.f:1.f;
         out[714]=cityPatrolDetached||(inCar&&activeCar==27)||grabbed==27||grabbed==42?0.f:
             cityPlayerCase||npcCases[1].subject>=0?3.f:cityReturning?4.f:city.patrolRestState==3?1.f:2.f;
