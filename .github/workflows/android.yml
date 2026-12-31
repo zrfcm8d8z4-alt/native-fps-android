@@ -106,7 +106,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Publish APK
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/build/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
