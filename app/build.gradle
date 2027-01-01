@@ -8,8 +8,8 @@ android {
         applicationId 'ru.district.game'
         minSdk 26
         targetSdk 34
-        versionCode 81
-        versionName "0.7.54"
+        versionCode 92
+        versionName "0.7.65"
         ndk { abiFilters 'arm64-v8a' }
         externalNativeBuild {
             cmake {

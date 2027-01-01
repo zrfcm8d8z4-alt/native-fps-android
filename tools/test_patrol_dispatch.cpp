@@ -5,6 +5,19 @@
 #include <cstdio>
 using namespace district;
 int main(){
+    assert(patrolCarResponder(6,true,false)==Responder::Street);
+    assert(patrolCarResponder(27,false,true)==Responder::City);
+    assert(patrolCarResponder(7,true,true)==Responder::None);
+    assert(patrolCarResponder(6,false,true)==Responder::None);
+    assert(contactedOfficer(4)==Responder::Street && contactedOfficer(13)==Responder::City);
+    assert(contactedOfficer(5)==Responder::Booth && contactedOfficer(6)==Responder::Station);
+    assert(contactedOfficer(2)==Responder::None);
+    assert(contactDialogueReady(true,true,false,1.4f,false,0));
+    assert(!contactDialogueReady(true,false,false,1.f,false,0));
+    assert(!contactDialogueReady(true,true,true,1.f,false,0));
+    assert(!contactDialogueReady(false,true,false,1.f,false,0));
+    assert(!contactDialogueReady(true,true,false,1.41f,true,0));
+    assert(!contactDialogueReady(true,true,false,1.f,true,2.f));
     std::array<WitnessCandidate,3> c={{{true,true,12},{true,true,5},{true,true,8}}};
     assert(nearestResponder(c)==Responder::City);
     c[1].available=false;assert(nearestResponder(c)==Responder::Booth);
@@ -12,6 +25,11 @@ int main(){
     c[0].witnessed=false;assert(nearestResponder(c)==Responder::None);
     c={{{true,true,4},{true,true,4},{true,true,4}}};
     assert(nearestResponder(c)==Responder::Street);
+    assert(patrolBeaconAllowed(true,true,false,false));
+    assert(!patrolBeaconAllowed(false,true,false,false));
+    assert(!patrolBeaconAllowed(false,true,false,true));
+    assert(patrolBeaconAllowed(false,false,true,true));
+    assert(!patrolBeaconAllowed(false,false,true,false));
     BeaconTiming b;b.update(.1f,true,true);assert(b.on()&&!b.ready());
     for(int i=0;i<8;i++)b.update(.1f,true,true);
     assert(b.ready());

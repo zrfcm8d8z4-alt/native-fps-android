@@ -22,10 +22,13 @@ import java.util.ArrayList;
 import java.util.Locale;
 
 public final class MainActivity extends Activity {
-    private static final String GAME_VERSION="0.7.54";
+    private static final String GAME_VERSION="0.7.65";
     static { System.loadLibrary("district"); }
     private static native long nativeCreate(float[] boxes);
+    private static native boolean nativeStationAnswer(long handle,int answer);
     private static native boolean nativeVehicleService(long handle,int command);
+    private static native boolean nativeTaxi(long handle,int command,float x,float z);
+    private static native int nativeTaxiQuote(long handle,int command,float x,float z);
     private static native boolean nativeCheat(long handle,int action,int value);
     private static native boolean nativeGrab(long handle,int action,float ox,float oy,float oz,float dx,float dy,float dz);
     private static native float[] nativeTeleport(long handle,float x,float z,float yaw,boolean apply);
@@ -62,6 +65,8 @@ public final class MainActivity extends Activity {
     private final int[] spawnedEntities=new int[6],spawnedColor=new int[6];
     private final ArrayList<ArrayList<MaterialInstance>> spawnedPaints=new ArrayList<>();
     private final ArrayList<ArrayList<MaterialInstance>> cityPaints=new ArrayList<>();
+    private final ArrayList<ArrayList<MaterialInstance>> trafficPaints=new ArrayList<>();
+    private final int[] trafficColors=new int[3];
     private final int[] cityColors=new int[3];
     private final int[][] yardBeacon=new int[2][2],yardLights=new int[2][2];
     private final int[] trafficCars=new int[3];
@@ -71,12 +76,15 @@ public final class MainActivity extends Activity {
     private final float[] carDirtDistance=new float[6];
     private final float[] lastCarPose=new float[18];
     private int lastHeadlight=-1,lastFlashlight=-1;
-    private final int[] driverDoors=new int[15];
-    private final float[][] driverDoorRest=new float[15][16];
+    private final int[] driverDoors=new int[18];
+    private final float[][] driverDoorRest=new float[18][16];
     private float vehicleTransition=0;
     private float boardingStartX,boardingStartZ;
+    private final float[] boardingCamera=new float[6];
     private static float smoothBoard(float t){t=Math.max(0f,Math.min(1f,t));return t*t*(3f-2f*t);}
-    private int transitionCar=-1;
+    private int transitionCar=-1,transitionSeat=0;
+    private final int[][] otherDoors=new int[18][3];
+    private final float[][][] otherDoorRest=new float[18][3][16];
     private boolean transitionEntering=false,transitionApplied=false;
     private final ArrayList<Integer> brokenWindowEntities=new ArrayList<>();
     private final int[] footprints=new int[20];
@@ -94,13 +102,13 @@ public final class MainActivity extends Activity {
     private void resumeMusic(){if(music==null){initMusic();return;}try{music.start();}catch(IllegalStateException ignored){}}
     private void pauseMusic(){if(music!=null)try{if(music.isPlaying())music.pause();}catch(IllegalStateException ignored){}}
     private float masterVolume(){return getPreferences(0).getInt("volume_master",100)/100f;}
-    private float voiceVolume(){return masterVolume()*getPreferences(0).getInt("volume_voice",20)/100f;}
+    private float voiceVolume(){return masterVolume()*getPreferences(0).getInt("volume_voice",10)/100f;}
     private float weatherVolume(){return masterVolume()*getPreferences(0).getInt("volume_weather",70)/100f;}
     private void showSoundSettings(){
         android.widget.LinearLayout panel=new android.widget.LinearLayout(this);panel.setOrientation(1);panel.setPadding(24,16,24,16);
-        String[] names={"Общая громкость","Голоса NPC","Звуки погоды","Громкость музыки"};String[] keys={"volume_master","volume_voice","volume_weather","volume_music"};int[] defaults={100,20,70,10};
+        String[] names={"Общая громкость","Голоса NPC","Звуки погоды","Громкость музыки"};String[] keys={"volume_master","volume_voice","volume_weather","volume_music"};int[] defaults={100,10,70,10};
         for(int i=0;i<keys.length;i++){final String key=keys[i],name=names[i];int v=getPreferences(0).getInt(key,defaults[i]);android.widget.TextView label=new android.widget.TextView(this);label.setText(name+" • "+v+"%");panel.addView(label);android.widget.SeekBar bar=new android.widget.SeekBar(this);bar.setMax(100);bar.setProgress(v);panel.addView(bar);bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(android.widget.SeekBar b,int p,boolean u){getPreferences(0).edit().putInt(key,p).apply();label.setText(name+" • "+p+"%");if(ambience!=null)ambience.setVolume(.45f*weatherVolume(),.45f*weatherVolume());updateMusicVolume();if(hornTrack!=null)hornTrack.setVolume(masterVolume()*.35f);if(starterPool!=null&&starterStream!=0)starterPool.setVolume(starterStream,masterVolume(),masterVolume());}public void onStartTrackingTouch(android.widget.SeekBar b){}public void onStopTrackingTouch(android.widget.SeekBar b){}});}
-        new AlertDialog.Builder(this).setTitle("Звук").setView(panel).setNeutralButton("По умолчанию",(d,w)->{getPreferences(0).edit().putInt("volume_master",100).putInt("volume_voice",20).putInt("volume_weather",70).putInt("volume_music",10).apply();if(ambience!=null)ambience.setVolume(.45f*weatherVolume(),.45f*weatherVolume());updateMusicVolume();if(hornTrack!=null)hornTrack.setVolume(masterVolume()*.35f);if(starterPool!=null&&starterStream!=0)starterPool.setVolume(starterStream,masterVolume(),masterVolume());showSoundSettings();}).setPositiveButton("Закрыть",null).show();
+        new AlertDialog.Builder(this).setTitle("Звук").setView(panel).setNeutralButton("По умолчанию",(d,w)->{getPreferences(0).edit().putInt("volume_master",100).putInt("volume_voice",10).putInt("volume_weather",70).putInt("volume_music",10).apply();if(ambience!=null)ambience.setVolume(.45f*weatherVolume(),.45f*weatherVolume());updateMusicVolume();if(hornTrack!=null)hornTrack.setVolume(masterVolume()*.35f);if(starterPool!=null&&starterStream!=0)starterPool.setVolume(starterStream,masterVolume(),masterVolume());showSoundSettings();}).setPositiveButton("Закрыть",null).show();
     }
     private boolean resumed=false;
     private int walkClip=0, idleClip=-1;
@@ -135,7 +143,11 @@ public final class MainActivity extends Activity {
     private final int[][] signalEntities=new int[4][3];
     private int signalPhase=-1, crossSignalPhase=-1;
     private int disguiseActor;
-    private final int[] playerOfficerFrames=new int[9];
+    private final int[] playerOfficerFrames=new int[68];
+    private int shownUniformFrame=-2;
+    private float playerGait,previousWalkPhase;
+    private final int[][] motionFrames=new int[6][64];
+    private float jumpMotionTime=-1f;
     private int actor, legLeft, legRight, armLeft, armRight;
     private final int[][] animatedFrames=new int[6][9];
     private final int[] npcRoots=new int[4];
@@ -145,7 +157,7 @@ public final class MainActivity extends Activity {
     private float npcFear=0;
     private android.speech.tts.TextToSpeech npcVoice;
     private boolean npcVoiceReady=false;
-    private float talkTimer=7,talkRemaining=0;
+    private float talkTimer=7,talkRemaining=0,speechRemaining=0,speechAge=0;
     private int talkA=-1,talkB=-1,talkStage=0,spokenActor=-1,talkInspectorPartner=-1;
     private final float[] npcGait=new float[4],npcVisualYaw=new float[4];
     private float speakingOfficerYaw=Float.NaN;
@@ -169,6 +181,10 @@ public final class MainActivity extends Activity {
             double d=Math.hypot(gameState[327]-gameState[0],gameState[328]-gameState[1]);
             if(d<best){best=d;target=6;}
         }
+        if(gameState[699]<.5f && gameState[697]==0){
+            double d=Math.hypot(gameState[693]-gameState[0],gameState[694]-gameState[1]);
+            if(d<best){best=d;target=7;}
+        }
         for(int i=0;i<4;i++){double d=Math.hypot(npcX[i]-gameState[0],npcZ[i]-gameState[1]);if(d<best){best=d;target=i;}}
         return target;
     }
@@ -188,13 +204,17 @@ public final class MainActivity extends Activity {
     }
     private void sayNpc(String line,int speaker){
         npcSubtitle=line;talkRemaining=2.8f;spokenActor=speaker;
+        speechRemaining=Math.max(1.7f,Math.min(8f,line.length()/13f+.6f));speechAge=0;
         if(npcVoiceReady&&npcVoice!=null){
-            npcVoice.setPitch(.87f+speaker*.09f);
+            npcVoice.setPitch(Math.min(1.2f,.87f+(speaker%5)*.07f));
             npcVoice.setSpeechRate(.96f);
             android.os.Bundle params=new android.os.Bundle();params.putFloat(android.speech.tts.TextToSpeech.Engine.KEY_PARAM_VOLUME,voiceVolume());if(voiceVolume()>0)npcVoice.speak(line,android.speech.tts.TextToSpeech.QUEUE_FLUSH,params,"npc-"+speaker);
         }
     }
     private void updateNpcTalk(float dt){
+        speechRemaining=Math.max(0,speechRemaining-dt);speechAge+=dt;
+        if(gameState[48]!=0)speechRemaining=0;
+        if(gameState[697]>0)return;
         if(gameState[48]!=0||npcFear>0){talkA=talkB=talkInspectorPartner=-1;talkRemaining=0;npcSubtitle="";if(npcVoiceReady&&npcVoice!=null)npcVoice.stop();return;}
         if(talkRemaining>0){
             talkRemaining-=dt;
@@ -245,11 +265,180 @@ public final class MainActivity extends Activity {
     private final boolean[] lampPositionReady=new boolean[28];
     private final int[][][] viewArms=new int[2][2][3];
     private final int[] viewBatonGrip=new int[2];
-    private final int[] cityCars=new int[4],cityPeople=new int[6],cityBags=new int[6],citySeats=new int[6],cityOfficer=new int[9];
-    private final int[][] cityFrames=new int[6][9],cityDoors=new int[4][2];
-    private final float[][][] cityDoorRest=new float[4][2][16];
+    private final int[] cityCars=new int[4],cityPeople=new int[6],cityBags=new int[6],citySeats=new int[6],cityOfficer=new int[33];
+    private final int[][] cityFrames=new int[6][33],cityDoors=new int[4][4];
+    private final float[][][] cityDoorRest=new float[4][4][16];
+    private final int[] trafficDrivers=new int[3],exitPeople=new int[8],exitSeats=new int[8];
+    private final int[][] exitFrames=new int[8][33];
+    private int streetPatrolDriver;
     private int cityRed,cityBlue,cityTow,cityOfficerFrame=-1;
     private int seatedPlayer,seatedOfficer,cityPatrolDriver;
+    private final int[] stationPoses=new int[9];
+    private int stationProp,stationEvent=-1,supportEventSeen=-1,driverEventSeen=-1,evictionSeen=-1;
+    private android.app.AlertDialog stationDialog;
+    private android.media.AudioTrack npcHornTrack;
+    private void updateStationOfficer(TransformManager tm){
+        float x=gameState[693],z=gameState[694],a=gameState[695];
+        int phase=Math.max(0,Math.min(8,(int)gameState[696])),pose=phase;
+        for(int i=0;i<9;i++)if(stationPoses[i]!=0){
+            Matrix.setIdentityM(tempMatrix,0);
+            Matrix.translateM(tempMatrix,0,x,i==pose?actorGround(x,z,43):-100f,z);
+            Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(a),0,1,0);
+            if(gameState[709]>0){Matrix.translateM(tempMatrix,0,0,.15f,0);Matrix.rotateM(tempMatrix,0,75,1,0,0);}
+            tm.setTransform(tm.getInstance(stationPoses[i]),tempMatrix);
+        }
+        if(stationProp!=0){
+            Matrix.setIdentityM(tempMatrix,0);
+            Matrix.translateM(tempMatrix,0,x,actorGround(x,z,43),z);
+            Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(a),0,1,0);
+            if(gameState[709]>0){Matrix.translateM(tempMatrix,0,0,.15f,0);Matrix.rotateM(tempMatrix,0,75,1,0,0);}
+            Matrix.translateM(tempMatrix,0,.13f,1.20f,-.27f);
+            Matrix.rotateM(tempMatrix,0,55,0,1,0);
+            Matrix.rotateM(tempMatrix,0,12,0,0,1);
+            tm.setTransform(tm.getInstance(stationProp),tempMatrix);
+        }
+    }
+    private int taxiNoticeSeen;
+    private float taxiTargetX=Float.NaN,taxiTargetZ=Float.NaN;
+    private void updateTaxiUi(){
+        int seq=(int)gameState[757];
+        if(seq==taxiNoticeSeen)return;
+        taxiNoticeSeen=seq;
+        String[] messages={"","Такси вызвано","Поездка отменена","Такси недоступно",
+            "Такси на месте • садитесь через пассажирскую дверь","Такси прибыло • выйдите для оплаты",
+            "Поездка началась","Поездка оплачена","Новый заказ такси","Пассажир в салоне","Заказ выполнен"};
+        int event=(int)gameState[758];
+        if(event>0&&event<messages.length){saveMessage=messages[event];saveMessageTime=4;}
+        if(event==2||event==3)taxiTargetX=taxiTargetZ=Float.NaN;
+        if(event==7&&!Float.isNaN(taxiTargetX)){
+            hud.destinationX=taxiTargetX;hud.destinationZ=taxiTargetZ;
+            taxiTargetX=taxiTargetZ=Float.NaN;
+        }
+    }
+    private boolean taxiAction(int command,float x,float z){
+        boolean ok=nativeGame!=0 && nativeTaxi(nativeGame,command,x,z);
+        if(!ok){saveMessage="Действие такси сейчас недоступно. Проверьте место, состояние и баланс.";saveMessageTime=4;}
+        return ok;
+    }
+    private void taxiAction(int command){
+        if(taxiAction(command,0,0)&&(command==1||command==2))taxiTargetX=taxiTargetZ=Float.NaN;
+    }
+    private String taxiPlace(float x,float z){
+        float[][] places={{-46,55},{47,-26},{30,38},{25,4.5f},{-25,58}};
+        String[] names={"Отдел полиции","АЗС","Гараж","Магазин","Магазин"};
+        int best=0;double distance=Double.MAX_VALUE;
+        for(int i=0;i<places.length;i++){double d=Math.hypot(x-places[i][0],z-places[i][1]);if(d<distance){distance=d;best=i;}}
+        return distance<18?names[best]:"Точка на карте";
+    }
+    private void showTaxiMenu(){
+        int stage=(int)gameState[744],job=(int)gameState[745];
+        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("Такси");
+        if(gameState[892]>.5f || gameState[759]>.5f || job>=2){
+            String[] status={"Смена выключена","Новый заказ","Езжайте к пассажиру","Посадка пассажира","Везите пассажира","Высадка пассажира"};
+            b.setMessage(status[Math.max(0,Math.min(5,job))]+
+                (job==1?"\nПодача • "+taxiPlace(gameState[755],gameState[756])+
+                 "\nПункт назначения • "+taxiPlace(gameState[753],gameState[754])+
+                 "\nОплата • "+Math.round(gameState[889])+" ₽":
+                 job>=2?"\nПункт • "+taxiPlace(gameState[753],gameState[754]):""));
+            if(job==1 && gameState[892]>.5f){
+                b.setPositiveButton("Принять",(d,w)->taxiAction(5));
+                b.setNegativeButton("Пропустить",(d,w)->taxiAction(6));
+            }else if(gameState[752]>.5f){
+                b.setPositiveButton("Высадить",(d,w)->taxiAction(8));
+                b.setNegativeButton("Закрыть",null);
+            }else if(gameState[759]>.5f){
+                b.setNegativeButton("Закончить смену",(d,w)->taxiAction(4));
+            }else b.setPositiveButton("Закрыть",null);
+        }else if(stage!=0){
+            String[] status={"","Такси едет к вам","Такси на месте","В пути","Высадка"};
+            b.setMessage(status[Math.max(0,Math.min(4,stage))]+"\nСтоимость сейчас • "+Math.round(gameState[746])+" ₽");
+            if(gameState[751]>.5f)b.setPositiveButton("Сесть в такси",(d,w)->hud.toggleCar=true);
+            else if(stage==3||stage==4)b.setPositiveButton("Изменить пункт",(d,w)->hud.showMap());
+            else b.setPositiveButton("Карта",(d,w)->hud.showMap());
+            b.setNegativeButton(stage>=3?"Остановиться раньше":"Отменить вызов",(d,w)->taxiAction(stage>=3?2:1));
+        }else if(gameState[892]>.5f){
+            b.setMessage("Вы за рулём такси. Начните смену, чтобы получать заказы.");
+            b.setPositiveButton("Начать смену",(d,w)->taxiAction(3));
+        }else{
+            b.setMessage("Выберите пункт назначения на карте. Подача доступна рядом с дорогой.");
+            b.setPositiveButton("Выбрать на карте",(d,w)->hud.showMap());
+        }
+        b.setNeutralButton("Закрыть",null);b.show();
+    }
+    private void updateSocialUi(){
+        int stage=(int)gameState[697],event=(int)gameState[698];
+        if(event!=stationEvent){
+            stationEvent=event;
+            if(stage>0){
+                String[][] lines={{},{"Добрый день. Остановитесь, пожалуйста.","Здравствуйте. Минутку, пожалуйста.","Добрый вечер. Подойдите на минуту."},
+                    {"Предъявите документы, пожалуйста.","Можно ваши документы?","Предъявите ваши документы, пожалуйста."},
+                    {"Дежурный, проверьте документы по базе.","Дежурная часть, прошу проверить данные."},
+                    {"По базе всё чисто. Можете проходить.","Проверка завершена. Хорошего дня."},
+                    {"По базе вы в розыске. Оставайтесь на месте.","Есть совпадение по базе. Подождите здесь."},
+                    {"Без проверки я должен доложить дежурному.","Зафиксирую отказ и сообщу в дежурную часть."}};
+                String[] options=lines[Math.min(stage,6)];sayNpc(options[event%options.length],7);
+            }
+            if(stage==2 && stationDialog==null){
+                stationDialog=new AlertDialog.Builder(this).setTitle("Инспектор ДПС")
+                    .setItems(new String[]{"Предъявить документы","Почему проверка?","Отказаться","Позже"},(d,w)->{
+                        stationDialog=null;
+                        if(w==1)sayNpc("Проверяем документы у входа в отдел.",7);
+                        if(nativeGame!=0)nativeStationAnswer(nativeGame,w);
+                    }).create();
+                stationDialog.setOnCancelListener(d->{stationDialog=null;if(nativeGame!=0)nativeStationAnswer(nativeGame,3);});
+                stationDialog.show();
+            }
+        }
+        if(stationDialog!=null && stage!=2){stationDialog.dismiss();stationDialog=null;}
+        int support=(int)gameState[701];
+        if(support!=supportEventSeen){
+            supportEventSeen=support;
+            int e=(int)gameState[700];
+            if(e>0){saveMessage=e==2?"ДПС • Подмога направлена":e==3?"ДПС • Свободных экипажей нет":e==4?"ДПС • Вызов завершён":"ДПС • Запрос подмоги";saveMessageTime=3;}
+        }
+        int eviction=(int)gameState[741];
+        if(eviction!=evictionSeen){
+            evictionSeen=eviction;
+            int slot=(int)gameState[742],k=528+slot*7;
+            if(eviction>0&&slot>=0&&slot<6&&talkRemaining<=0
+                    &&Math.hypot(gameState[k+1]-gameState[0],gameState[k+2]-gameState[1])<24){
+                String[] lines={"Эй, это моя машина!","Что вы делаете?","Верните машину!"};
+                sayNpc(lines[eviction%lines.length],14+slot);
+            }
+        }
+        int driver=(int)gameState[704];
+        if(driver!=driverEventSeen){
+            driverEventSeen=driver;float dist=(float)Math.hypot(gameState[706]-gameState[0],gameState[707]-gameState[1]);
+            if(driver>0&&dist<24){
+                if(gameState[711]>.5f)playNpcHorn(dist);
+                int type=(int)gameState[705];
+                String[][] lines={{},{"Ну, стоим на красном.","Ждём зелёный."},
+                    {"Опять затор…","Ну сколько можно стоять?","Долго ещё?"},
+                    {"Ладно, пропущу.","Осторожно, проезжай."},
+                    {"Осторожнее!","Чуть не столкнулись!"},
+                    {"Попробую объехать.","Кажется, можно объехать."}};
+                if(type>0&&type<lines.length&&talkRemaining<=0){
+                    String[] choices=lines[type];sayNpc(choices[(driver+(int)gameState[708])%choices.length],8+(int)gameState[708]);
+                }
+            }
+        }
+    }
+    private void playNpcHorn(float distance){
+        if(npcHornTrack!=null)return;
+        try{
+            int rate=24000,n=rate/2;short[] pcm=new short[n];
+            for(int i=0;i<n;i++){
+                double t=2*Math.PI*i/rate,env=Math.min(1,Math.min(i/160.,(n-i)/240.));
+                pcm[i]=(short)(16000*env*(.55*Math.sin(400*t)+.40*Math.sin(500*t)));
+            }
+            android.media.AudioTrack track=new android.media.AudioTrack.Builder()
+                .setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_GAME).build())
+                .setAudioFormat(new android.media.AudioFormat.Builder().setSampleRate(rate).setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT).setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).build())
+                .setBufferSizeInBytes(n*2).setTransferMode(android.media.AudioTrack.MODE_STATIC).build();
+            track.write(pcm,0,n);track.setVolume(masterVolume()*Math.max(.05f,1-distance/25));npcHornTrack=track;track.play();
+            startupHandler.postDelayed(()->{try{track.stop();}catch(Exception ignored){}track.release();if(npcHornTrack==track)npcHornTrack=null;},600);
+        }catch(Exception ignored){}
+    }
     private final int[] cityBeaconLights=new int[2];
     private final int[] cityFrameShown={-1,-1,-1,-1,-1,-1};
     private final int[][] cityWheels=new int[4][6];
@@ -268,22 +457,31 @@ public final class MainActivity extends Activity {
                 int e=cityWheels[i][j]=findSceneEntity(name+"_"+wheelNames[j]);
                 if(e!=0)tm.getTransform(tm.getInstance(e),cityWheelRest[i][j]);
             }
-            for(int j=0;j<2;j++){
-                int e=cityDoors[i][j]=findSceneEntity(name+(j==0?"_door_FL":"_door_RR"));
+            String[] doors={"_door_FL","_door_FR","_door_RL","_door_RR"};
+            for(int j=0;j<4;j++){
+                int e=cityDoors[i][j]=findSceneEntity(name+doors[j]);
                 if(e!=0)tm.getTransform(tm.getInstance(e),cityDoorRest[i][j]);
             }
         }
         for(int i=0;i<6;i++){
             String name="CityPerson"+i;cityPeople[i]=findSceneEntity(name);
             cityBags[i]=findSceneEntity("CityBag"+i);citySeats[i]=findSceneEntity("CitySeat"+i);
-            for(int j=0;j<9;j++)cityFrames[i][j]=findSceneEntity(name+"_"+(j==8?"Idle":"Walk"+j));
+            for(int j=0;j<33;j++)cityFrames[i][j]=findSceneEntity(name+"_"+cityMotionSuffix(j));
         }
-        for(int j=0;j<9;j++)cityOfficer[j]=findSceneEntity("CityOfficer_"+(j==8?"Idle":"Walk"+j));
+        for(int j=0;j<33;j++)cityOfficer[j]=findSceneEntity("CityOfficer_"+cityMotionSuffix(j));
+        streetPatrolDriver=findSceneEntity("StreetPatrolDriver");
+        for(int i=0;i<3;i++)trafficDrivers[i]=findSceneEntity("TrafficDriver"+i);
+        for(int i=0;i<8;i++){
+            exitPeople[i]=findSceneEntity("ExitPerson"+i);exitSeats[i]=findSceneEntity("ExitSeat"+i);
+            for(int j=0;j<33;j++)exitFrames[i][j]=findSceneEntity("ExitPerson"+i+"_"+cityMotionSuffix(j));
+        }
         cityTow=findSceneEntity("CityTow");cityRed=findSceneEntity("CityBeaconRedMesh");cityBlue=findSceneEntity("CityBeaconBlueMesh");
         if(cityRed!=0)scene.removeEntity(cityRed);
         if(cityBlue!=0)scene.removeEntity(cityBlue);
     }
-    private void updateCity(TransformManager tm){
+    private final float[] cityPersonLastX=new float[6],cityPersonLastZ=new float[6],exitLastX=new float[8],exitLastZ=new float[8];
+    private float cityOfficerLastX=Float.NaN,cityOfficerLastZ=Float.NaN;
+    private void updateCity(TransformManager tm,float dt){
         for(int i=0;i<4;i++){
             int k=i==3?321:267+i*6,e=cityCars[i];if(e==0)continue;
             float x=gameState[k],z=gameState[k+1],a=gameState[k+2];
@@ -317,14 +515,14 @@ public final class MainActivity extends Activity {
                 if(j<4)Matrix.rotateM(tempMatrix,0,(j==1||j==3)?-citySpin[i]:citySpin[i],1,0,0);
                 tm.setTransform(tm.getInstance(cityWheels[i][j]),tempMatrix);
             }
-            for(int j=0;j<2;j++){
+            for(int j=0;j<4;j++){
                 int door=cityDoors[i][j];if(door==0)continue;
                 System.arraycopy(cityDoorRest[i][j],0,tempMatrix,0,16);
-                float opening=gameState[k+4];
-                if(i<3 && j==0 && transitionCar==24+i && vehicleTransition>0){
+                float opening=gameState[416+(24+i)*4+j];
+                if(i<3 && j==transitionSeat && transitionCar==24+i && vehicleTransition>0){
                     opening=Math.max(opening,Math.min(1,Math.min((1.6f-vehicleTransition)/.4f,vehicleTransition/.4f)));
                 }
-                Matrix.rotateM(tempMatrix,0,(j==0?-65:65)*opening,0,1,0);
+                Matrix.rotateM(tempMatrix,0,(j==0||j==2?-65:65)*opening,0,1,0);
                 tm.setTransform(tm.getInstance(door),tempMatrix);
             }
         }
@@ -332,7 +530,7 @@ public final class MainActivity extends Activity {
         // when the visible on-foot officer leaves the vehicle.
         if(cityPatrolDriver!=0){
             float x=gameState[321],z=gameState[322],a=gameState[323];
-            boolean show=gameState[330]<.5f && !hideExterior(27);
+            boolean show=gameState[588]>.5f && !hideExterior(27);
             Matrix.setIdentityM(tempMatrix,0);
             Matrix.translateM(tempMatrix,0,x-(float)Math.cos(a)*.38f-(float)Math.sin(a)*.22f,
                 show?vehicleGround(x,z,a):-100f,z-(float)Math.sin(a)*.38f+(float)Math.cos(a)*.22f);
@@ -361,16 +559,22 @@ public final class MainActivity extends Activity {
                 float ca=gameState[ck+2],cx=gameState[ck],cz=gameState[ck+1];
                 int seat=(int)gameState[375+i];
                 float side=seat==0||seat==2?-.38f:.38f,along=seat>=2?.98f:.22f;
+                float blend=visible==4?gameState[590+i]:1f;
+                side=side*blend+(seat==0||seat==2?-1.8f:1.8f)*(1-blend);
+                along=along*blend+(seat>=2?.98f:.22f)*(1-blend);
                 Matrix.setIdentityM(tempMatrix,0);
                 Matrix.translateM(tempMatrix,0,cx+(float)Math.cos(ca)*side-(float)Math.sin(ca)*along,
-                    visible==3?vehicleGround(cx,cz,ca):-100,cz+(float)Math.sin(ca)*side+(float)Math.cos(ca)*along);
+                    visible==3||visible==4?vehicleGround(cx,cz,ca):-100,cz+(float)Math.sin(ca)*side+(float)Math.cos(ca)*along);
                 Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(ca),0,1,0);
                 tm.setTransform(tm.getInstance(citySeats[i]),tempMatrix);
             }
-            int frame=visible==1?(int)(gameState[k+4])%8:8;
+            int frame=visible==1?cityGait(gameState[k+4]%8f,false):8;
+            float speed=dt>0?(float)Math.hypot(x-cityPersonLastX[i],z-cityPersonLastZ[i])/dt:0;
+            cityPersonLastX[i]=x;cityPersonLastZ[i]=z;
+            if(frame!=8&&speed>3.1f&&speed<15f)frame=cityGait(gameState[k+4]%8f,true);
             if(cityFrameShown[i]!=frame){
                 int previous=cityFrameShown[i];cityFrameShown[i]=frame;
-                for(int j=0;j<9;j++)if(cityFrames[i][j]!=0&&(previous<0||j==previous||j==frame)){
+                for(int j=0;j<33;j++)if(cityFrames[i][j]!=0&&(previous<0||j==previous||j==frame)){
                     Matrix.setIdentityM(tempMatrix,0);
                     Matrix.translateM(tempMatrix,0,0,j==frame?0:-100,0);
                     tm.setTransform(tm.getInstance(cityFrames[i][j]),tempMatrix);
@@ -383,13 +587,53 @@ public final class MainActivity extends Activity {
                 tm.setTransform(tm.getInstance(cityBags[i]),tempMatrix);
             }
         }
-        int frame=gameState[330]>.5f&&gameState[383]>.5f?(int)gameState[331]%8:8;
-        for(int j=0;j<9;j++)if(cityOfficer[j]!=0){
+        int frame=gameState[330]>.5f&&gameState[383]>.5f?cityGait(gameState[331]%8f,false):8;
+        float officerSpeed=dt>0?(float)Math.hypot(gameState[327]-cityOfficerLastX,gameState[328]-cityOfficerLastZ)/dt:0;
+        cityOfficerLastX=gameState[327];cityOfficerLastZ=gameState[328];
+        if(frame!=8&&officerSpeed>3.1f&&officerSpeed<15f)frame=cityGait(gameState[331]%8f,true);
+        for(int j=0;j<33;j++)if(cityOfficer[j]!=0){
             Matrix.setIdentityM(tempMatrix,0);
             float x=gameState[327],z=gameState[328];
             Matrix.translateM(tempMatrix,0,x,gameState[330]>.5f&&j==frame?actorGround(x,z,25):-100,z);
             Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(gameState[329]),0,1,0);
             tm.setTransform(tm.getInstance(cityOfficer[j]),tempMatrix);
+        }
+        for(int i=0;i<4;i++){
+            int entity=i==3?streetPatrolDriver:trafficDrivers[i];if(entity==0)continue;
+            int k=i==3?20:192+i*3;
+            float x=gameState[k],z=gameState[k+1],a=gameState[k+2];
+            boolean show=gameState[i==3?587:584+i]>.5f&&!hideExterior(i==3?6:15+i);
+            Matrix.setIdentityM(tempMatrix,0);
+            Matrix.translateM(tempMatrix,0,x-(float)Math.cos(a)*.38f-(float)Math.sin(a)*.22f,
+                show?vehicleGround(x,z,a):-100f,z-(float)Math.sin(a)*.38f+(float)Math.cos(a)*.22f);
+            Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(a),0,1,0);
+            tm.setTransform(tm.getInstance(entity),tempMatrix);
+        }
+        for(int i=0;i<8;i++){
+            int k=528+i*7,mode=(int)gameState[k];
+            float x=gameState[k+1],z=gameState[k+2],a=gameState[k+3];
+            float lift=(int)gameState[260]==29+i?grabLift():0;
+            if(exitPeople[i]!=0){
+                Matrix.setIdentityM(tempMatrix,0);
+                Matrix.translateM(tempMatrix,0,x,mode==1?actorGround(x,z,24)+lift:-100,z);
+                Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(a),0,1,0);
+                tm.setTransform(tm.getInstance(exitPeople[i]),tempMatrix);
+            }
+            if(exitSeats[i]!=0){
+                Matrix.setIdentityM(tempMatrix,0);
+                Matrix.translateM(tempMatrix,0,x,mode==2?vehicleGround(x,z,a):-100,z);
+                Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(a),0,1,0);
+                tm.setTransform(tm.getInstance(exitSeats[i]),tempMatrix);
+            }
+            int exitFrame=mode==1?cityGait(gameState[k+4]%8f,false):8;
+            float exitSpeed=dt>0?(float)Math.hypot(x-exitLastX[i],z-exitLastZ[i])/dt:0;
+            exitLastX[i]=x;exitLastZ[i]=z;
+            if(exitFrame!=8&&exitSpeed>3.1f&&exitSpeed<15f)exitFrame=cityGait(gameState[k+4]%8f,true);
+            for(int j=0;j<33;j++)if(exitFrames[i][j]!=0){
+                Matrix.setIdentityM(tempMatrix,0);
+                Matrix.translateM(tempMatrix,0,0,j==exitFrame?0:-100,0);
+                tm.setTransform(tm.getInstance(exitFrames[i][j]),tempMatrix);
+            }
         }
     }
     private int viewDash,viewWheel;
@@ -398,14 +642,45 @@ public final class MainActivity extends Activity {
     private boolean cockpitVisible;
     private float viewStride;
     private int fireId=-1;
-    private final int[] visibleFrame={-1,-1,-1,-1,-1,-1};
+    // -2 means uninitialized. -1 hides every baked gait mesh.
+    private final int[] visibleFrame={-2,-2,-2,-2,-2,-2};
+    private static String cityMotionSuffix(int frame){
+        if(frame<17)return motionSuffix(frame);
+        return frame<25?"WalkMid"+(frame-17):"RunMid"+(frame-25);
+    }
+    private static int cityGait(float phase,boolean run){
+        int frame=gaitFrame(phase,run?9:0,run?48:40);
+        return frame<17?frame:frame<48?17+frame-40:25+frame-48;
+    }
+    private static String motionSuffix(int frame){
+        if(frame<0)return null;
+        if(frame<8)return "Walk"+frame;
+        if(frame==8)return "Idle";
+        if(frame<17)return "Run"+(frame-9);
+        if(frame<20)return "Jump"+(frame-17);
+        if(frame<32)return "Board"+(frame-20);
+        if(frame<40)return "Sprint"+(frame-32);
+        if(frame<48)return "WalkMid"+(frame-40);
+        if(frame<56)return "RunMid"+(frame-48);
+        if(frame<64)return "SprintMid"+(frame-56);
+        return null;
+    }
+    // The source cycle has eight samples and eight halfway samples.
+    private static int gaitFrame(float phase,int base,int mid){
+        int sample=((int)Math.floor(phase*2f+.5f))&15;
+        return (sample&1)==0?base+(sample>>1):mid+(sample>>1);
+    }
+    private int motionFrame(int actorIndex,int frame){
+        return frame<0||frame>=64?0:motionFrames[actorIndex][frame];
+    }
     private void setFrame(TransformManager tm,int actorIndex,int frame){
         int previous=visibleFrame[actorIndex];
         if(previous==frame)return;
         visibleFrame[actorIndex]=frame;
-        for(int i=0;i<9;i++){
+        int count=actorIndex==0?64:56;
+        for(int i=0;i<count;i++){
             if(previous>=0 && i!=previous && i!=frame)continue;
-            int e=animatedFrames[actorIndex][i];if(e==0)continue;
+            int e=motionFrame(actorIndex,i);if(e==0)continue;
             Matrix.setIdentityM(tempMatrix,0);
             Matrix.translateM(tempMatrix,0,0,i==frame?0:-100,0);
             tm.setTransform(tm.getInstance(e),tempMatrix);
@@ -523,8 +798,9 @@ public final class MainActivity extends Activity {
                 walkWait[i]=.4f+i*.2f;routeBlockedTime[i]=0;
             }
             float moved=(float)Math.hypot(npcX[i]-oldX,npcZ[i]-oldZ);
-            npcGait[i]=(npcGait[i]+moved*9f)%8;
-            setFrame(tm,i+1,moved>.0005f&&gameState[186+i]<=0?(int)npcGait[i]:8);
+            npcGait[i]=(npcGait[i]+moved*(npcFear>0?6.06f:8f))%8;
+            int npcFrame=moved>.0005f&&gameState[186+i]<=0?gaitFrame(npcGait[i],npcFear>0?9:0,npcFear>0?48:40):8;
+            setFrame(tm,i+1,npcFrame);
             int e=npcRoots[i];if(e==0)continue;
             Matrix.setIdentityM(tempMatrix,0);
             Matrix.translateM(tempMatrix,0,npcX[i],actorGround(npcX[i],npcZ[i],18+i),npcZ[i]);
@@ -552,6 +828,36 @@ public final class MainActivity extends Activity {
     private float officerLastX,officerLastZ,officerGait; private boolean officerTracked;
     private final int[][] panelEntities=new int[9][7];
     private final float[][][] panelRest=new float[9][7][16];
+    private final int[] taxiPanels=new int[6];
+    private final int[] taxiGlass=new int[2];
+    private final boolean[] taxiGlassBroken=new boolean[2];
+    private final float[][] taxiPanelRest=new float[6][16];
+    private float taxiFront=Float.NaN,taxiRear=Float.NaN,taxiLeft=Float.NaN,taxiRight=Float.NaN;
+    private void updateTaxiPanels(TransformManager tm){
+        float front=gameState[386],rear=gameState[387],left=gameState[388],right=gameState[389];
+        if(front==taxiFront&&rear==taxiRear&&left==taxiLeft&&right==taxiRight)return;
+        taxiFront=front;taxiRear=rear;taxiLeft=left;taxiRight=right;
+        for(int i=0;i<2;i++){
+            boolean broken=(i==0?front:rear)>.53f;
+            if(taxiGlass[i]==0||broken==taxiGlassBroken[i])continue;
+            if(broken)scene.removeEntity(taxiGlass[i]);else scene.addEntity(taxiGlass[i]);
+            taxiGlassBroken[i]=broken;
+        }
+        for(int i=0;i<6;i++)if(taxiPanels[i]!=0){
+            float severity=i<2?front:i==2?left:i==4?right:rear;
+            boolean nose=i<3||i==4;
+            float s=severity*severity*.35f+severity*.65f;
+            System.arraycopy(taxiPanelRest[i],0,tempMatrix,0,16);
+            tempMatrix[14]+=(nose?-.34f:.29f)*s;
+            tempMatrix[13]+=(i==0?.14f:-.11f)*s;
+            Matrix.rotateM(tempMatrix,0,(i==0?-23f:12f)*s,1,0,0);
+            Matrix.rotateM(tempMatrix,0,(i%2==0?7f:-8f)*s,0,0,1);
+            Matrix.scaleM(tempMatrix,0,1-.035f*s,1-.10f*s,1-.15f*s);
+            if((i==2||i==4)&&severity>.48f || i==3&&rear>.55f || i==5&&rear>.75f)
+                Matrix.scaleM(tempMatrix,0,0,0,0);
+            tm.setTransform(tm.getInstance(taxiPanels[i]),tempMatrix);
+        }
+    }
     private final float[] lastFront=new float[9],lastRear=new float[9],lastLampL=new float[9],lastLampR=new float[9];
     private boolean panelCacheReady=false, lastRedOn=false,lastBlueOn=false, beaconCacheReady=false;
     private final float[] beamIntensity={-1f,-1f};
@@ -592,7 +898,7 @@ public final class MainActivity extends Activity {
     private float arrestAnim=0;
     private boolean arrestPending=false;
     private long nativeGame;
-    private final float[] gameState = new float[400], tempMatrix = new float[16];
+    private final float[] gameState = new float[896], tempMatrix = new float[16];
     private FrameLayout root;
     private SurfaceView surface;
     private Hud hud;
@@ -768,7 +1074,7 @@ public final class MainActivity extends Activity {
         progress(1,"Подготовка ресурсов…");
         startupIO.execute(()->{
             java.util.HashMap<String,byte[]> data=new java.util.HashMap<>();
-            String[] files={"assets_ibl.ktx","assets_skybox.ktx","spawn_paints.txt","city_paints.txt","paint_parts.txt","wheel_parts.txt","colliders.bin","credits.txt"};
+            String[] files={"assets_ibl.ktx","assets_skybox.ktx","spawn_paints.txt","city_paints.txt","traffic_paints.txt","paint_parts.txt","wheel_parts.txt","colliders.bin","credits.txt"};
             try{
                 for(String f:files){
                     try{data.put(f,readRaw(f));}
@@ -899,7 +1205,17 @@ public final class MainActivity extends Activity {
         try{
             actor=findSceneEntity("PlayerRoot");
             disguiseActor=findSceneEntity("PlayerDisguise");
-            for(int j=0;j<9;j++)playerOfficerFrames[j]=findSceneEntity("PlayerOfficer_"+(j==8?"Idle":"Walk"+j));
+            String[] motionActors={"PlayerRoot","NPC0","NPC1","NPC2","NPC3","OfficerWalk"};
+            for(int i=0;i<motionActors.length;i++)
+                for(int j=0;j<64;j++){
+                    String suffix=motionSuffix(j);
+                    if(suffix!=null)motionFrames[i][j]=findSceneEntity(motionActors[i]+"_"+suffix);
+                }
+            for(int j=0;j<64;j++){
+                String suffix=motionSuffix(j);
+                if(suffix!=null)playerOfficerFrames[j]=findSceneEntity("PlayerOfficer_"+suffix);
+            }
+            for(int j=0;j<4;j++)playerOfficerFrames[64+j]=findSceneEntity("PlayerOfficer_Crouch"+(j+1));
             for(int i=0;i<5;i++){
                 String name=i==0?"PlayerRoot":"NPC"+(i-1);
                 for(int j=0;j<9;j++)animatedFrames[i][j]=findSceneEntity(name+"_"+(j==8?"Idle":"Walk"+j));
@@ -913,6 +1229,8 @@ public final class MainActivity extends Activity {
             cellGate=findSceneEntity("CellGate");
             officerWalker=findSceneEntity("OfficerWalk");
             for(int j=0;j<9;j++)animatedFrames[5][j]=findSceneEntity("OfficerWalk_"+(j==8?"Idle":"Walk"+j));
+            for(int i=0;i<9;i++)stationPoses[i]=findSceneEntity("StationOfficerPose"+i);
+            stationProp=findSceneEntity("StationOfficerProp");
             initializeCity();
             RenderableManager renderables=engine.getRenderableManager();
             for(int i=0;i<6;i++){
@@ -920,6 +1238,13 @@ public final class MainActivity extends Activity {
                 spawnedEntities[i]=findSceneEntity("SpawnCar"+i);
             }
             for(int i=0;i<3;i++)cityPaints.add(new ArrayList<>());
+            for(int i=0;i<3;i++)trafficPaints.add(new ArrayList<>());
+            for(String row:new String(read("traffic_paints.txt"),StandardCharsets.UTF_8).split("\n")){
+                String[] f=row.trim().split(" ");if(f.length!=2)continue;
+                int e=findSceneEntity(f[0]);if(e==0)continue;
+                int slot=f[0].charAt("TrafficCar".length())-'0';
+                trafficPaints.get(slot).add(renderables.getMaterialInstanceAt(renderables.getInstance(e),Integer.parseInt(f[1])));
+            }
             for(String row:new String(read("city_paints.txt"),StandardCharsets.UTF_8).split("\n")){
                 String[] f=row.trim().split(" ");if(f.length!=2)continue;
                 int e=findSceneEntity(f[0]);if(e==0)continue;
@@ -942,6 +1267,23 @@ public final class MainActivity extends Activity {
             }
             String[] parts={"bonnet","grille_bars","headlamp_lens_L","boot","taillamp_lens_R","headlamp_lens_R","taillamp_lens_L"};
             TransformManager transforms=engine.getTransformManager();
+            String[] poloCars={"SpawnCar5","TrafficCar0","CityCar0"};
+            for(int i=0;i<3;i++){
+                int e=poloSteering[i]=findSceneEntity(poloCars[i]+"_steering_wheel");
+                if(e!=0)transforms.getTransform(transforms.getInstance(e),poloSteeringRest[i]);
+            }
+            String[] trafficParts={"wheel_FL","wheel_FR","wheel_RL","wheel_RR","steer_FL","steer_FR"};
+            for(int i=0;i<6;i++){
+                int e=trafficPoloWheels[i]=findSceneEntity("TrafficCar0_"+trafficParts[i]);
+                if(e!=0)transforms.getTransform(transforms.getInstance(e),trafficPoloWheelRest[i]);
+            }
+            String[] taxiParts={"bonnet","grille_bars","headlamp_lens_L","taillamp_lens_R","headlamp_lens_R","taillamp_lens_L"};
+            for(int i=0;i<6;i++){
+                int e=taxiPanels[i]=findSceneEntity("SpawnCar5_"+taxiParts[i]);
+                if(e!=0)transforms.getTransform(transforms.getInstance(e),taxiPanelRest[i]);
+            }
+            taxiGlass[0]=findSceneEntity("SpawnCar5_glass_windshield");
+            taxiGlass[1]=findSceneEntity("SpawnCar5_glass_rear");
             for(int i=0;i<9;i++)for(int j=0;j<parts.length;j++){
                 String prefix=i<6?"CarFallback"+i:i==6?"PoliceCar":"YardPolice"+(i-7);
                 int e=findSceneEntity(prefix+"_"+parts[j]);
@@ -961,9 +1303,14 @@ public final class MainActivity extends Activity {
                 w.mirrored=lower.endsWith("_fr")||lower.endsWith("_rr");
                 transforms.getTransform(transforms.getInstance(e),w.rest);wheels.add(w);
             }
-            for(int i=0;i<15;i++){
-                String prefix=i<6?"CarFallback"+i:i==6?"PoliceCar":i<9?"YardPolice"+(i-7):"SpawnCar"+(i-9);
+            for(int i=0;i<18;i++){
+                String prefix=i<6?"CarFallback"+i:i==6?"PoliceCar":i<9?"YardPolice"+(i-7):i<15?"SpawnCar"+(i-9):"TrafficCar"+(i-15);
                 driverDoors[i]=findSceneEntity(prefix+"_door_FL");
+                String[] sides={"FR","RL","RR"};
+                for(int j=0;j<3;j++){
+                    int e=otherDoors[i][j]=findSceneEntity(prefix+"_door_"+sides[j]);
+                    if(e!=0)transforms.getTransform(transforms.getInstance(e),otherDoorRest[i][j]);
+                }
                 if(driverDoors[i]!=0)transforms.getTransform(transforms.getInstance(driverDoors[i]),driverDoorRest[i]);
             }
             pistolEntity=findSceneEntity("Pistol");rifleEntity=findSceneEntity("Rifle");playerBaton=findSceneEntity("PlayerBaton");batonPickup=findSceneEntity("BatonPickup");
@@ -1184,7 +1531,7 @@ public final class MainActivity extends Activity {
         new LightManager.Builder(LightManager.Type.POINT).color(r,g,b).intensity(0).falloff(14)
             .castShadows(false).build(engine,e);scene.addEntity(e);return e;
     }
-    private float vehicleDamage(int car,int part){if(car==27)return gameState[366+part];if(car>=24&&car<27)return gameState[339+(car-24)*9+part];if(car<0||car>=9)return 0;return car<6?gameState[(part==0?53:part==1?73:79)+car]:gameState[155+(car-6)*3+part];}
+    private float vehicleDamage(int car,int part){if(car>=15&&car<18)return gameState[723+(car-15)*6+part];if(car==14)return gameState[part==0?719:part==1?386:387];if(car==27)return gameState[366+part];if(car>=24&&car<27)return gameState[339+(car-24)*9+part];if(car<0||car>=9)return 0;return car<6?gameState[(part==0?53:part==1?73:79)+car]:gameState[155+(car-6)*3+part];}
     private int makeSpot(float radius,float inner,float outer){
         int entity=EntityManager.get().create();
         new LightManager.Builder(LightManager.Type.SPOT).color(1f,.96f,.86f)
@@ -1197,9 +1544,9 @@ public final class MainActivity extends Activity {
     private final java.util.HashMap<Integer,Boolean> lightMembership=new java.util.HashMap<>();
     private void lightActive(int entity,boolean active){if(entity==0)return;Boolean old=lightMembership.get(entity);if(old!=null&&old==active)return;if(active)scene.addEntity(entity);else scene.removeEntity(entity);lightMembership.put(entity,active);}
     private int lastInteriorLightRoom=Integer.MIN_VALUE;
-    private int equipment(int car){if(car==27)return (int)gameState[365];return car>=24&&car<27?(int)gameState[338+(car-24)*9]:car>=0&&car<15?(int)gameState[245+car]:0;}
-    private int vehiclePoseIndex(int car){if(car==27)return 321;return car>=24?267+(car-24)*6:car<6?29+car*3:car==6?20:car<9?143+(car-7)*3:201+(car-9)*4;}
-    private boolean vehicleExists(int car){return car>=0&&(car<9||(car>=9&&car<15&&gameState[204+(car-9)*4]>0)||(car>=24&&car<28));}
+    private int equipment(int car){if(car>=15&&car<18)return (int)gameState[720+car-15];if(car==27)return (int)gameState[365];return car>=24&&car<27?(int)gameState[338+(car-24)*9]:car>=0&&car<15?(int)gameState[245+car]:0;}
+    private int vehiclePoseIndex(int car){if(car>=15&&car<18)return 192+(car-15)*3;if(car==27)return 321;return car>=24?267+(car-24)*6:car<6?29+car*3:car==6?20:car<9?143+(car-7)*3:201+(car-9)*4;}
+    private boolean vehicleExists(int car){return car>=0&&(car<9||(car>=9&&car<15&&gameState[204+(car-9)*4]>0)||(car>=15&&car<18)||(car>=24&&car<28));}
     private String lampCarName(int car){
         if(car<6)return "CarFallback"+car;
         if(car==6)return "PoliceCar";
@@ -1371,7 +1718,7 @@ public final class MainActivity extends Activity {
             float patrolPower=(!(hud.carMode&&(int)gameState[28]==6)&&(gameState[176]<.48f||gameState[177]<.48f)&&(gameState[23]>.5f||nightVisible))?286000f:0f;
             if(lastPatrolPower!=patrolPower){lm.setIntensity(l,patrolPower);lastPatrolPower=patrolPower;}lightActive(policeHeadlight,patrolPower>0f&&!indoors);
             boolean playerPolice=gameState[15]>.5f&&(int)gameState[28]==6;
-            boolean flash=(equipment(6)&32)!=0;
+            boolean flash=(equipment(6)&32)!=0 || (!playerPolice && nightVisible && gameState[716]>0);
             float beaconX=playerPolice?gameState[12]:gameState[20],beaconZ=playerPolice?gameState[13]:gameState[21];
             if(playerPolice)a=gameState[14];
             int red=lm.getInstance(beaconRed),blue=lm.getInstance(beaconBlue);
@@ -1404,7 +1751,7 @@ public final class MainActivity extends Activity {
                 }
             }
             for(int color=0;color<2;color++){
-                boolean on=(equipment(27)&32)!=0 && (color==0?(phase<.10f||(phase>=.19f&&phase<.29f)):
+                boolean on=((equipment(27)&32)!=0 || (nightVisible && gameState[717]>0)) && (color==0?(phase<.10f||(phase>=.19f&&phase<.29f)):
                     ((phase>=.60f&&phase<.70f)||(phase>=.79f&&phase<.89f)));
                 int mesh=color==0?cityRed:cityBlue,light=cityBeaconLights[color];
                 lightActive(mesh,on);
@@ -1580,6 +1927,42 @@ public final class MainActivity extends Activity {
     private final ArrayList<WheelPose> wheels=new ArrayList<>();
     private final float[] wheelSpin=new float[15],wheelSteer=new float[15],wheelX=new float[15],wheelZ=new float[15];
     private final boolean[] wheelInitialized=new boolean[15];
+    private final int[] poloSteering={0,0,0};
+    private final float[][] poloSteeringRest=new float[3][16];
+    private final float[] poloSteeringAngle={Float.NaN,Float.NaN,Float.NaN};
+    private final int[] trafficPoloWheels=new int[6];
+    private final float[][] trafficPoloWheelRest=new float[6][16];
+    private float trafficPoloX=Float.NaN,trafficPoloZ,trafficPoloYaw,trafficPoloSpin,trafficPoloTurn;
+    private void updateTrafficPoloWheels(TransformManager tm,float dt){
+        float x=gameState[192],z=gameState[193],yaw=gameState[194];
+        if(!Float.isNaN(trafficPoloX)){
+            float distance=(x-trafficPoloX)*(float)Math.sin(yaw)-(z-trafficPoloZ)*(float)Math.cos(yaw);
+            if(Math.abs(distance)<3)trafficPoloSpin=(trafficPoloSpin+(float)Math.toDegrees(distance/.32f))%360;
+            float delta=(float)Math.atan2(Math.sin(yaw-trafficPoloYaw),Math.cos(yaw-trafficPoloYaw));
+            float target=Math.max(-30,Math.min(30,(float)Math.toDegrees(delta)*5));
+            trafficPoloTurn+=(target-trafficPoloTurn)*Math.min(1,dt*12);
+        }
+        trafficPoloX=x;trafficPoloZ=z;trafficPoloYaw=yaw;
+        for(int i=0;i<6;i++)if(trafficPoloWheels[i]!=0){
+            System.arraycopy(trafficPoloWheelRest[i],0,tempMatrix,0,16);
+            if(i>=4)Matrix.rotateM(tempMatrix,0,-trafficPoloTurn,0,1,0);
+            else Matrix.rotateM(tempMatrix,0,(i==1||i==3)?-trafficPoloSpin:trafficPoloSpin,1,0,0);
+            tm.setTransform(tm.getInstance(trafficPoloWheels[i]),tempMatrix);
+        }
+    }
+    private boolean drivingPolo(){return (int)gameState[28]==14||(int)gameState[28]==24;}
+    private void updatePoloSteering(TransformManager tm){
+        for(int i=0;i<3;i++){
+            if(poloSteering[i]==0)continue;
+            boolean driven=hud.carMode && (int)gameState[28]==(i==0?14:i==2?24:-1);
+            float angle=driven?-gameState[244]*120f:i==2?-citySteer[0]*3f:i==1?-trafficPoloTurn*3f:0;
+            if(Math.abs(angle-poloSteeringAngle[i])<.01f)continue;
+            poloSteeringAngle[i]=angle;
+            System.arraycopy(poloSteeringRest[i],0,tempMatrix,0,16);
+            Matrix.rotateM(tempMatrix,0,angle,0,0,1);
+            tm.setTransform(tm.getInstance(poloSteering[i]),tempMatrix);
+        }
+    }
     private static class WheelPose {
         int entity,car; boolean steering,mirrored; float[] rest=new float[16];
         float lastSpin=Float.NaN,lastSteer=Float.NaN;
@@ -1629,6 +2012,7 @@ public final class MainActivity extends Activity {
     private boolean hideExterior(int car){return car>=0 && car==hiddenCockpitCar;}
     private void updateCockpitVisibility(){
         int next=hud.carMode&&!hud.third&&!freeCam&&freeReturn<=0&&vehicleTransition<=0&&teleportTime<0?(int)gameState[28]:-1;
+        if(next==14||next==24)next=-1; // Polo has a complete, visible cabin.
         if(next==hiddenCockpitCar)return;
         hiddenCockpitCar=next;
         java.util.Arrays.fill(lastCarPose,Float.NaN);
@@ -1668,24 +2052,37 @@ public final class MainActivity extends Activity {
         for(int i=0;i<driverDoors.length;i++){
             if(driverDoors[i]==0)continue;
             // Locks never move the door. Only boarding and exiting animate it.
-            float openness=0;
-            if(i==transitionCar&&vehicleTransition>0){
+            float openness=gameState[416+i*4];
+            if(i==transitionCar&&transitionSeat==0&&vehicleTransition>0){
                 float elapsed=1.6f-vehicleTransition;
-                openness=Math.max(openness,Math.min(1,Math.min(elapsed/.4f,vehicleTransition/.4f)));
+                float progress=transitionEntering?elapsed/1.6f:1f-elapsed/1.6f;
+                float transferOpen=smoothBoard(progress/.25f)*(1f-smoothBoard((progress-.82f)/.18f));
+                openness=Math.max(openness,transferOpen);
             }
             openness=openness*openness*(3-2*openness);
             System.arraycopy(driverDoorRest[i],0,tempMatrix,0,16);
             Matrix.rotateM(tempMatrix,0,-65*openness,0,1,0);
             tm.setTransform(tm.getInstance(driverDoors[i]),tempMatrix);
+            for(int j=0;j<3;j++)if(otherDoors[i][j]!=0){
+                float open=gameState[416+i*4+j+1];
+                if(i==transitionCar&&transitionSeat==j+1&&vehicleTransition>0){
+                    float elapsed=1.6f-vehicleTransition;
+                    float progress=transitionEntering?elapsed/1.6f:1f-elapsed/1.6f;
+                    open=Math.max(open,smoothBoard(progress/.25f)*(1f-smoothBoard((progress-.82f)/.18f)));
+                }
+                System.arraycopy(otherDoorRest[i][j],0,tempMatrix,0,16);
+                Matrix.rotateM(tempMatrix,0,(j==1?-65:65)*open*open*(3-2*open),0,1,0);
+                tm.setTransform(tm.getInstance(otherDoors[i][j]),tempMatrix);
+            }
         }
 
         for(int i=0;i<19;i++){
-            int k=i<15?90+i*3:i<17?149+(i-15)*3:375+(i-17)*3;
+            int k=616+i*3;
             float angle=gameState[k];
             if(streetPoleEntities[i]==0 || shownPoleAngles[i]==angle)continue;
             shownPoleAngles[i]=angle;
             Matrix.setIdentityM(tempMatrix,0);
-            float lift=gameState[381+i];
+            float lift=gameState[673+i];
             float floor=groundHeight(POLE_X[i],POLE_Z[i])*(float)Math.sin(angle);
             Matrix.translateM(tempMatrix,0,POLE_X[i],lift+floor,POLE_Z[i]);
             Matrix.rotateM(tempMatrix,0,(float)Math.toDegrees(angle),gameState[k+2],0,-gameState[k+1]);
@@ -1693,12 +2090,12 @@ public final class MainActivity extends Activity {
             tm.setTransform(tm.getInstance(streetPoleEntities[i]),tempMatrix);
             if(i>=15)for(int e:signalEntities[i-15])if(e!=0){
                 tm.setTransform(tm.getInstance(e),tempMatrix);
-                if(angle>=.05f)scene.removeEntity(e);
             }
         }
         for(int i=0;i<10;i++)translateNode(tm,trashEntities[i],0,gameState[135]>.5f&&(((int)gameState[136]&(1<<i))==0)?0:-100,0);
         translateNode(tm,workshopGate,0,gameState[62],0);
         if(yardBarrier!=0&&poseChanged(3,gameState[142],0,0)){Matrix.setIdentityM(tempMatrix,0);Matrix.translateM(tempMatrix,0,-63.35f,1.05f,54f);Matrix.rotateM(tempMatrix,0,Math.max(0f,Math.min(1f,gameState[142]/2.8f))*85f,0,0,1);Matrix.translateM(tempMatrix,0,63.35f,-1.05f,-54f);tm.setTransform(tm.getInstance(yardBarrier),tempMatrix);}
+        updateStationOfficer(tm);
         translateNode(tm,chiefKeys,0,hasChiefKey()?-100:0,0);
         translateNode(tm,staffDoor,0,staffDoorOpen?2.3f:0,0);
         translateNode(tm,lockerDoor,0,lockerOpen?2.3f:0,0);
@@ -1733,8 +2130,9 @@ public final class MainActivity extends Activity {
         float officerPosX=gameState[64],officerPosZ=gameState[65];
         float stride=officerTracked?(float)Math.hypot(officerPosX-officerLastX,officerPosZ-officerLastZ):0;
         officerLastX=officerPosX;officerLastZ=officerPosZ;officerTracked=visible;
-        if(walking && stride<1)officerGait=(officerGait+stride*8f)%8f;
-        int officerFrame=walking&&stride>.001f&&gameState[190]<=0?(int)officerGait%8:8;
+        boolean officerRunning=dt>0&&stride/dt>3.4f;
+        if(walking && stride<1)officerGait=(officerGait+stride*(officerRunning?6.06f:8f))%8f;
+        int officerFrame=walking&&stride>.001f&&gameState[190]<=0?gaitFrame(officerGait,officerRunning?9:0,officerRunning?48:40):8;
         float officerViewYaw=gameState[66];
         if(talkRemaining>0&&spokenActor==4&&visible){
             float targetX=talkInspectorPartner>=0?npcX[talkInspectorPartner]:gameState[0];
@@ -1745,7 +2143,7 @@ public final class MainActivity extends Activity {
             officerViewYaw=speakingOfficerYaw;
         }else speakingOfficerYaw=Float.NaN;
         setFrame(tm,5,officerFrame);
-        int animatedOfficer=animatedFrames[5][officerFrame];
+        int animatedOfficer=motionFrame(5,officerFrame);
         if(inspectorEntity!=0){
             Matrix.setIdentityM(tempMatrix,0);
             Matrix.translateM(tempMatrix,0,officerPosX,animatedOfficer!=0?-100:visible?actorGround(officerPosX,officerPosZ,22):-100,officerPosZ);
@@ -1764,7 +2162,7 @@ public final class MainActivity extends Activity {
             Matrix.translateM(tempMatrix,0,officerPosX,visible?actorGround(officerPosX,officerPosZ,22):-100f,officerPosZ);
             Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(officerViewYaw),0,1,0);
             Matrix.translateM(tempMatrix,0,0,.24f*npcFallPose[4]/90f,0);Matrix.rotateM(tempMatrix,0,npcFallPose[4],1,0,0);
-            float phase=officerFrame==8?0:(float)Math.sin(officerFrame*Math.PI/4);
+            float phase=officerFrame==8?0:(float)Math.sin((officerFrame>=9?officerFrame-9:officerFrame)*Math.PI/4);
             Matrix.translateM(tempMatrix,0,0,1.40f,0);
             Matrix.rotateM(tempMatrix,0,(float)Math.toDegrees(-phase*.31f),1,0,0);
             Matrix.translateM(tempMatrix,0,.32f,.88f-1.40f,-.05f);
@@ -1807,7 +2205,14 @@ public final class MainActivity extends Activity {
         panelCacheReady=true;
         for(int i=0;i<6;i++)if(spawnedEntities[i]!=0){
             int k=201+i*4,type=(int)gameState[k+3];
-            if(type>0&&spawnedColor[i]!=type){
+            if(type==7&&i==5){
+                int paint=(int)gameState[718];
+                if(paint!=spawnedColor[i]){
+                    float[] col=paint>0&&paint<=finishes.length?finishes[paint-1]:new float[]{1f,.63f,.015f};
+                    for(MaterialInstance m:spawnedPaints.get(i))m.setParameter("baseColorFactor",col[0],col[1],col[2],1f);
+                    spawnedColor[i]=paint;
+                }
+            }else if(type>0&&type<=6&&spawnedColor[i]!=type){
                 float[][] colors={{.30f,.34f,.38f},{.055f,.085f,.14f},{.09f,.10f,.11f},{.34f,.055f,.035f},{.63f,.64f,.60f},{.14f,.24f,.18f}};
                 float[] col=colors[type-1];
                 for(MaterialInstance m:spawnedPaints.get(i))m.setParameter("baseColorFactor",col[0],col[1],col[2],1f);
@@ -1820,9 +2225,16 @@ public final class MainActivity extends Activity {
         }
         for(int i=0;i<2;i++)if(yardVehicles[i]!=0&&poseChanged(i,gameState[143+i*3],gameState[144+i*3],gameState[145+i*3])){Matrix.setIdentityM(tempMatrix,0);Matrix.translateM(tempMatrix,0,gameState[143+i*3],hideExterior(7+i)?-100f:vehicleGround(gameState[143+i*3],gameState[144+i*3],gameState[145+i*3]),gameState[144+i*3]);Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(gameState[145+i*3]),0,1,0);Matrix.translateM(tempMatrix,0,64-i*6,0,-64);tm.setTransform(tm.getInstance(yardVehicles[i]),tempMatrix);}
         for(int i=0;i<3;i++)if(trafficCars[i]!=0){
+            int color=(int)gameState[728+i*6];
+            if(color>0&&color<=5&&trafficColors[i]!=color){
+                float[][] colors={{.30f,.34f,.38f},{.055f,.085f,.14f},{.09f,.10f,.11f},{.34f,.055f,.035f},{.63f,.64f,.60f}};
+                float[] c=colors[color-1];
+                for(MaterialInstance m:trafficPaints.get(i))m.setParameter("baseColorFactor",c[0],c[1],c[2],1f);
+                trafficColors[i]=color;
+            }
             int k=192+i*3;
             Matrix.setIdentityM(tempMatrix,0);
-            Matrix.translateM(tempMatrix,0,gameState[k],vehicleGround(gameState[k],gameState[k+1],gameState[k+2]),gameState[k+1]);
+            Matrix.translateM(tempMatrix,0,gameState[k],hideExterior(15+i)?-100f:vehicleGround(gameState[k],gameState[k+1],gameState[k+2]),gameState[k+1]);
             Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(gameState[k+2]),0,1,0);
             tm.setTransform(tm.getInstance(trafficCars[i]),tempMatrix);
         }
@@ -1851,15 +2263,18 @@ public final class MainActivity extends Activity {
             float a=gameState[b+2],cx=gameState[b],cz=gameState[b+1];
             float t=1f-vehicleTransition/1.6f;
             float p=transitionEntering?t:1f-t;
-            float sx=cx-(float)Math.cos(a)*1.65f,sz=cz-(float)Math.sin(a)*1.65f;
-            float ix=cx-(float)Math.cos(a)*.38f,iz=cz-(float)Math.sin(a)*.38f;
-            float approach=smoothBoard(p/.35f),slide=smoothBoard((p-.35f)/.65f);
-            float ox=transitionEntering?boardingStartX:gameState[0],oz=transitionEntering?boardingStartZ:gameState[1];
-            if(!transitionEntering && !transitionApplied){ox=sx;oz=sz;}
+            float side=transitionSeat==0||transitionSeat==2?-1:1,back=transitionSeat>=2?.98f:.22f;
+            float sx=cx+(float)Math.cos(a)*side*1.65f-(float)Math.sin(a)*back,
+                sz=cz+(float)Math.sin(a)*side*1.65f+(float)Math.cos(a)*back;
+            float ix=cx+(float)Math.cos(a)*side*.38f-(float)Math.sin(a)*back,
+                iz=cz+(float)Math.sin(a)*side*.38f+(float)Math.cos(a)*back;
+            float approach=smoothBoard(p/.30f),slide=smoothBoard((p-.25f)/.65f);
+            float ox=transitionEntering?boardingStartX:sx,oz=transitionEntering?boardingStartZ:sz;
             actorX=ox+(sx-ox)*approach+(ix-sx)*slide;
             actorZ=oz+(sz-oz)*approach+(iz-sz)*slide;
-            actorHeading=a+1.5707963f*(1f-slide);actorY=-.48f*slide;
-            bend=slide;
+            actorHeading=a-side*1.5707963f*(1f-slide);
+            actorY=actorGround(actorX,actorZ,0)*(1-slide)+vehicleGround(cx,cz,a)*slide;
+            bend=p;
         }
         if(arrestPending){bend=.45f*(float)Math.sin(Math.PI*Math.min(1,arrestAnim/1.8f));}
         float poseResponse=1f-(float)Math.exp(-11f*dt);
@@ -1867,10 +2282,22 @@ public final class MainActivity extends Activity {
         strideLean+=(Math.min(1f,gameState[4]/5.4f)-strideLean)*poseResponse;
         int pose=Math.min(3,Math.round(crouchBlend*4)-1);
         if(pose>=0&&crouchFrames[pose]==0)pose=-1;
-        if(pose!=shownCrouch){
+        // PlayerRoot contains all gait meshes. Only one may be visible.
+        // Crouching uses a separate mesh attached to the same root.
+        float phaseDelta=gameState[3]-previousWalkPhase;
+        previousWalkPhase=gameState[3];
+        if(phaseDelta>=0&&phaseDelta<2f)
+            playerGait=(playerGait+phaseDelta*(hud.sprinting?1.698f:2.581f))%8f;
+        int playerFrame=pose>=0?-1:gameState[4]>.1f?
+            gaitFrame(playerGait,hud.sprinting?32:0,hud.sprinting?56:40):8;
+        if(boarding)playerFrame=20+Math.min(11,Math.max(0,Math.round(bend*11)));
+        else if(!hud.carMode&&jumpMotionTime>=0)playerFrame=17+(jumpMotionTime<.20f?0:jumpMotionTime<.83f?1:2);
+        setFrame(tm,0,playerFrame);
+        int civilianCrouch=uniformWorn()||boarding||jumpMotionTime>=0?-1:pose;
+        if(civilianCrouch!=shownCrouch){
             if(shownCrouch>=0)scene.removeEntity(crouchFrames[shownCrouch]);
-            if(pose>=0)scene.addEntity(crouchFrames[pose]);
-            shownCrouch=pose;
+            if(civilianCrouch>=0)scene.addEntity(crouchFrames[civilianCrouch]);
+            shownCrouch=civilianCrouch;
         }
         boolean torchBody=flashThirdBody();
         int torchFrame=gameState[4]>.1f?(int)(gameState[3]*1.3f)%8:8;
@@ -1896,6 +2323,9 @@ public final class MainActivity extends Activity {
             tm.setTransform(tm.getInstance(grip),tempMatrix);
         }
         updateWheels(tm,dt);
+        updateTaxiPanels(tm);
+        updateTrafficPoloWheels(tm,dt);
+        updatePoloSteering(tm);
         boolean seatedVisible=hud.carMode&&!boarding&&(hud.third||freeCam);
         for(int outfit=0;outfit<2;outfit++){
             int entity=outfit==0?seatedPlayer:seatedOfficer;if(entity==0)continue;
@@ -1909,16 +2339,19 @@ public final class MainActivity extends Activity {
             Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(a),0,1,0);
             tm.setTransform(tm.getInstance(entity),tempMatrix);
         }
-        boolean uniformVisible=uniformWorn()&&!torchBody&&(hud.third||freeCam)&&(!hud.carMode||boarding);
-        int uniformFrame=gameState[4]>.1f?(int)(gameState[3]*1.3f)%8:8;
+        boolean uniformVisible=uniformWorn()&&!torchBody&&(hud.third||freeCam||boarding)&&(!hud.carMode||boarding);
+        int uniformFrame=playerFrame;
+        if(pose>=0&&!boarding)uniformFrame=64+pose;
         boolean hasUniformFrames=playerOfficerFrames[8]!=0;
-        for(int i=0;i<9;i++)if(playerOfficerFrames[i]!=0){
+        int nextUniformFrame=uniformVisible?uniformFrame:-1;
+        for(int i=0;i<playerOfficerFrames.length;i++)if(playerOfficerFrames[i]!=0){
+            if(i!=nextUniformFrame&&shownUniformFrame!=-2&&i!=shownUniformFrame)continue;
             Matrix.setIdentityM(tempMatrix,0);
-            Matrix.translateM(tempMatrix,0,actorX,uniformVisible&&i==uniformFrame?actorY:-100f,actorZ);
+            Matrix.translateM(tempMatrix,0,actorX,i==nextUniformFrame?actorY:-100f,actorZ);
             Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(actorHeading),0,1,0);
-            Matrix.rotateM(tempMatrix,0,-18f*bend,1,0,0);
             tm.setTransform(tm.getInstance(playerOfficerFrames[i]),tempMatrix);
         }
+        shownUniformFrame=nextUniformFrame;
         if(disguiseActor!=0){
             Matrix.setIdentityM(tempMatrix,0);
             Matrix.translateM(tempMatrix,0,actorX,uniformVisible&&!hasUniformFrames?actorY:-100f,actorZ);
@@ -1927,15 +2360,15 @@ public final class MainActivity extends Activity {
         }
         if(actor!=0){
             Matrix.setIdentityM(tempMatrix,0);
-            Matrix.translateM(tempMatrix,0,actorX,!uniformWorn()&&(hud.third||freeCam)&&(!hud.carMode||boarding)&&detailedPlayer==null?actorY+(gameState[4]>.1f?.025f*(float)Math.abs(Math.sin(gameState[3])):0f):-100f,actorZ);
+            Matrix.translateM(tempMatrix,0,actorX,!uniformWorn()&&(hud.third||freeCam||boarding)&&(!hud.carMode||boarding)&&detailedPlayer==null?actorY+(gameState[4]>.1f?.025f*(float)Math.abs(Math.sin(gameState[3])):0f):-100f,actorZ);
             // Preserve foot contact until articulated crouch frames are available.
             Matrix.rotateM(tempMatrix,0,(float)-Math.toDegrees(actorHeading),0,1,0);
-            Matrix.rotateM(tempMatrix,0,-4f*strideLean-18f*bend,1,0,0);
+            Matrix.rotateM(tempMatrix,0,-4f*strideLean,1,0,0);
             tm.setTransform(tm.getInstance(actor),tempMatrix);
         }
         if(detailedPlayer!=null){
             Matrix.setIdentityM(tempMatrix,0);
-            Matrix.translateM(tempMatrix,0,actorX,(hud.third||freeCam)&&(!hud.carMode||boarding)?actorY:-100f,actorZ);
+            Matrix.translateM(tempMatrix,0,actorX,(hud.third||freeCam||boarding)&&(!hud.carMode||boarding)?actorY:-100f,actorZ);
             Matrix.rotateM(tempMatrix,0,180f-(float)Math.toDegrees(actorHeading),0,1,0);
             Matrix.rotateM(tempMatrix,0,-18f*bend,1,0,0);
             Matrix.scaleM(tempMatrix,0,playerScale,playerScale,playerScale);
@@ -2209,13 +2642,14 @@ public final class MainActivity extends Activity {
         boolean active=!hud.third&&!freeCam&&freeReturn<=0&&vehicleTransition<=0&&teleportTime<0;
         boolean driving=active&&hud.carMode;
         boolean passenger=driving&&gameState[381]>.5f;
-        if(driving!=cockpitVisible){
-            cockpitVisible=driving;
-            if(viewDash!=0){if(driving)scene.addEntity(viewDash);else scene.removeEntity(viewDash);}
-            if(viewWheel!=0){if(driving)scene.addEntity(viewWheel);else scene.removeEntity(viewWheel);}
+        boolean genericCockpit=driving&&!drivingPolo();
+        if(genericCockpit!=cockpitVisible){
+            cockpitVisible=genericCockpit;
+            if(viewDash!=0){if(genericCockpit)scene.addEntity(viewDash);else scene.removeEntity(viewDash);}
+            if(viewWheel!=0){if(genericCockpit)scene.addEntity(viewWheel);else scene.removeEntity(viewWheel);}
         }
         TransformManager tm=engine.getTransformManager();
-        if(driving){
+        if(genericCockpit){
             float a=gameState[14];
             for(int k=0;k<2;k++){
                 int e=k==0?viewDash:viewWheel;if(e==0)continue;
@@ -2252,7 +2686,8 @@ public final class MainActivity extends Activity {
                 float a=gameState[14];
                 Matrix.translateM(tempMatrix,0,gameState[12],vehicleGround(gameState[12],gameState[13],a),gameState[13]);
                 Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(a),0,1,0);
-                Matrix.translateM(tempMatrix,0,-.38f,1.20f,-.66f);
+                if(drivingPolo())Matrix.translateM(tempMatrix,0,-.37f,.94f,-.574f);
+                else Matrix.translateM(tempMatrix,0,-.38f,1.20f,-.66f);
                 Matrix.rotateM(tempMatrix,0,-15f,1,0,0);
                 Matrix.rotateM(tempMatrix,0,-gameState[244]*95f,0,0,1);
             }else if(torchGrip){
@@ -2310,6 +2745,22 @@ public final class MainActivity extends Activity {
             float t=1f-freeReturn/.35f;t=t*t*(3f-2f*t);
             camera.lookAt(freeX+(gameState[5]-freeX)*t,freeY+(gameState[6]-freeY)*t,freeZ+(gameState[7]-freeZ)*t,
                 tx+(gameState[8]-tx)*t,ty+(gameState[9]-ty)*t,tz+(gameState[10]-tz)*t,0,1,0);
+        }else if(vehicleTransition>0&&transitionCar>=0){
+            int b=vehiclePoseIndex(transitionCar);
+            float a=gameState[b+2],cx=gameState[b],cz=gameState[b+1];
+            float side=transitionSeat==0||transitionSeat==2?-1f:1f;
+            float ex=cx+(float)Math.cos(a)*side*3.1f-(float)Math.sin(a)*3.2f;
+            float ez=cz+(float)Math.sin(a)*side*3.1f+(float)Math.cos(a)*3.2f;
+            float ey=vehicleGround(cx,cz,a)+1.85f;
+            float p=1f-vehicleTransition/1.6f, out=smoothBoard(p/.28f), in=smoothBoard((p-.74f)/.26f);
+            float x=boardingCamera[0]+(ex-boardingCamera[0])*out;
+            float y=boardingCamera[1]+(ey-boardingCamera[1])*out;
+            float z=boardingCamera[2]+(ez-boardingCamera[2])*out;
+            float lx=boardingCamera[3]+(cx-boardingCamera[3])*out;
+            float ly=boardingCamera[4]+(ey-.7f-boardingCamera[4])*out;
+            float lz=boardingCamera[5]+(cz-boardingCamera[5])*out;
+            camera.lookAt(x+(gameState[5]-x)*in,y+(gameState[6]-y)*in,z+(gameState[7]-z)*in,
+                lx+(gameState[8]-lx)*in,ly+(gameState[9]-ly)*in,lz+(gameState[10]-lz)*in,0,1,0);
         }else camera.lookAt(gameState[5],gameState[6],gameState[7],gameState[8],gameState[9],gameState[10],0,1,0);
     }
     private final Choreographer.FrameCallback frameCallback=new Choreographer.FrameCallback(){
@@ -2323,8 +2774,9 @@ public final class MainActivity extends Activity {
             if(hud.toggleCar && vehicleTransition<=0){
                 int nearest=(int)gameState[243];
                 if(nearest>=0 && (!hud.carMode || gameState[16]<4.3f)){
-                    transitionCar=nearest;transitionEntering=!hud.carMode;vehicleTransition=1.6f;transitionApplied=false;
+                    transitionCar=nearest;transitionEntering=!hud.carMode;transitionSeat=(int)gameState[hud.carMode?381:710];vehicleTransition=1.6f;transitionApplied=false;
                     boardingStartX=gameState[0];boardingStartZ=gameState[1];
+                    System.arraycopy(gameState,5,boardingCamera,0,6);
                 }
             }
             if(vehicleTransition>0){
@@ -2332,12 +2784,16 @@ public final class MainActivity extends Activity {
                 if(vehicleTransition<.8f&&!transitionApplied){switchNow=true;transitionApplied=true;}
             }
             if(arrestPending){arrestAnim+=dt;if(arrestAnim>=1.8f){arrestPending=false;actionFlags=128;}}
+            if(hud.jumpPulse&&!hud.carMode&&!hud.crouching)jumpMotionTime=0;
+            if(jumpMotionTime>=0){jumpMotionTime+=dt;if(jumpMotionTime>1.08f)jumpMotionTime=-1;}
             int flags=actionFlags|(hud.rearId!=-1?65536:0)|(hud.crouching?1:0)|(hud.jumpPulse?2:0)|(hud.handbrake?4:0)|(hud.refueling?8:0)|(interactPulse?16:0)|(purchasePulse?32:0);
             nativePedestrians(nativeGame,npcX,npcZ);
             updateTeleport(dt);
             updateFreeCamera(dt);
             boolean confiscateOnArrest=(flags&128)!=0 && gameState[266]>.5f;
             nativeStep(nativeGame,dt,vehicleTransition>0||freeCam?0:hud.moveX,vehicleTransition>0||freeCam?0:hud.moveY,freeCam?0:hud.lookX,freeCam?0:hud.lookY,!freeCam&&hud.sprinting,hud.third,switchNow,flags|(uniformWorn()?16777216:0)|(staffDoorOpen?33554432:0)|(lockerOpen?67108864:0)|(nightVisible?134217728:0)|(hud.hornId>=0?268435456:0),gameState);
+            updateSocialUi();
+            updateTaxiUi();
             if(confiscateOnArrest && gameState[48]==5)confiscateUniform();
             boolean custodyNow=gameState[48]==5;
             int custodyKey=(custodyNow?1:0)+((int)gameState[89]<<1)+((int)gameState[135]<<2)+((int)gameState[136]<<3);
@@ -2371,7 +2827,7 @@ public final class MainActivity extends Activity {
                 parkedEngineAudio.update(resumed&&parked>=0&&gain>0,0,0,Math.max(0,Math.min(5,parked)));
             }
                 hud.lookX=0;hud.lookY=0;
-            updateActor(dt);updateCity(engine.getTransformManager());updateVehicleEffects(dt);updateLensStates(dt);
+            updateActor(dt);updateCity(engine.getTransformManager(),dt);updateVehicleEffects(dt);updateLensStates(dt);
             updatePedestrians(dt);updateWeapon(dt);
             updateLights(dt);if(pendingAutoWeather){pendingAutoWeather=false;weatherChoice=0;}placeFootprints(dt);
             if(driving&&gameState[16]>1){
@@ -2385,7 +2841,7 @@ public final class MainActivity extends Activity {
             if(phase!=signalPhase||crossPhase!=crossSignalPhase){
                 signalPhase=phase;crossSignalPhase=crossPhase;
                 for(int i=0;i<4;i++)for(int j=0;j<3;j++){
-                    int e=signalEntities[i][j];if(e!=0){if(j==(i<2?phase:crossPhase)&&shownPoleAngles[15+i]<.05f)scene.addEntity(e);else scene.removeEntity(e);}
+                    int e=signalEntities[i][j];if(e!=0){if(j==(i<2?phase:crossPhase))scene.addEntity(e);else scene.removeEntity(e);}
                 }
             }
             updateFirstPerson(dt);
@@ -2494,6 +2950,8 @@ public final class MainActivity extends Activity {
         if(i==6)return "PoliceCar";
         if(i<9)return "YardPolice"+(i-7);
         if(i<15)return "SpawnCar"+(i-9);
+        if(i<18)return "TrafficCar"+(i-15);
+        if(i<24)return "";
         if(i<27)return "CityCar"+(i-24);
         return "CityPatrol";
     }
@@ -2523,7 +2981,7 @@ public final class MainActivity extends Activity {
         if(visible)scene.addEntity(entity);else scene.removeEntity(entity);
         effectVisible[car][slot]=visible;
     }
-    private float vehicleNose(int i){if(i==27)return gameState[367];if(i>=24)return vehicleDamage(i,1);if(i>=9)return 0;return i<6?gameState[73+i]:gameState[156+(i-6)*3];}
+    private float vehicleNose(int i){if(i>=15&&i<18)return vehicleDamage(i,1);if(i==14)return vehicleDamage(i,1);if(i==27)return gameState[367];if(i>=24)return vehicleDamage(i,1);if(i>=9)return 0;return i<6?gameState[73+i]:gameState[156+(i-6)*3];}
     private void updateVehicleEffects(float dt){
         if(asset==null||scene==null)return;
         smokeClock+=dt;
@@ -2728,7 +3186,7 @@ public final class MainActivity extends Activity {
             }
         }catch(Exception e){android.util.Log.w("District","Invalid apartment save",e);}
     }
-    private String policeNotice(){if(gameState[242]>0)return "ДПС • ОТКРЫВАЕТ ЗАМОК";if(arrestPending)return "ПОЛИЦИЯ • НЕ СОПРОТИВЛЯЙТЕСЬ";if(gameState[23]==3)return "ПОЛИЦИЯ • ПРЕДЪЯВИТЕ ДОКУМЕНТЫ";if(gameState[19]>0)return "ПОЛИЦИЯ • НЕМЕДЛЕННО ОСТАНОВИТЕСЬ!";return hud.carMode?"ДПС • ОСТАНОВИТЕСЬ У ОБОЧИНЫ":"ПОЛИЦИЯ • ОСТАНОВИТЕСЬ";}
+    private String policeNotice(){if(gameState[242]>0)return "ДПС • ПРОВЕРКА У ОКНА";if(arrestPending)return "ПОЛИЦИЯ • НЕ СОПРОТИВЛЯЙТЕСЬ";if(gameState[23]==3)return "ПОЛИЦИЯ • ПРЕДЪЯВИТЕ ДОКУМЕНТЫ";if(gameState[19]>0)return "ПОЛИЦИЯ • НЕМЕДЛЕННО ОСТАНОВИТЕСЬ!";return hud.carMode?"ДПС • ОСТАНОВИТЕСЬ У ОБОЧИНЫ":"ПОЛИЦИЯ • ОСТАНОВИТЕСЬ";}
     private int lastCustodyKey=0;
     private boolean pendingAutoWeather=false;
     private String interactionLabel(){
@@ -2862,6 +3320,9 @@ public final class MainActivity extends Activity {
     }
     private void showCustody(){
         custodyDialog=true;hud.reset();fireHeld=false;
+        int responder=(int)gameState[712];
+        sayNpc(gameState[87]>0?"Предъявите документы, пожалуйста.":gameState[19]==0?"Предъявите удостоверение личности, пожалуйста.":"Оставайтесь на месте, пожалуйста.",
+            responder==0?4:responder==1?6:responder==2?5:7);
         if(gameState[88]==3||gameState[88]==4){showServiceStop();return;}
         if(gameState[19]==0 && gameState[87]>0){
             int fine=(int)gameState[87];
@@ -2875,7 +3336,7 @@ public final class MainActivity extends Activity {
         }
         if(gameState[19]==0){
             AlertDialog check=new AlertDialog.Builder(this).setTitle("Проверка документов")
-                .setMessage("Сотрудник: предъявите водительское удостоверение и документы на автомобиль.")
+                .setMessage(hud.carMode?"Сотрудник: предъявите водительское удостоверение и документы на автомобиль.":"Сотрудник: предъявите удостоверение личности, пожалуйста.")
                 .setPositiveButton("Предъявить",(d,w)->{actionFlags=8192;custodyDialog=false;})
                 .setNegativeButton("Отказаться",(d,w)->{actionFlags=4096;custodyDialog=false;})
                 .setNeutralButton("Взятка • 500 ₽",(d,w)->{actionFlags=64;custodyDialog=false;})
@@ -2893,7 +3354,7 @@ public final class MainActivity extends Activity {
     }
     private void showVersionHistory(){
         new AlertDialog.Builder(this).setTitle("СВОЙ РАЙОН — версия "+GAME_VERSION)
-            .setMessage("0.7.54 — Фонарик и свет автомобилей\n• Фонарик в инвентаре, в руках от первого и третьего лица.\n• Фокусированный свет включается кнопкой «Фонарик».\n• Фары и задние фонари привязаны к кузову, тормоза светят красным.\n• Мигалка закреплена на крыше, полосы ДПС повторяют форму дверей.\n\n0.7.53 — Остановки и автомобили\n• Инспектор подходит к передней левой двери игрока и NPC.\n• Доступен разговор с инспектором на парковке и городским патрульным.\n• Полосы ДПС закреплены на дверях, улучшен выезд патруля с парковки.\n• Исправлен захват городского патруля и движущихся машин.\n• Добавлены крышки багажников созданным машинам.\n• Уточнена поза рук инспектора за рулём.\n• У ворот автосервиса можно постучать пешком.\n• Увеличен расход топлива, разрешён разворот экрана на 180°.\n\n0.7.52 — Инспекторы и посадка\n• Нарушение передаётся ближайшему свободному инспектору, который его заметил.\n• Городской патруль и инспектор на посту реагируют на нарушения игрока и NPC.\n• NPC останавливается, инспектор подходит к водительской двери и затем возвращается.\n• Маячки включаются перед экстренным проездом на красный и выключаются после задержки.\n• Двери и места пассажиров согласованы. Добавлен выбор пассажирского места в свободной машине.\n• Посадка ниже, чтобы уменьшить пересечение головы с крышей.\n\n0.7.51 — Автомобили и патруль\n• Поворот и вращение передних колёс при управлении машиной.\n• Пассажиры и водитель сидят выше днища автомобиля.\n• Обновлены элементы салона и лобового стекла.\n• Патруль останавливается на свободной парковке и плавно возвращается на маршрут после погони.\n\n0.7.50 — Исправления стабильности\n• Звук двигателя освобождает аудиоресурсы после остановки.\n• Пешеходы учитывают городские машины и прохожих.\n• Исправлены номера версий и пауза при открытии карты.\n• Сохранение созданных машин, замков и повреждений фар.\n• Ремкомплект доступен из инвентаря. Покупка продуктов при полном здоровье не списывает деньги.\n\n0.7.49 — Кузова и движение\n• Исправлен переход с капота и багажника на крышу и обратно.\n• Высота опоры уточнена по модели кузова и стекла.\n• Объезд планируется заранее с учётом движения встречных машин.\n• Уточнено следование за движущимся транспортом и возвращение патруля на маршрут.\n\n0.7.48 — Движение и визуальные исправления\n• Объезд препятствий с проверкой встречной полосы, движение патруля и остановка перед перекрёстком.\n• Исправлены координаты и падение светофоров, контакт колёс с дорогой.\n• Обновлены салон, хват руля и кисти обоих персонажей.\n\n0.7.47 — Салон, руки и кузова\n• Убрано пересечение камеры с внешней моделью автомобиля.\n• Уточнены кисти, рукава и хват руля.\n• Добавлена плавная опора на капоте, стекле, крыше и багажнике всех машин.\n• Игрок перемещается вместе с машиной, когда стоит на ней.\n• Добавлено ожидание освобождения перекрёстка.\n\n0.7.46 — Переходы и движение\n• NPC проверяют несколько вариантов выезда с парковки и повторяют попытку при препятствии.\n• Разрывы тротуара на поперечной дороге заменены переходами. Стоп-линии перенесены перед переходами.\n• Добавлена опора на кузовах городских, припаркованных и патрульных машин.\n• Уточнены позы кистей и проверка препятствий движущимися машинами.\n\n0.7.45 — Парковка и городской патруль\n• Возвращена небольшая кривизна парковки, исправлена проверка посадки по габаритам.\n• Добавлена подпись ПАТРУЛЬ над городской машиной или инспектором.\n• Багажник и ремонт городской машины ДПС доступны без посадки.\n• Поворотники отображаются только на включённых автомобилях.\n\n0.7.44 — Автомобили и движение\n• Припаркованные NPC автомобили доступны для посадки, багажника, запуска, света, ремонта и покраски.\n• Добавлен объезд препятствий с проверкой габаритов и возвратом в полосу.\n• Исправлено смещение деталей городской патрульной машины.\n\n0.7.43 — Жизнь района\n• Детали салона, приборной панели и руля.\n• Прохожие посещают магазин, садятся в машины и паркуются.\n• Городской патруль реагирует на нарушения, сопровождает водителя в участок.\n• Эвакуация повреждённых машин и возврат владельца.\n• Камхак: три смены камеры за четыре секунды.\n\n0.7.42 — Отображение жезла\n• Исправлена высота жезла в руке от третьего лица.\n• Добавлен отдельный хват жезла от первого лица, скорректированы рукава и перчатки.\n\n0.7.41 — Проверка формы\n• При аресте за выдачу себя за сотрудника форма изымается, штраф в участке 30 000 ₽.\n• При договорённости за 15 000 ₽ форма изымается без штрафа в участке.\n\n0.7.40 — Навигация и CamHack\n• Повторное построение маршрута инспектора при застревании, движение задним ходом и выход из машины при затруднении.\n• Захват и отпускание автомобилей и пешеходов в CamHack.\n• Привязка кистей к анимации и предметам в первом лице.\n\n0.7.39 — Жезл и управление\n• Телепортация CamHack занимает 3 секунды.\n• Чит-меню открывается двойным нажатием на деньги.\n• Жезл доступен в раздевалке, инвентаре и меню оружия.\n• У пешеходов отдельные скорости, остановки и маршруты.\n• Колонки ЛУКОЙЛ перенесены с проезжей части. Машины проверяют препятствия.\n• Обновлены материалы и детали АЗС, участка и раздевалки.\n\n0.7.38 — Переход CamHack\n• Телепортация длится 2,3 секунды.\n• Увеличены паузы между резкими сменами камеры.\n\n0.7.37 — Состояние автомобилей\n• Двигатель продолжает работать после выхода и расходует топливо на холостом ходу.\n• Фары сохраняются при работающем двигателе и выключаются при выходе из заглушённого авто.\n• Аварийка и маячок сохраняют состояние.\n• Добавлен звук работающих припаркованных двигателей вблизи игрока.\n• Состояние основных машин сохраняется при сохранении игры.\n\n0.7.36 — Проверки ДПС\n• На служебном авто с маячком или в форме проезд на красный без санкций.\n• В форме на гражданском авто инспектор проверяет удостоверение. Без него — три звезды и погоня.\n• Удостоверение можно взять в раздевалке или выдать через чит-меню.\n• Исправлен шаг звёзд в чит-меню.\n\n0.7.35 — Перемещение в CamHack\n• Красная метка переносит игрока с переходом через вид сверху.\n• Кнопка CamHack остаётся видимой. Элементы режима полупрозрачны.\n• Высота камеры управляется кнопками вверх и вниз.\n• Исправлено повторное кружение патруля и выбор места парковки.\n\n0.7.34 — Вид от первого лица и движение\n• Руки соответствуют одежде и выбранному предмету.\n• Камера водителя в салоне, поворот руля.\n• Разные маршруты NPC, остановка на красный и видимые стоп-линии.\n\n0.7.33 — Проходы и пороги\n• Исправлена опора ног у турникета и порогов домов.\n• Расширен проход в будку, исправлены точки возврата охранника.\n• Коллизии ступеней и подвижных автомобилей согласованы для игрока и NPC.\n\n0.7.32 — CamHack\n• Свободная камера, управление высотой двумя пальцами и переключаемый быстрый полёт.\n• Подписи инспекторов сохранены.\n\n0.7.31 — Начальная загрузка\n• Фоновое чтение ресурсов, загрузка кварталов и текстур по этапам.\n• Кэш коллизий, подготовка первого кадра и обновляемый прогресс.\n\n0.7.30 — Загрузочный экран\n• Добавлена иллюстрированная заставка с полосой и процентом загрузки.\n\n0.7.29 — Анимация формы ДПС\n• Игрок в форме использует позы ходьбы и ожидания инспектора.\n\n0.7.28 — Общение NPC\n• NPC поворачиваются к собеседнику. Шаги зависят от пройденного расстояния.\n• Статусы инспекторов видны дальше.\n\n0.7.27 — Тротуары и предметы\n• Убраны прямоугольные мокрые накладки на дороге.\n• Исправлены маршруты NPC, проходы и повторное размещение ключей.\n• Частицы по умолчанию 25%, дальность 75 м.\n\n0.7.26 — Замки и аварийка\n• Кнопка переключает замки без движения двери. По умолчанию замки открыты и автоматически открываются при выходе.\n• Аварийка перенесена под кнопку «Назад».\n\n0.7.25 — Двери и остановка ДПС\n• Добавлены управление дверью из салона и задержка открытия инспектором.\n• Усилен звук стартера, продлена прокрутка. Исправлен порог будки.\n\n0.7.24 — Будка и запуск двигателя\n• Стены будки и ограды соединены. Добавлена синяя двускатная крыша с красными полосами.\n• Добавлены звуки стартера и неудачного запуска при пустом баке или сильном повреждении.\n\n0.7.23 — Коллизии и свет\n• Закрыта секция у турникета. Уменьшены жёлтые поворотники.\n• Выключены маячки припаркованных машин, добавлены отблески при включении.\n• Уточнён обход препятствий и восстановлен звук двигателя.\n\n0.7.22 — Розыск и маячки\n• Исправлены шаги розыска в чит-меню.\n• Кнопка ДПС доступна только служебным машинам.\n• Исправлено положение и свечение маячков.\n\n0.7.21 — Выдача предметов\n• Добавлена выдача игрового оружия и патронов через чит-меню. Повторная выдача пополняет запас.\n\n0.7.20 — Создание автомобилей\n• Новые машины создаются отдельно от существующих. До шести дополнительных седанов за сессию.\n• Подключены физические тела, посадка, управление и колёса.\n\n0.7.19 — Чит-меню\n• Удерживайте баланс 3 секунды для открытия меню.\n• Добавлены управление миром, ремонт, предметы, скин, деньги и розыск.\n• Добавлено перемещение существующих автомобилей.\n\n0.7.18 — Подписи и поворотники\n• Добавлены подписи поста и патруля.\n• Добавлены указатели поворота и аварийная сигнализация.\n\n0.7.17 — Машины ДПС\n• Колёса парковочных машин используют общую анимацию.\n• Согласованы маячки и положение световых элементов.\n\n0.7.16 — Кольцо и NPC\n• Добавлен тротуар по краям кольца, перенесены фонари.\n• Исправлены подход инспектора и направление его взгляда на посту.\n• Добавлены проверки столкновений с движущимися машинами и персонажами.\n• Закрыта секция забора справа от турникета, охранник смотрит на вход.\n\n0.7.15 — Инспектор и турникет\n• Инспектор начинает подходить пешком при остановке рядом.\n• Патрульная машина проверяет свободное место перед поворотом и движением.\n• Закрыта правая стенка будки, добавлен проход сзади для охранника.\n\n0.7.14 — Дорожное движение и багажник\n• Ремкомплект предлагается только для повреждённых машин.\n• Один список багажника с кнопками и прозрачным фоном.\n• Исправлено покрытие у кольца. NPC движутся по правой стороне и против часовой стрелки по кольцу.\n\n0.7.13 — Пост и анимация NPC\n• Охранник возвращается в будку через проход, обходя препятствия.\n• Машина ДПС стоит вдоль дороги, инспектор рядом со стороны тротуара.\n• Добавлена ходьба инспектора с сохранением его внешности.\n\n0.7.12 — Участок и возвращение NPC\n• Экран и клавиатура развёрнуты к дежурному.\n• Продолжен забор справа от турникета.\n• Уточнена граница закрытой парковки и повторное начисление розыска.\n• Исправлено возвращение инспектора к машине после проверки.\n\n0.7.11 — Автомобили и дороги\n• Пост ДПС у дороги, ночные маячки.\n• Увеличен расход топлива, исправлен задний ход без двигателя.\n• Круговое движение с островком и коллизии знаков.\n• Дым и отказ двигателя при сильных повреждениях.\n• Ремкомплекты на АЗС и в сервисе.\n• Багажник с анимацией и хранением предметов.\n\n0.7.10 — Маршруты NPC и парковка\n• Служебные машины не вызывают розыск при въезде.\n• Без формы после выхода на парковке начисляется розыск.\n• Закрыта щель справа от турникета.\n• Добавлен поиск пути инспектора и охранника с обходом препятствий.\n\n0.7.9 — Парковка и район\n• Исправлена проверка документов охранником у остановившегося автомобиля.\n• Добавлен возврат охранника через проход к будке.\n• Уличный турникет у будки.\n• Северная улица и четыре жилых дома.\n\n0.7.8 — Стабильность\n• Убрана зависимость запуска физики от системного источника случайных чисел.\n• Добавлены отметки этапов создания физического мира и навигации.\n• Проверяются границы коллайдеров при построении навигации.\n• Освещение помещений обновляется при смене комнаты.\n\n0.7.6 — Коллизии\n• Падение при наезде распространено на инспектора ДПС и охранника парковки.\n• При наезде автомобиля игрока гражданские NPC падают и затем встают; длительность зависит от скорости.\n• Громкость музыки по умолчанию 10%, голосов NPC — 20%.\n• Добавлены столкновения автомобилей игрока и патруля с пешеходами, игрока пешком с охранником.\n• Добавлена отдельная регулировка громкости фоновой музыки и асинхронный аудиоплеер.\n• Ворота гаража автомеханика открываются только по гудку автомобиля поблизости.\n• Розыск за парковку начисляется однократно после 5 секунд, после взятки — 15 секунд на выход.\n• Добавлен таймер выхода и открытие шлагбаума для выхода в льготный период.\n• Высота моделей всех автомобилей учитывает поверхность под четырьмя колёсами.\n• Добавлены поверхности опоры тротуаров, бордюров и дорожек для игрока и NPC.\n• Дополнительные проверки столкновения игрока с перекладиной шлагбаума.\n\n0.7.5 — Дальность прорисовки\n• Добавлен выбор дальности камеры: 50, 75, 100, 125 или 145 м.\n• Настройка сохраняется; исходная дальность 145 м по умолчанию.\n\n0.7.4 — Оптимизация HUD\n• Повторное использование контуров карты и геометрии зданий.\n• Кэширование текста скорости и баланса без изменения отображения.\n\n0.7.3 — Свет и стабильность\n• Filament обновлён с 1.56.0 до 1.66.0 для устранения известной ошибки нескольких источников света на Mali.\n• Лимит 30 FPS по умолчанию для уменьшения нагрузки; 60 FPS доступны в графике.\n• Оптимизированы запросы коллизий NPC и обновления колёс стоящих автомобилей.\n• Внутренний свет активен только в текущем помещении.\n• Убрано повторное создание шрифта HUD.\n• Нативный игровой код и библиотеки физики собираются с оптимизацией O2.\n• Обновлены номер версии в меню и имя APK.\n\n0.7.2 — Освещение и производительность\n• Отключены 15 динамических уличных фонарей; модели и коллизии сохранены.\n• Неактивные источники света исключаются из сцены; внутреннее освещение отключается снаружи.\n• Фары, мигалки и освещение зданий сохранены.\n\n0.7.1 — Исправления и оптимизация\n• Исправлено положение дежурного парковки и поворот шлагбаума вокруг опоры.\n• Исправлен экспорт модели жезла.\n• Форма ДПС разрешает посадку в служебные машины на парковке без розыска.\n• После оплаты штрафа сбрасывается прежнее преследование.\n• Кэширование положения машин ДПС, дежурного и шлагбаума, яркости патрульных фар.\n• Повторное использование объектов тумана и карты.\n• Качество графики не снижено.\n\n0.7.0 — ДПС и исправления\n• Коллизия шлагбаума, ограничение высоты подъёма.\n• Дежурный парковки: обнаружение, преследование и задержание.\n• Убраны видимые блоки под машинами ДПС.\n• Оптимизированы обновления фар, мигалок и повреждений кузова.\n• Постоянное ночное освещение дорожных фонарей.\n• Исправлено смещение модели игрока в форме ДПС.\n• Добавлен жезл инспектора и движение жезла при остановке.\n\n0.6.9 — Детализация и механики\n• Независимые повреждения передних фар, единый порог 48%.\n• Опора персонажей на низкие ступени и обход препятствий NPC.\n• Диалоги с прохожими и инспектором.\n• Настройка света и уменьшение громкости гудка.\n• Постоянное освещение отдела, детализация мебели и сложенной формы, расширение зоны её подбора.\n• Подсчёт геометрии автомобилей при сборке.\n\n0.6.8 — Освещение и исправления\n• Уличное освещение, подсветка АЗС, участка, магазинов и гаража.\n• Перенос АЗС, расширение проездов и перенос точек взаимодействия.\n• Исправление двери раздевалки и получения формы.\n• Новый алгоритм обхода машин инспектором.\n• Мигание розыска после 10 секунд вне видимости, снятие через следующие 60 секунд.\n\n0.6.7 — Транспорт и небо\n• Спидометр и топливомер перенесены левее.\n• Яркость фар увеличена на 30%, радиус на 25%.\n• Ночной доступ машин ДПС через шлагбаум, защита от закрытия над автомобилем.\n• Повреждения и ремонт девяти автомобилей, деформация панелей и раздельное скрытие повреждённых линз.\n• Повышено разрешение фотографического неба.\n\n0.6.6 — Звук, транспорт и полиция\n• Настройки громкости игры, голосов NPC (50% по умолчанию) и погоды.\n• Контекстные требования полиции.\n• Проверка препятствий инспектором и обход машин пешеходами.\n• Перенос АЗС и её интерактивных точек.\n• Коллизии и падение светофоров.\n• Усилено освещение мигалки ДПС.\n\n0.6.5 — Интерфейс и отдел полиции\n• Компактный баланс, кнопка инвентаря и уведомления о предметах.\n• Магнитный ключ для служебной двери и раздевалки, обновлены дверные проёмы и ограничения прохода.\n• Парковочные машины используют модель и оформление городского патруля.\n\n0.6.4 — Инвентарь и отдел полиции\n• Постоянный инвентарь с сохранением предметов.\n• Форма ДПС разрешает вход на служебную парковку без розыска.\n• Перенос парковки, исправление шлагбаума и освещение отдела.\n\n0.6.3 — Двигатель и столкновения\n• Ручной запуск и остановка двигателя со звуком стартера.\n• Без топлива двигатель не запускается.\n• Исправлено отталкивание автомобилей и воспроизведение гудка.\n• Светодиодная балка ДПС с двойными вспышками.\n• Диалоги прохожих и русские субтитры.\n• Посадка в свободную стоящую машину ДПС, три звезды розыска и отдельное управление мигалкой.\n• Закрытая парковка полиции, КПП, шлагбаум и две звезды за проникновение.\n\n0.6.2 — АЗС Лукойл\n• Красно-белая АЗС, магазин и кассиры.\n• Оплата топлива на кассе по номеру колонки.\n• Остаток оплаченных литров сохраняется.\n\n0.6.1 — Общественные работы\n• Сбор 10 предметов мусора вместо штрафа при нехватке денег.\n• Автосохранение задержания и прогресса.\n• Обозначенная дверь выхода из участка.\n\n0.6.0 — Вождение и повреждения\n• Кнопка заднего обзора при удержании.\n• Инерционное смещение припаркованных машин и сопротивление качению.\n• Реакция на наезд на инспектора без проверки взгляда; проверка ДТП рядом с патрульной машиной.\n• Увеличен расход топлива с учётом нагрузки.\n• Взвешенная стоимость ремонта, уменьшен урон и добавлен интервал между начислениями.\n\n0.5.9 — Автосервис, отдел полиции и коллизии ДПС\n• Перед переводом в камеру добавлена 1,8-секундная фаза задержания с наклоном персонажа и сообщением о наручниках.\n• Два дополнительных сотрудника перемещаются в закрытой зоне отдела и не выходят на улицу.\n• У шести автомобилей индивидуальные российские номера спереди и сзади.\n• При повреждении передней части последовательно отключаются фары, при повреждении задней — задние огни; ремонт восстанавливает освещение и разбитые стёкла.\n• Шесть индивидуальных синтезированных звуков двигателей с изменением тона от скорости и нагрузки.\n• Игра переименована в «Свой район».\n• Новая иконка приложения: российский двор, красный автомобиль и название игры.\n• Сидящий дежурный за открытым окном, закрытая служебная зона, железная дверь со считывателем, отдельный выход и интерьер приёмной.\n• Ремонт кузова за 100 ₽ за процент повреждений (минимум 300 ₽), восстановление деформаций без изменения топлива и цвета.\n• Интерьер автосервиса: верстак, инструментальные шкафы, стеллажи, канистры, колёса, домкрат и рабочее освещение; механик в синем комбинезоне.\n• Проверка габаритов всех машин с учётом их поворота и промежуточных положений патрульного автомобиля.\n\n0.5.8 — ДПС и гудок\n• Добавлена проверка препятствий при движении патрульной машины.\n• Инспектор учитывает коллизию собственного патрульного автомобиля при выходе и возвращении.\n• При отказе оплатить штраф инспектор остаётся у остановленного водителя, без повторного появления у патрульной машины.\n• Кнопка гудка слева от света, двухтональный автомобильный сигнал при удержании.\n• При новом запуске у каждого доступного автомобиля случайный остаток топлива от 5 до 45 л.\n\n0.5.7 — Коллизии столбов\n• Сбитые столбы больше не блокируют движение автомобиля и игрока. Падение, повреждение машины и штраф сохранены.\n• Инспектор обходит кузов автомобиля при проверке документов, подходит к водительской стороне.\n• Две отдельные фары, увеличены яркость и дальность света, улучшено ночное фоновое освещение.\n• Стрелочный топливомер с точным положением стрелки, округлённым остатком в литрах и красной зоной до 5 л.\n\n0.5.6 — Столбы и дежурный\n• Уличные фонарные столбы: столкновения пешком и на автомобиле, падение от сильного удара, повреждение машины. Лежащий столб остаётся препятствием.\n• Дежурный в форме за открытым окном участка, коллизия стойки и персонажа, спокойное покачивание.\n• После задержания штраф 1000 ₽ оплачивается у дежурного; выход до оплаты закрыт.\n\n0.5.5 — Интерфейс автомобиля\n• Спидометр и топливомер уменьшены на 20% и опущены к нижнему краю.\n\n0.5.4 — Проверки и штрафы ДПС\n• Разделены обычные проверки, штрафы и уголовный розыск.\n• Красный свет — 1000 ₽, ДТП — 500 ₽ при обнаружении полицией.\n• Встречная полоса без наказания.\n\n0.5.3 — Исправления инспектора и коллизий\n• Возвращена прежняя модель инспектора ДПС.\n• Добавлены границы инспектора для игрока и автомобиля.\n• Пересмотрены высоты опоры крыши и капота, сброс прыжка при посадке.\n\n0.5.2 — Коллизии и инспектор\n• Исправлено направление поворота колёс, расчёт приземления на автомобиль, добавлены границы пешеходов.\n• Синхронизация шагов инспектора с движением, единая модель при ходьбе и остановке.\n• Изменена ближняя плоскость камеры для уменьшения полос на текстурах.\n• Исправлен конфликт переменных при компиляции.\n\n0.5.1 — История версий\n• Добавлен журнал обновлений в настройках. Лицензии сохранены внутри журнала.\n\n0.5.0 — ДПС, автомобили и интерфейс\n• Проверка документов, отказ — две звезды, взятка 500 ₽.\n• Патрулирование 80/20, реакция на ДТП, скрытие инспектора при движении.\n• Конфискация оружия на уровне стрельбы, штраф 1000 ₽ при выходе из участка.\n• Габариты и стоп-сигналы, коррекция пересвета.\n• Меню с вкладками, большая карта, масштабирование, метки и упрощённый маршрут, пауза симуляции.\n• Детали камеры, лампа, лавка, окно дежурного.\n• Разделение обычной проверки и ареста, повреждения второй машины, отскок и смещение при ДТП.\n• Коррекция ночной видимости и устранение ошибочного уменьшения/проваливания персонажа.\n• Различия пропорций NPC, локальные деформации кузова, детализированное оружие, отдача, перезарядка и звук.\n• Гаражи, покраска за 100 ₽, минутный отсчёт розыска, задержание на 10 секунд.\n• Полноценные анимации, физика ДТП и визуальная конфискация ещё требуют доработки.\n\n0.4.1 — Управление и освещение\n• Плавный руль, крен и клевок кузова, сцепление ручника, сглаживание движений героя и дверей, настройка ночного света.\n\n0.4.0 — Расширение района\n• Квартиры, сохранения, магазины, пешеходы, обратная связь при вождении.\n• Исправления интерфейса автомобиля, освещения, оплаты топлива и дверей.\n• Текстурированные модели автомобилей и людей, PBR-материалы.\n\n0.2.0 — Городские механики\n• Погода, вождение, патрули, взаимодействия в городе.\n• Калибровка расхода топлива, безопасный запуск персонажа, дневное освещение, инспектор, работающие светофоры и детали фасадов.\n\n0.1–0.1.1 — Первые сборки\n• Российский двор, камеры и управление, нативный движок Filament.\n• Тестовый автомобиль, кнопки HUD, небо HDR, растительность, отражения и модели.\n• Исправления HUD, сборочной среды, фонового освещения и диагностики запуска; совместимый OpenGL ES и безопасное восстановление.")
+            .setMessage("0.7.65 — Движения персонажей\n• Переработаны шаги, бег и положение стоп.\n• Посадка и выход используют отдельные позы с поворотом корпуса и сгибанием ног.\n• Добавлены четыре точки управления кистями при подготовке поз.\n• Согласованы движение дверей и камера перехода.\n\n0.7.64 — Анимации\n• Движения KinemIQ / Quaternius для ходьбы, бега, приседания и прыжка.\n• Посадка и выход игрока используют фазы движения сидя.\n• Сохранены существующие модели и одежда.\n\n0.7.63 — Такси\n• Вызов такси к игроку и выбор пункта на карте.\n• Смена таксиста, заказы, посадка, высадка и оплата.\n• Маршрут и стоимость поездки на карте.\n\n0.7.62 — Посадка в уличный транспорт\n• Можно занять водительское или свободное пассажирское место в медленно движущемся потоке.\n• Бывший водитель выходит через свою дверь, закрывает её и остаётся на улице.\n• Положение захваченной машины сохраняется.\n\n0.7.61 — Столкновения и проверки\n• При столкновении реагирует инспектор, которого задели, или водитель задетой патрульной машины.\n• Диалог начинается после подхода инспектора. При задержке он повторяет маршрут, помощь запрашивается после длительной остановки.\n• Исправлены индексы второй патрульной машины, её управление и обработка топлива.\n• Уточнены столкновения машин и устранено смещение машины назад при касании.\n• У двух патрулей отдельные пешеходные маршруты. При выходе из машины учитываются прохожие.\n\n0.7.60 — Посадка и проверки\n• Такси появляется на улице, при занятом месте выбирается другое.\n• Исправлен подход инспектора к пешеходу и к остановившемуся автомобилю.\n• При проверке пешего запрашивается удостоверение личности.\n\n0.7.59 — Volkswagen Polo Taxi\n• Добавлен Volkswagen Polo Sedan с жёлтым оформлением такси и знаком на крыше.\n• Подключены двери, колёса, руль, салон, свет и регистрационные номера.\n• Модель адаптирована для мобильной сцены.\n\n0.7.58 — Коллизии и ночной патруль\n• Коллизии видимых пешеходов и инспектора у отдела.\n• Подписи состояния и ночные маячки патрулей с учётом присутствия водителя.\n• Подмога выбирается по времени прибытия, остановка передаётся при застревании.\n• Проверка у закрытого окна без автоматического отпирания.\n• Значок речи, коррекция ходьбы, проёма и номеров.\n\n0.7.57 — Инспектор у отдела и поведение водителей\n• Добавлен инспектор у входа с проверкой документов и ответом дежурного.\n• Добавлены запросы подмоги, реплики и сигналы водителей.\n• Посадка зависит от ближайшей двери. Исправлены позы и вход в раздевалку.\n\n0.7.56 — Водители и движение\n• Добавлены видимые водители движущихся машин и патрулей.\n• При захвате машины люди выходят через свои двери и закрывают их.\n• Исправлены возврат инспектора, остановка у водительского окна и размер кнопок вождения.\n• Обновлены номера автомобилей.\n\n0.7.55 — Персонаж\n• Устранено наложение кадров ходьбы игрока.\n• При приседании обычные кадры скрываются.\n\n0.7.54 — Фонарик и свет автомобилей\n• Фонарик в инвентаре, в руках от первого и третьего лица.\n• Фокусированный свет включается кнопкой «Фонарик».\n• Фары и задние фонари привязаны к кузову, тормоза светят красным.\n• Мигалка закреплена на крыше, полосы ДПС повторяют форму дверей.\n\n0.7.53 — Остановки и автомобили\n• Инспектор подходит к передней левой двери игрока и NPC.\n• Доступен разговор с инспектором на парковке и городским патрульным.\n• Полосы ДПС закреплены на дверях, улучшен выезд патруля с парковки.\n• Исправлен захват городского патруля и движущихся машин.\n• Добавлены крышки багажников созданным машинам.\n• Уточнена поза рук инспектора за рулём.\n• У ворот автосервиса можно постучать пешком.\n• Увеличен расход топлива, разрешён разворот экрана на 180°.\n\n0.7.52 — Инспекторы и посадка\n• Нарушение передаётся ближайшему свободному инспектору, который его заметил.\n• Городской патруль и инспектор на посту реагируют на нарушения игрока и NPC.\n• NPC останавливается, инспектор подходит к водительской двери и затем возвращается.\n• Маячки включаются перед экстренным проездом на красный и выключаются после задержки.\n• Двери и места пассажиров согласованы. Добавлен выбор пассажирского места в свободной машине.\n• Посадка ниже, чтобы уменьшить пересечение головы с крышей.\n\n0.7.51 — Автомобили и патруль\n• Поворот и вращение передних колёс при управлении машиной.\n• Пассажиры и водитель сидят выше днища автомобиля.\n• Обновлены элементы салона и лобового стекла.\n• Патруль останавливается на свободной парковке и плавно возвращается на маршрут после погони.\n\n0.7.50 — Исправления стабильности\n• Звук двигателя освобождает аудиоресурсы после остановки.\n• Пешеходы учитывают городские машины и прохожих.\n• Исправлены номера версий и пауза при открытии карты.\n• Сохранение созданных машин, замков и повреждений фар.\n• Ремкомплект доступен из инвентаря. Покупка продуктов при полном здоровье не списывает деньги.\n\n0.7.49 — Кузова и движение\n• Исправлен переход с капота и багажника на крышу и обратно.\n• Высота опоры уточнена по модели кузова и стекла.\n• Объезд планируется заранее с учётом движения встречных машин.\n• Уточнено следование за движущимся транспортом и возвращение патруля на маршрут.\n\n0.7.48 — Движение и визуальные исправления\n• Объезд препятствий с проверкой встречной полосы, движение патруля и остановка перед перекрёстком.\n• Исправлены координаты и падение светофоров, контакт колёс с дорогой.\n• Обновлены салон, хват руля и кисти обоих персонажей.\n\n0.7.47 — Салон, руки и кузова\n• Убрано пересечение камеры с внешней моделью автомобиля.\n• Уточнены кисти, рукава и хват руля.\n• Добавлена плавная опора на капоте, стекле, крыше и багажнике всех машин.\n• Игрок перемещается вместе с машиной, когда стоит на ней.\n• Добавлено ожидание освобождения перекрёстка.\n\n0.7.46 — Переходы и движение\n• NPC проверяют несколько вариантов выезда с парковки и повторяют попытку при препятствии.\n• Разрывы тротуара на поперечной дороге заменены переходами. Стоп-линии перенесены перед переходами.\n• Добавлена опора на кузовах городских, припаркованных и патрульных машин.\n• Уточнены позы кистей и проверка препятствий движущимися машинами.\n\n0.7.45 — Парковка и городской патруль\n• Возвращена небольшая кривизна парковки, исправлена проверка посадки по габаритам.\n• Добавлена подпись ПАТРУЛЬ над городской машиной или инспектором.\n• Багажник и ремонт городской машины ДПС доступны без посадки.\n• Поворотники отображаются только на включённых автомобилях.\n\n0.7.44 — Автомобили и движение\n• Припаркованные NPC автомобили доступны для посадки, багажника, запуска, света, ремонта и покраски.\n• Добавлен объезд препятствий с проверкой габаритов и возвратом в полосу.\n• Исправлено смещение деталей городской патрульной машины.\n\n0.7.43 — Жизнь района\n• Детали салона, приборной панели и руля.\n• Прохожие посещают магазин, садятся в машины и паркуются.\n• Городской патруль реагирует на нарушения, сопровождает водителя в участок.\n• Эвакуация повреждённых машин и возврат владельца.\n• Камхак: три смены камеры за четыре секунды.\n\n0.7.42 — Отображение жезла\n• Исправлена высота жезла в руке от третьего лица.\n• Добавлен отдельный хват жезла от первого лица, скорректированы рукава и перчатки.\n\n0.7.41 — Проверка формы\n• При аресте за выдачу себя за сотрудника форма изымается, штраф в участке 30 000 ₽.\n• При договорённости за 15 000 ₽ форма изымается без штрафа в участке.\n\n0.7.40 — Навигация и CamHack\n• Повторное построение маршрута инспектора при застревании, движение задним ходом и выход из машины при затруднении.\n• Захват и отпускание автомобилей и пешеходов в CamHack.\n• Привязка кистей к анимации и предметам в первом лице.\n\n0.7.39 — Жезл и управление\n• Телепортация CamHack занимает 3 секунды.\n• Чит-меню открывается двойным нажатием на деньги.\n• Жезл доступен в раздевалке, инвентаре и меню оружия.\n• У пешеходов отдельные скорости, остановки и маршруты.\n• Колонки ЛУКОЙЛ перенесены с проезжей части. Машины проверяют препятствия.\n• Обновлены материалы и детали АЗС, участка и раздевалки.\n\n0.7.38 — Переход CamHack\n• Телепортация длится 2,3 секунды.\n• Увеличены паузы между резкими сменами камеры.\n\n0.7.37 — Состояние автомобилей\n• Двигатель продолжает работать после выхода и расходует топливо на холостом ходу.\n• Фары сохраняются при работающем двигателе и выключаются при выходе из заглушённого авто.\n• Аварийка и маячок сохраняют состояние.\n• Добавлен звук работающих припаркованных двигателей вблизи игрока.\n• Состояние основных машин сохраняется при сохранении игры.\n\n0.7.36 — Проверки ДПС\n• На служебном авто с маячком или в форме проезд на красный без санкций.\n• В форме на гражданском авто инспектор проверяет удостоверение. Без него — три звезды и погоня.\n• Удостоверение можно взять в раздевалке или выдать через чит-меню.\n• Исправлен шаг звёзд в чит-меню.\n\n0.7.35 — Перемещение в CamHack\n• Красная метка переносит игрока с переходом через вид сверху.\n• Кнопка CamHack остаётся видимой. Элементы режима полупрозрачны.\n• Высота камеры управляется кнопками вверх и вниз.\n• Исправлено повторное кружение патруля и выбор места парковки.\n\n0.7.34 — Вид от первого лица и движение\n• Руки соответствуют одежде и выбранному предмету.\n• Камера водителя в салоне, поворот руля.\n• Разные маршруты NPC, остановка на красный и видимые стоп-линии.\n\n0.7.33 — Проходы и пороги\n• Исправлена опора ног у турникета и порогов домов.\n• Расширен проход в будку, исправлены точки возврата охранника.\n• Коллизии ступеней и подвижных автомобилей согласованы для игрока и NPC.\n\n0.7.32 — CamHack\n• Свободная камера, управление высотой двумя пальцами и переключаемый быстрый полёт.\n• Подписи инспекторов сохранены.\n\n0.7.31 — Начальная загрузка\n• Фоновое чтение ресурсов, загрузка кварталов и текстур по этапам.\n• Кэш коллизий, подготовка первого кадра и обновляемый прогресс.\n\n0.7.30 — Загрузочный экран\n• Добавлена иллюстрированная заставка с полосой и процентом загрузки.\n\n0.7.29 — Анимация формы ДПС\n• Игрок в форме использует позы ходьбы и ожидания инспектора.\n\n0.7.28 — Общение NPC\n• NPC поворачиваются к собеседнику. Шаги зависят от пройденного расстояния.\n• Статусы инспекторов видны дальше.\n\n0.7.27 — Тротуары и предметы\n• Убраны прямоугольные мокрые накладки на дороге.\n• Исправлены маршруты NPC, проходы и повторное размещение ключей.\n• Частицы по умолчанию 25%, дальность 75 м.\n\n0.7.26 — Замки и аварийка\n• Кнопка переключает замки без движения двери. По умолчанию замки открыты и автоматически открываются при выходе.\n• Аварийка перенесена под кнопку «Назад».\n\n0.7.25 — Двери и остановка ДПС\n• Добавлены управление дверью из салона и задержка открытия инспектором.\n• Усилен звук стартера, продлена прокрутка. Исправлен порог будки.\n\n0.7.24 — Будка и запуск двигателя\n• Стены будки и ограды соединены. Добавлена синяя двускатная крыша с красными полосами.\n• Добавлены звуки стартера и неудачного запуска при пустом баке или сильном повреждении.\n\n0.7.23 — Коллизии и свет\n• Закрыта секция у турникета. Уменьшены жёлтые поворотники.\n• Выключены маячки припаркованных машин, добавлены отблески при включении.\n• Уточнён обход препятствий и восстановлен звук двигателя.\n\n0.7.22 — Розыск и маячки\n• Исправлены шаги розыска в чит-меню.\n• Кнопка ДПС доступна только служебным машинам.\n• Исправлено положение и свечение маячков.\n\n0.7.21 — Выдача предметов\n• Добавлена выдача игрового оружия и патронов через чит-меню. Повторная выдача пополняет запас.\n\n0.7.20 — Создание автомобилей\n• Новые машины создаются отдельно от существующих. До шести дополнительных седанов за сессию.\n• Подключены физические тела, посадка, управление и колёса.\n\n0.7.19 — Чит-меню\n• Удерживайте баланс 3 секунды для открытия меню.\n• Добавлены управление миром, ремонт, предметы, скин, деньги и розыск.\n• Добавлено перемещение существующих автомобилей.\n\n0.7.18 — Подписи и поворотники\n• Добавлены подписи поста и патруля.\n• Добавлены указатели поворота и аварийная сигнализация.\n\n0.7.17 — Машины ДПС\n• Колёса парковочных машин используют общую анимацию.\n• Согласованы маячки и положение световых элементов.\n\n0.7.16 — Кольцо и NPC\n• Добавлен тротуар по краям кольца, перенесены фонари.\n• Исправлены подход инспектора и направление его взгляда на посту.\n• Добавлены проверки столкновений с движущимися машинами и персонажами.\n• Закрыта секция забора справа от турникета, охранник смотрит на вход.\n\n0.7.15 — Инспектор и турникет\n• Инспектор начинает подходить пешком при остановке рядом.\n• Патрульная машина проверяет свободное место перед поворотом и движением.\n• Закрыта правая стенка будки, добавлен проход сзади для охранника.\n\n0.7.14 — Дорожное движение и багажник\n• Ремкомплект предлагается только для повреждённых машин.\n• Один список багажника с кнопками и прозрачным фоном.\n• Исправлено покрытие у кольца. NPC движутся по правой стороне и против часовой стрелки по кольцу.\n\n0.7.13 — Пост и анимация NPC\n• Охранник возвращается в будку через проход, обходя препятствия.\n• Машина ДПС стоит вдоль дороги, инспектор рядом со стороны тротуара.\n• Добавлена ходьба инспектора с сохранением его внешности.\n\n0.7.12 — Участок и возвращение NPC\n• Экран и клавиатура развёрнуты к дежурному.\n• Продолжен забор справа от турникета.\n• Уточнена граница закрытой парковки и повторное начисление розыска.\n• Исправлено возвращение инспектора к машине после проверки.\n\n0.7.11 — Автомобили и дороги\n• Пост ДПС у дороги, ночные маячки.\n• Увеличен расход топлива, исправлен задний ход без двигателя.\n• Круговое движение с островком и коллизии знаков.\n• Дым и отказ двигателя при сильных повреждениях.\n• Ремкомплекты на АЗС и в сервисе.\n• Багажник с анимацией и хранением предметов.\n\n0.7.10 — Маршруты NPC и парковка\n• Служебные машины не вызывают розыск при въезде.\n• Без формы после выхода на парковке начисляется розыск.\n• Закрыта щель справа от турникета.\n• Добавлен поиск пути инспектора и охранника с обходом препятствий.\n\n0.7.9 — Парковка и район\n• Исправлена проверка документов охранником у остановившегося автомобиля.\n• Добавлен возврат охранника через проход к будке.\n• Уличный турникет у будки.\n• Северная улица и четыре жилых дома.\n\n0.7.8 — Стабильность\n• Убрана зависимость запуска физики от системного источника случайных чисел.\n• Добавлены отметки этапов создания физического мира и навигации.\n• Проверяются границы коллайдеров при построении навигации.\n• Освещение помещений обновляется при смене комнаты.\n\n0.7.6 — Коллизии\n• Падение при наезде распространено на инспектора ДПС и охранника парковки.\n• При наезде автомобиля игрока гражданские NPC падают и затем встают; длительность зависит от скорости.\n• Громкость музыки по умолчанию 10%, голосов NPC — 20%.\n• Добавлены столкновения автомобилей игрока и патруля с пешеходами, игрока пешком с охранником.\n• Добавлена отдельная регулировка громкости фоновой музыки и асинхронный аудиоплеер.\n• Ворота гаража автомеханика открываются только по гудку автомобиля поблизости.\n• Розыск за парковку начисляется однократно после 5 секунд, после взятки — 15 секунд на выход.\n• Добавлен таймер выхода и открытие шлагбаума для выхода в льготный период.\n• Высота моделей всех автомобилей учитывает поверхность под четырьмя колёсами.\n• Добавлены поверхности опоры тротуаров, бордюров и дорожек для игрока и NPC.\n• Дополнительные проверки столкновения игрока с перекладиной шлагбаума.\n\n0.7.5 — Дальность прорисовки\n• Добавлен выбор дальности камеры: 50, 75, 100, 125 или 145 м.\n• Настройка сохраняется; исходная дальность 145 м по умолчанию.\n\n0.7.4 — Оптимизация HUD\n• Повторное использование контуров карты и геометрии зданий.\n• Кэширование текста скорости и баланса без изменения отображения.\n\n0.7.3 — Свет и стабильность\n• Filament обновлён с 1.56.0 до 1.66.0 для устранения известной ошибки нескольких источников света на Mali.\n• Лимит 30 FPS по умолчанию для уменьшения нагрузки; 60 FPS доступны в графике.\n• Оптимизированы запросы коллизий NPC и обновления колёс стоящих автомобилей.\n• Внутренний свет активен только в текущем помещении.\n• Убрано повторное создание шрифта HUD.\n• Нативный игровой код и библиотеки физики собираются с оптимизацией O2.\n• Обновлены номер версии в меню и имя APK.\n\n0.7.2 — Освещение и производительность\n• Отключены 15 динамических уличных фонарей; модели и коллизии сохранены.\n• Неактивные источники света исключаются из сцены; внутреннее освещение отключается снаружи.\n• Фары, мигалки и освещение зданий сохранены.\n\n0.7.1 — Исправления и оптимизация\n• Исправлено положение дежурного парковки и поворот шлагбаума вокруг опоры.\n• Исправлен экспорт модели жезла.\n• Форма ДПС разрешает посадку в служебные машины на парковке без розыска.\n• После оплаты штрафа сбрасывается прежнее преследование.\n• Кэширование положения машин ДПС, дежурного и шлагбаума, яркости патрульных фар.\n• Повторное использование объектов тумана и карты.\n• Качество графики не снижено.\n\n0.7.0 — ДПС и исправления\n• Коллизия шлагбаума, ограничение высоты подъёма.\n• Дежурный парковки: обнаружение, преследование и задержание.\n• Убраны видимые блоки под машинами ДПС.\n• Оптимизированы обновления фар, мигалок и повреждений кузова.\n• Постоянное ночное освещение дорожных фонарей.\n• Исправлено смещение модели игрока в форме ДПС.\n• Добавлен жезл инспектора и движение жезла при остановке.\n\n0.6.9 — Детализация и механики\n• Независимые повреждения передних фар, единый порог 48%.\n• Опора персонажей на низкие ступени и обход препятствий NPC.\n• Диалоги с прохожими и инспектором.\n• Настройка света и уменьшение громкости гудка.\n• Постоянное освещение отдела, детализация мебели и сложенной формы, расширение зоны её подбора.\n• Подсчёт геометрии автомобилей при сборке.\n\n0.6.8 — Освещение и исправления\n• Уличное освещение, подсветка АЗС, участка, магазинов и гаража.\n• Перенос АЗС, расширение проездов и перенос точек взаимодействия.\n• Исправление двери раздевалки и получения формы.\n• Новый алгоритм обхода машин инспектором.\n• Мигание розыска после 10 секунд вне видимости, снятие через следующие 60 секунд.\n\n0.6.7 — Транспорт и небо\n• Спидометр и топливомер перенесены левее.\n• Яркость фар увеличена на 30%, радиус на 25%.\n• Ночной доступ машин ДПС через шлагбаум, защита от закрытия над автомобилем.\n• Повреждения и ремонт девяти автомобилей, деформация панелей и раздельное скрытие повреждённых линз.\n• Повышено разрешение фотографического неба.\n\n0.6.6 — Звук, транспорт и полиция\n• Настройки громкости игры, голосов NPC (50% по умолчанию) и погоды.\n• Контекстные требования полиции.\n• Проверка препятствий инспектором и обход машин пешеходами.\n• Перенос АЗС и её интерактивных точек.\n• Коллизии и падение светофоров.\n• Усилено освещение мигалки ДПС.\n\n0.6.5 — Интерфейс и отдел полиции\n• Компактный баланс, кнопка инвентаря и уведомления о предметах.\n• Магнитный ключ для служебной двери и раздевалки, обновлены дверные проёмы и ограничения прохода.\n• Парковочные машины используют модель и оформление городского патруля.\n\n0.6.4 — Инвентарь и отдел полиции\n• Постоянный инвентарь с сохранением предметов.\n• Форма ДПС разрешает вход на служебную парковку без розыска.\n• Перенос парковки, исправление шлагбаума и освещение отдела.\n\n0.6.3 — Двигатель и столкновения\n• Ручной запуск и остановка двигателя со звуком стартера.\n• Без топлива двигатель не запускается.\n• Исправлено отталкивание автомобилей и воспроизведение гудка.\n• Светодиодная балка ДПС с двойными вспышками.\n• Диалоги прохожих и русские субтитры.\n• Посадка в свободную стоящую машину ДПС, три звезды розыска и отдельное управление мигалкой.\n• Закрытая парковка полиции, КПП, шлагбаум и две звезды за проникновение.\n\n0.6.2 — АЗС Лукойл\n• Красно-белая АЗС, магазин и кассиры.\n• Оплата топлива на кассе по номеру колонки.\n• Остаток оплаченных литров сохраняется.\n\n0.6.1 — Общественные работы\n• Сбор 10 предметов мусора вместо штрафа при нехватке денег.\n• Автосохранение задержания и прогресса.\n• Обозначенная дверь выхода из участка.\n\n0.6.0 — Вождение и повреждения\n• Кнопка заднего обзора при удержании.\n• Инерционное смещение припаркованных машин и сопротивление качению.\n• Реакция на наезд на инспектора без проверки взгляда; проверка ДТП рядом с патрульной машиной.\n• Увеличен расход топлива с учётом нагрузки.\n• Взвешенная стоимость ремонта, уменьшен урон и добавлен интервал между начислениями.\n\n0.5.9 — Автосервис, отдел полиции и коллизии ДПС\n• Перед переводом в камеру добавлена 1,8-секундная фаза задержания с наклоном персонажа и сообщением о наручниках.\n• Два дополнительных сотрудника перемещаются в закрытой зоне отдела и не выходят на улицу.\n• У шести автомобилей индивидуальные российские номера спереди и сзади.\n• При повреждении передней части последовательно отключаются фары, при повреждении задней — задние огни; ремонт восстанавливает освещение и разбитые стёкла.\n• Шесть индивидуальных синтезированных звуков двигателей с изменением тона от скорости и нагрузки.\n• Игра переименована в «Свой район».\n• Новая иконка приложения: российский двор, красный автомобиль и название игры.\n• Сидящий дежурный за открытым окном, закрытая служебная зона, железная дверь со считывателем, отдельный выход и интерьер приёмной.\n• Ремонт кузова за 100 ₽ за процент повреждений (минимум 300 ₽), восстановление деформаций без изменения топлива и цвета.\n• Интерьер автосервиса: верстак, инструментальные шкафы, стеллажи, канистры, колёса, домкрат и рабочее освещение; механик в синем комбинезоне.\n• Проверка габаритов всех машин с учётом их поворота и промежуточных положений патрульного автомобиля.\n\n0.5.8 — ДПС и гудок\n• Добавлена проверка препятствий при движении патрульной машины.\n• Инспектор учитывает коллизию собственного патрульного автомобиля при выходе и возвращении.\n• При отказе оплатить штраф инспектор остаётся у остановленного водителя, без повторного появления у патрульной машины.\n• Кнопка гудка слева от света, двухтональный автомобильный сигнал при удержании.\n• При новом запуске у каждого доступного автомобиля случайный остаток топлива от 5 до 45 л.\n\n0.5.7 — Коллизии столбов\n• Сбитые столбы больше не блокируют движение автомобиля и игрока. Падение, повреждение машины и штраф сохранены.\n• Инспектор обходит кузов автомобиля при проверке документов, подходит к водительской стороне.\n• Две отдельные фары, увеличены яркость и дальность света, улучшено ночное фоновое освещение.\n• Стрелочный топливомер с точным положением стрелки, округлённым остатком в литрах и красной зоной до 5 л.\n\n0.5.6 — Столбы и дежурный\n• Уличные фонарные столбы: столкновения пешком и на автомобиле, падение от сильного удара, повреждение машины. Лежащий столб остаётся препятствием.\n• Дежурный в форме за открытым окном участка, коллизия стойки и персонажа, спокойное покачивание.\n• После задержания штраф 1000 ₽ оплачивается у дежурного; выход до оплаты закрыт.\n\n0.5.5 — Интерфейс автомобиля\n• Спидометр и топливомер уменьшены на 20% и опущены к нижнему краю.\n\n0.5.4 — Проверки и штрафы ДПС\n• Разделены обычные проверки, штрафы и уголовный розыск.\n• Красный свет — 1000 ₽, ДТП — 500 ₽ при обнаружении полицией.\n• Встречная полоса без наказания.\n\n0.5.3 — Исправления инспектора и коллизий\n• Возвращена прежняя модель инспектора ДПС.\n• Добавлены границы инспектора для игрока и автомобиля.\n• Пересмотрены высоты опоры крыши и капота, сброс прыжка при посадке.\n\n0.5.2 — Коллизии и инспектор\n• Исправлено направление поворота колёс, расчёт приземления на автомобиль, добавлены границы пешеходов.\n• Синхронизация шагов инспектора с движением, единая модель при ходьбе и остановке.\n• Изменена ближняя плоскость камеры для уменьшения полос на текстурах.\n• Исправлен конфликт переменных при компиляции.\n\n0.5.1 — История версий\n• Добавлен журнал обновлений в настройках. Лицензии сохранены внутри журнала.\n\n0.5.0 — ДПС, автомобили и интерфейс\n• Проверка документов, отказ — две звезды, взятка 500 ₽.\n• Патрулирование 80/20, реакция на ДТП, скрытие инспектора при движении.\n• Конфискация оружия на уровне стрельбы, штраф 1000 ₽ при выходе из участка.\n• Габариты и стоп-сигналы, коррекция пересвета.\n• Меню с вкладками, большая карта, масштабирование, метки и упрощённый маршрут, пауза симуляции.\n• Детали камеры, лампа, лавка, окно дежурного.\n• Разделение обычной проверки и ареста, повреждения второй машины, отскок и смещение при ДТП.\n• Коррекция ночной видимости и устранение ошибочного уменьшения/проваливания персонажа.\n• Различия пропорций NPC, локальные деформации кузова, детализированное оружие, отдача, перезарядка и звук.\n• Гаражи, покраска за 100 ₽, минутный отсчёт розыска, задержание на 10 секунд.\n• Полноценные анимации, физика ДТП и визуальная конфискация ещё требуют доработки.\n\n0.4.1 — Управление и освещение\n• Плавный руль, крен и клевок кузова, сцепление ручника, сглаживание движений героя и дверей, настройка ночного света.\n\n0.4.0 — Расширение района\n• Квартиры, сохранения, магазины, пешеходы, обратная связь при вождении.\n• Исправления интерфейса автомобиля, освещения, оплаты топлива и дверей.\n• Текстурированные модели автомобилей и людей, PBR-материалы.\n\n0.2.0 — Городские механики\n• Погода, вождение, патрули, взаимодействия в городе.\n• Калибровка расхода топлива, безопасный запуск персонажа, дневное освещение, инспектор, работающие светофоры и детали фасадов.\n\n0.1–0.1.1 — Первые сборки\n• Российский двор, камеры и управление, нативный движок Filament.\n• Тестовый автомобиль, кнопки HUD, небо HDR, растительность, отражения и модели.\n• Исправления HUD, сборочной среды, фонового освещения и диагностики запуска; совместимый OpenGL ES и безопасное восстановление.")
             .setNeutralButton("Лицензии",(d,w)->new AlertDialog.Builder(this).setMessage(credits).setPositiveButton("Назад",(a,b)->showVersionHistory()).show())
             .setPositiveButton("Закрыть",null).show();
     }
@@ -3027,6 +3488,47 @@ public final class MainActivity extends Activity {
             p.setColor(on?0xeed68124:0xb9182024);c.drawCircle(x,y,dp(22),p);
             txt(c,label,x,y+dp(5),15,Color.WHITE,Paint.Align.CENTER);
         }
+        void speechBubble(Canvas canvas,float w,float h){
+            if(speechRemaining<=0 || spokenActor<0 || gameState[48]!=0)return;
+            int id=spokenActor;float x,z,y=2.35f;
+            if(id<4){x=npcX[id];z=npcZ[id];}
+            else if(id==4){x=gameState[64];z=gameState[65];}
+            else if(id==5){x=gameState[182];z=gameState[183];}
+            else if(id==6){x=gameState[327];z=gameState[328];}
+            else if(id==7){x=gameState[693];z=gameState[694];}
+            else if(id>=8&&id<=10){int k=267+(id-8)*6;x=gameState[k];z=gameState[k+1];y=2.05f;}
+            else if(id>=11&&id<=13){int k=192+(id-11)*3;x=gameState[k];z=gameState[k+1];y=2.05f;}
+            else if(id>=14&&id<20){int k=528+(id-14)*7;x=gameState[k+1];z=gameState[k+2];}
+            else return;
+            if(x< -900)return;
+            y+=groundHeight(x,z);
+            double ex=freeCam?freeX:gameState[5],ey=freeCam?freeY:gameState[6],ez=freeCam?freeZ:gameState[7];
+            double fx=freeCam?Math.sin(freeYaw)*Math.cos(freePitch):gameState[8]-ex;
+            double fy=freeCam?Math.sin(freePitch):gameState[9]-ey;
+            double fz=freeCam?-Math.cos(freeYaw)*Math.cos(freePitch):gameState[10]-ez;
+            double fl=Math.sqrt(fx*fx+fy*fy+fz*fz);if(fl<.01)return;
+            fx/=fl;fy/=fl;fz/=fl;double rl=Math.hypot(fx,fz);if(rl<.01)return;
+            double rx=-fz/rl,rz=fx/rl,ux=-rz*fy,uy=rz*fx-rx*fz,uz=rx*fy;
+            double dx=x-ex,dy=y-ey,dz=z-ez,depth=dx*fx+dy*fy+dz*fz;
+            if(depth<.6||depth>22)return;
+            double scale=h/(2*Math.tan(Math.toRadians(29)));
+            float sx=(float)(w/2+scale*(dx*rx+dz*rz)/depth);
+            float sy=(float)(h/2-scale*(dx*ux+dy*uy+dz*uz)/depth);
+            if(sx<0||sx>w||sy<dp(22)||sy>h)return;
+            float bw=dp(12),bh=dp(8);
+            p.setStyle(Paint.Style.FILL);p.setColor(0xeef2f3ef);
+            canvas.drawRoundRect(sx-bw,sy-bh*2,sx+bw,sy,dp(4),dp(4),p);
+            android.graphics.Path tail=new android.graphics.Path();
+            tail.moveTo(sx-dp(4),sy-dp(1));tail.lineTo(sx,sy+dp(4));tail.lineTo(sx+dp(3),sy-dp(1));tail.close();
+            canvas.drawPath(tail,p);
+            for(int i=0;i<3;i++){
+                p.setColor(((int)(speechAge*3)%3)==i?0xff41665c:0xff74827d);
+                canvas.drawCircle(sx+dp((i-1)*5),sy-bh,dp(1.5f),p);
+            }
+        }
+        String officerState(int state){
+            return state==1?"ПОСТ":state==3?"ОСТАНОВКА":state==4?"ВОЗВРАЩАЕТСЯ":"ПАТРУЛЬ";
+        }
         void worldLabel(Canvas c,float x,float y,float z,String label,float w,float h){
             if(gameState[48]!=0)return;
             double ex=freeCam?freeX:gameState[5],ey=freeCam?freeY:gameState[6],ez=freeCam?freeZ:gameState[7];
@@ -3055,11 +3557,11 @@ public final class MainActivity extends Activity {
         }
         void driveAxes(){moveX=(rightId>=0?1:0)-(leftId>=0?1:0);moveY=(gasId>=0?1:0)-(brakeId>=0?1:0);}
         void driveButton(Canvas c,float x,float y,String label,boolean held){
-            p.setColor(held?0xdd739a83:0xb9182024);c.drawCircle(x,y,dp(32),p);
+            p.setColor(held?0xdd739a83:0xb9182024);c.drawCircle(x,y,dp(carMode?36:32),p);
             txt(c,label,x,y+dp(5),12,Color.WHITE,Paint.Align.CENTER);
         }
         void doorButton(Canvas c,float x,float y,boolean open){
-            p.setColor(open?0xdd739a83:0xb9182024);c.drawCircle(x,y,dp(32),p);
+            p.setColor(open?0xdd739a83:0xb9182024);c.drawCircle(x,y,dp(35),p);
             p.setColor(Color.WHITE);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2.5f));
             float shift=open?dp(6):0;
             rect.set(x-dp(8)+shift,y-dp(15),x+dp(8)+shift,y+dp(3));
@@ -3173,15 +3675,27 @@ public final class MainActivity extends Activity {
                 if(flash>0)c.drawColor(((int)(150*flash)<<24)|0x00ffffff);
                 return;
             }
-            boolean post=gameState[23]==0 && gameState[27]%150<120;
-            if(gameState[64]>-900)worldLabel(c,gameState[64],2.15f,gameState[65],post?"ПОСТ":"ПАТРУЛЬ",w,h);
-            else worldLabel(c,gameState[20],2.25f,gameState[21],"ПАТРУЛЬ",w,h);
+            if(gameState[48]==0 && gameState[745]>=2 && gameState[745]<=3)
+                worldLabel(c,gameState[755],2.2f,gameState[756],"ПАССАЖИР",w,h);
+            if(gameState[713]>0){
+                String state=officerState((int)gameState[713]);
+                if(gameState[64]>-900)worldLabel(c,gameState[64],2.15f,gameState[65],state,w,h);
+                else worldLabel(c,gameState[20],2.25f,gameState[21],state,w,h);
+            }
             if(gameState[48]==0)worldLabel(c,gameState[182],2.15f,gameState[183],"ПОСТ",w,h);
-            if(gameState[374]<.5f){
-                if(gameState[330]>.5f)worldLabel(c,gameState[327],2.15f,gameState[328],"ПАТРУЛЬ",w,h);
-                else worldLabel(c,gameState[321],2.25f,gameState[322],"ПАТРУЛЬ",w,h);
+            if(gameState[714]>0){
+                String state=officerState((int)gameState[714]);
+                if(gameState[330]>.5f)worldLabel(c,gameState[327],2.15f,gameState[328],state,w,h);
+                else worldLabel(c,gameState[321],2.25f,gameState[322],state,w,h);
+            }
+            if(gameState[48]==0)worldLabel(c,gameState[693],2.15f,gameState[694],
+                gameState[715]==5?"ОГЛУШЁН":gameState[715]==3?"ПРОВЕРКА":gameState[715]==4?"ВОЗВРАЩАЕТСЯ":"ПОСТ",w,h);
+            for(int i=0;i<6;i++)if(gameState[400+i]>.5f){
+                int k=i<3?267+i*6:192+(i-3)*3;
+                worldLabel(c,gameState[k],2.25f,gameState[k+1],"ОСТАНОВЛЕН",w,h);
             }
 
+            speechBubble(c,w,h);
             if(gameState[48]==0)weatherLayer(c,w,h);
             if(freeCam){freeControls(c,w,h);return;}
             float baseX=dp(83),baseY=h-dp(82);
@@ -3203,6 +3717,18 @@ public final class MainActivity extends Activity {
                     txt(c,"★",sx,sy,19,(alpha<<24)|0x00ffd66b,Paint.Align.CENTER);c.restore();}
             }
             drawMap(c,dp(16),dp(92),dp(128),false);
+            if(gameState[48]==0){
+                round(c,dp(152),dp(92),dp(250),dp(128),dp(7),0xe035393b);
+                txt(c,gameState[759]>.5f?"ТАКСИ • СМЕНА":gameState[744]>0?"ТАКСИ • ПОЕЗДКА":"ТАКСИ",
+                    dp(201),dp(115),11,0xffffda70,Paint.Align.CENTER);
+                if(gameState[744]>0 || gameState[759]>.5f){
+                    String status=gameState[744]>0?(gameState[744]==1?"ПОДАЧА":gameState[744]==2?"НА МЕСТЕ":
+                        "В ПУТИ • "+Math.round(gameState[746])+" ₽"):
+                        gameState[745]==1?"НОВЫЙ ЗАКАЗ":gameState[745]>=2?"ЗАКАЗ":"СВОБОДЕН";
+                    round(c,dp(152),dp(131),dp(250),dp(153),dp(5),0xd52b3540);
+                    txt(c,status,dp(201),dp(146),10,Color.WHITE,Paint.Align.CENTER);
+                }
+            }
             round(c,w-dp(285),dp(59),w-dp(149),dp(88),dp(5),0xd9222925);
             txt(c,balanceText(),w-dp(158),dp(80),18,0xff83e582,Paint.Align.RIGHT);
             if(gameState[185]>0 && gameState[23]<.5f){
@@ -3249,18 +3775,15 @@ public final class MainActivity extends Activity {
             }
             if(carMode||nearCar){
                 round(c,w/2-dp(48),dp(13),w/2+dp(48),dp(54),dp(8),0xCF233C34);
-                txt(c,carMode?"ВЫЙТИ":"СЕСТЬ",w/2,dp(38),13,Color.WHITE,Paint.Align.CENTER);
-                int nearby=(int)gameState[243];
-                if(!carMode && nearby>=0 && !(nearby>=6&&nearby<9) && nearby!=27){
-                    round(c,w/2-dp(58),dp(58),w/2+dp(58),dp(85),dp(6),0xCF233C34);
-                    txt(c,"ПАССАЖИР",w/2,dp(77),11,Color.WHITE,Paint.Align.CENTER);
-                }
+                String[] seatLabels={"СЕСТЬ ЗА РУЛЬ","СЕСТЬ СПРАВА","СЗАДИ СЛЕВА","СЗАДИ СПРАВА"};
+                int seat=(int)gameState[710];
+                txt(c,carMode?"ВЫЙТИ":seat>=0&&seat<4?seatLabels[seat]:"СЕСТЬ",w/2,dp(38),11,Color.WHITE,Paint.Align.CENTER);
             }
             if(carMode && gameState[381]<.5f){
                 float sy=h-dp(66);
                 doorButton(c,w-dp(137),h-dp(218),gameState[241]<.5f);
                 driveButton(c,w-dp(128),dp(118),"ГУДОК",hornId>=0);
-                if((int)gameState[28]>=6&&(int)gameState[28]<=8)driveButton(c,w-dp(206),dp(118),"ДПС",gameState[141]>.5f);
+                if(((int)gameState[28]>=6&&(int)gameState[28]<=8)||(int)gameState[28]==27)driveButton(c,w-dp(206),dp(118),"ДПС",gameState[141]>.5f);
                 driveButton(c,w-dp(50),dp(118),headlight==0?"СВЕТ":headlight==1?"БЛИЖ.":"ДАЛЬН.",headlight>0);
                 round(c,w-dp(84),h-dp(252),w-dp(16),h-dp(184),dp(34),gameState[139]>.5f?0xdd287449:0xdd863b38);
                 txt(c,gameState[140]>0?"ПУСК":gameState[139]>.5f?"СТОП":"СТАРТ",w-dp(50),h-dp(213),12,Color.WHITE,Paint.Align.CENTER);
@@ -3328,9 +3851,22 @@ public final class MainActivity extends Activity {
             p.setColor(0xff88a396);c.drawCircle(47,-26,2.4f,p);
             p.setColor(0xff7aafdb);c.drawCircle(27,29,2.5f,p);
             p.setColor(0xffddddad);c.drawCircle(25,4.5f,2,p);c.drawCircle(-25,58,2,p);
+            if(gameState[894]>.5f){
+                p.setColor(0xffffcb48);c.drawCircle(gameState[748],gameState[749],2.2f,p);
+            }
+            if(gameState[745]>=1){
+                p.setColor(0xffffcb48);c.drawCircle(gameState[753],gameState[754],2.5f,p);
+                if(gameState[745]<=3)c.drawCircle(gameState[755],gameState[756],2.5f,p);
+            }
             p.setColor(0xffe6be65);c.drawCircle(gameState[20],gameState[21],2,p);
             p.setColor(0xffc7c7c7);for(int i=0;i<6;i++)c.drawCircle(gameState[29+i*3],gameState[30+i*3],1.2f,p);
             route(c);
+            if(gameState[744]>0&&!Float.isNaN(taxiTargetX)){
+                p.setColor(0xff74df9a);c.drawCircle(taxiTargetX,taxiTargetZ,2.4f,p);
+            }
+            if(large&&!Float.isNaN(destinationX)){
+                p.setColor(0xffb77cff);c.drawCircle(destinationX,destinationZ,2,p);
+            }
             c.translate(gameState[0],gameState[1]);c.rotate((float)Math.toDegrees(gameState[2]));
             Path arrow=mapArrow;arrow.rewind();arrow.moveTo(0,-4);arrow.lineTo(3,3);arrow.lineTo(0,1.5f);arrow.lineTo(-3,3);arrow.close();
             p.setColor(0xfff0d283);c.drawPath(arrow,p);c.restore();
@@ -3357,11 +3893,45 @@ public final class MainActivity extends Activity {
             android.widget.LinearLayout legend=new android.widget.LinearLayout(MainActivity.this);legend.setOrientation(1);legend.setPadding(8,8,8,8);root.addView(legend,new android.widget.LinearLayout.LayoutParams((int)dp(160),-1));
             String[] labels={"КАРТА РАЙОНА","Нажмите для маршрута","◆ Дом игрока","● АЗС","■ Магазины","■ Гараж","■ Полиция","● ДПС","▲ Игрок","● Маршрут"};
             for(String label:labels){android.widget.TextView t=new android.widget.TextView(MainActivity.this);t.setText(label);t.setTextColor(Color.WHITE);t.setTextSize(12);legend.addView(t);}
+            menuItem(legend,"Выбрать место",()->{
+                String[] names={"Отдел полиции","АЗС","Гараж","Магазин у АЗС","Магазин на юге"};
+                float[][] points={{-46,55},{47,-26},{30,38},{25,4.5f},{-25,58}};
+                new AlertDialog.Builder(MainActivity.this).setTitle("Пункт назначения").setItems(names,(d,i)->{
+                    destinationX=points[i][0];destinationZ=points[i][1];map.invalidate();
+                }).show();
+            });
+            menuItem(legend,"Такси • выбранная точка",()->{
+                if(Float.isNaN(destinationX)){saveMessage="Сначала нажмите на карту";saveMessageTime=3;return;}
+                int command=(int)gameState[744]>=3?9:0;
+                float tx=destinationX,tz=destinationZ;
+                int quote=nativeGame==0?-1:nativeTaxiQuote(nativeGame,command,tx,tz);
+                if(quote<0){new AlertDialog.Builder(MainActivity.this).setTitle("Такси")
+                    .setMessage("Выберите точку ближе к дороге или дождитесь свободного такси.")
+                    .setPositiveButton("Понятно",null).show();return;}
+                new AlertDialog.Builder(MainActivity.this).setTitle(command==0?"Вызвать такси":"Изменить пункт")
+                    .setMessage("Ориентировочная стоимость • "+quote+" ₽")
+                    .setPositiveButton("Подтвердить",(d,w)->{
+                        if(taxiAction(command,tx,tz)){
+                            taxiTargetX=tx;taxiTargetZ=tz;destinationX=destinationZ=Float.NaN;dialog.dismiss();
+                        }
+                    }).setNegativeButton("Назад",null).show();
+            });
+            menuItem(legend,"Такси • управление",()->{dialog.dismiss();showTaxiMenu();});
             menuItem(legend,"Сбросить маршрут",()->{destinationX=destinationZ=Float.NaN;map.invalidate();});
             menuItem(legend,"Закрыть",dialog::dismiss);
             dialog.setContentView(root);overlayOpen=true;dialog.setOnDismissListener(d->{overlayOpen=false;immersive();});dialog.show();if(dialog.getWindow()!=null){dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);dialog.getWindow().setLayout(-1,-1);}
         }
         void route(Canvas c){
+            if(gameState[48]>0)return;
+            int n=(int)gameState[760];
+            if(n>=2 && n<=64){
+                Path path=mapRoute;path.rewind();path.moveTo(gameState[761],gameState[762]);
+                for(int i=1;i<n;i++)path.lineTo(gameState[761+2*i],gameState[762+2*i]);
+                p.setColor(0xffffcb48);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.2f);
+                p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);c.drawPath(path,p);
+                p.setStyle(Paint.Style.FILL);c.drawCircle(gameState[759+2*n],gameState[760+2*n],2.4f,p);
+                return;
+            }
             if(Float.isNaN(destinationX))return;
             float x=gameState[0],z=gameState[1],tx=destinationX,tz=destinationZ;
             if(gameState[48]>0)return;
@@ -3430,13 +4000,6 @@ public final class MainActivity extends Activity {
                     if(Math.abs(y-(h-dp(69)))<dp(35)){fireHeld=true;fireId=id;return true;}
                     if(Math.abs(y-(h-dp(150)))<dp(35)&&reserveAmmo>0&&reloadRemaining<=0){reloadRemaining=1.8f;return true;}
                 }
-                if(!carMode && nearCar && Math.abs(x-w/2)<dp(60) && y>=dp(58)&&y<=dp(85)){
-                    new AlertDialog.Builder(MainActivity.this).setTitle("Место пассажира")
-                        .setItems(new String[]{"Спереди справа","Сзади слева","Сзади справа"},(dialog,which)->{
-                            if(nativeGame!=0 && nativeVehicleService(nativeGame,which+2))toggleCar=true;
-                        }).show();
-                    return true;
-                }
                 if(carMode && gameState[381]>.5f){
                     if(y<dp(70)&&x>w-dp(150)){third=!third;performClick();return true;}
                     if(y<dp(70)&&x>w-dp(75)){menu();return true;}
@@ -3450,18 +4013,19 @@ public final class MainActivity extends Activity {
                 }
                 if(y<dp(70)&&x>w-dp(75)){menu();return true;}
                 if(x>=dp(16)&&x<=dp(144)&&y>=dp(92)&&y<=dp(220)){showMap();return true;}
+                if(gameState[48]==0&&x>=dp(152)&&x<=dp(250)&&y>=dp(92)&&y<=dp(128)){showTaxiMenu();return true;}
                 if(Math.abs(x-w/2)<dp(48)&&y>=dp(58)&&y<=dp(85)){rearId=id;return true;}
                 if(conversationTarget()>=0&&Math.abs(x-w/2)<dp(72)&&y>=dp(talkButtonTop())&&y<=dp(talkButtonTop()+36)){openConversation();return true;}
                 if((gameState[49]>0||gameState[130]>0||gameState[131]>0||nearChiefKeys()||nearLocker()||nearUniform()||nearDpsId()||nearBaton())&&Math.abs(x-actionCenter(w))<dp(76)&&y>=dp(91)&&y<=dp(131)){interact();return true;}
                 if(gameState[25]>.5f&&y>=dp(91)&&y<=dp(131)&&Math.abs(x-actionCenter(w))<dp(62)){fuelId=id;refueling=true;return true;}
-                if(carMode&&(int)gameState[28]>=6&&(int)gameState[28]<=8&&Math.abs(x-(w-dp(206)))<dp(35)&&Math.abs(y-dp(118))<dp(35)){actionFlags|=2097152;invalidate();return true;}
+                if(carMode&&(((int)gameState[28]>=6&&(int)gameState[28]<=8)||(int)gameState[28]==27)&&Math.abs(x-(w-dp(206)))<dp(35)&&Math.abs(y-dp(118))<dp(35)){actionFlags|=2097152;invalidate();return true;}
                 if(carMode&&Math.abs(x-(w-dp(128)))<dp(35)&&Math.abs(y-dp(118))<dp(35)){if(hornId==-1){hornId=id;startHorn();}invalidate();return true;}
                 if((carMode||weapon==4)&&x>w-dp(90)&&Math.abs(y-dp(118))<dp(35)){
                     if(carMode)nativeCheat(nativeGame,6,0);else if(weapon==4)flashlight=!flashlight;
                     return true;
                 }
-                if(carMode&&Math.hypot(x-(w-dp(137)),y-(h-dp(218)))<dp(34)){actionFlags|=536870912;invalidate();return true;}
-                if(carMode&&Math.abs(x-(w-dp(50)))<dp(34)&&Math.abs(y-(h-dp(218)))<dp(34)){actionFlags|=1048576;return true;}
+                if(carMode&&Math.hypot(x-(w-dp(137)),y-(h-dp(218)))<dp(37)){actionFlags|=536870912;invalidate();return true;}
+                if(carMode&&Math.abs(x-(w-dp(50)))<dp(34)&&Math.abs(y-(h-dp(218)))<dp(37)){actionFlags|=1048576;return true;}
                 if(carMode&&Math.abs(x-(w-dp(50)))<dp(38)&&Math.abs(y-(h-dp(150)))<dp(38)){handId=id;handbrake=true;return true;}
                 if(y<dp(70)&&x>w-dp(150)){third=!third;performClick();return true;}
                 if((carMode||nearCar)&&y<dp(55)&&Math.abs(x-w/2)<dp(53)){toggleCar=true;return true;}

@@ -2,7 +2,7 @@ name: Android ARM64 APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, "build/**"]
 permissions:
   contents: write
 jobs:
@@ -23,8 +23,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: Verify station checks and driver reactions
+        run: g++ -std=c++20 -O2 tools/test_station_social.cpp -o /tmp/test-social && /tmp/test-social
+      - name: Verify pedestrian collisions
+        run: g++ -std=c++20 -O2 tools/test_person_collision.cpp -o /tmp/test-person && /tmp/test-person
+      - name: Verify door transfers
+        run: g++ -std=c++20 -O2 tools/test_vehicle_people.cpp -o /tmp/test-people && /tmp/test-people
       - name: Verify city life and traffic transitions
         run: g++ -std=c++20 -O2 -Wall -Wextra tools/test_city_life.cpp -o /tmp/test-city-life && /tmp/test-city-life
+      - name: Verify taxi fares and road geometry
+        run: g++ -std=c++20 -O2 -Wall -Wextra tools/test_taxi.cpp -o /tmp/test-taxi && /tmp/test-taxi
       - name: Verify patrol dispatch and seating
         run: g++ -std=c++20 -O2 -Wall -Wextra tools/test_patrol_dispatch.cpp -o /tmp/test-dispatch && /tmp/test-dispatch
       - name: Verify vehicle surfaces and traffic scenarios
@@ -47,9 +55,13 @@ jobs:
           java -cp /tmp/audio-check ru.district.game.EngineAudioChecks
       - name: Prepare offline scene
         run: |
-          python3 -m pip install --break-system-packages pillow
-          python3 tools/build_scene.py --download
+          python3 -m pip install --break-system-packages pillow numpy
+          export OPENBLAS_NUM_THREADS=1
+          python3 tools/prepare_environment.py
+          python3 tools/build_scene.py
           python3 tools/check_scene.py
+          python3 -m unittest discover -s tools -p 'test_*.py'
+          python3 tools/check_vehicle_asset.py tools/assets/polo_taxi.glb.gz
           python3 - <<'PY'
           import gzip, struct, json
           b=gzip.open('tools/assets/sedan.glb.gz','rb').read()
@@ -68,37 +80,35 @@ jobs:
           import os
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(report+'\n')
           PY
-      - name: Generate photographic sky and reflections
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Verify environment assets
         run: |
-          test -s tools/cache/sky.hdr
-          mkdir -p /tmp/filament-tools
-          url="$(gh api repos/google/filament/releases/tags/v1.66.0 --jq '.assets[] | select(.name | test("^filament-v[0-9.]+-linux[.]tgz$")) | .browser_download_url' | head -1)"
-          test -n "$url"
-          curl --retry 2 -fL "$url" -o /tmp/filament-tools/toolkit.tgz
-          tar -xzf /tmp/filament-tools/toolkit.tgz -C /tmp/filament-tools
-          cmgen="$(find /tmp/filament-tools -type f -name cmgen | head -1)"
-          test -n "$cmgen"
-          "$cmgen" -f ktx -s 512 -x app/src/main/assets tools/cache/sky.hdr
           test -s app/src/main/assets/assets_ibl.ktx
           test -s app/src/main/assets/assets_skybox.ktx
-          ls -lh app/src/main/assets/*.ktx
+          test -s app/src/main/assets/loading_art.jpg
       - name: Build APK
         run: gradle --no-daemon :app:assembleDebug --stacktrace
+      - name: Read game version
+        run: |
+          echo "GAME_VERSION=$(sed -n 's/.*versionName "\([^"]*\)".*/\1/p' app/build.gradle | head -1)" >> "$GITHUB_ENV"
       - name: Verify APK ABI and payload
         run: |
           unzip -t app/build/outputs/apk/debug/app-debug.apk
           unzip -l app/build/outputs/apk/debug/app-debug.apk > /tmp/apk-contents.txt
           for item in lib/arm64-v8a/libdistrict.so lib/arm64-v8a/libfilament-jni.so assets/district0.glb assets/district1.glb assets/district2.glb assets/colliders.bin assets/loading_art.jpg assets/assets_ibl.ktx assets/assets_skybox.ktx; do grep -F "$item" /tmp/apk-contents.txt; done
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/Svoy-Rayon-0.7.54-arm64.apk
-          (cd dist && zip -j Svoy-Rayon-0.7.54-arm64.zip Svoy-Rayon-0.7.54-arm64.apk)
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Svoy-Rayon-${GAME_VERSION}-arm64.apk
+          (cd dist && zip -j Svoy-Rayon-${GAME_VERSION}-arm64.zip Svoy-Rayon-${GAME_VERSION}-arm64.apk)
           sha256sum dist/*.apk dist/*.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: District-Android-ARM64
-          path: dist/*
+          name: District-APK
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: District-ZIP
+          path: dist/*.zip
           if-no-files-found: error
           retention-days: 7
       - name: Publish APK
@@ -107,5 +117,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="prototype-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" dist/Svoy-Rayon-0.7.54-arm64.apk dist/Svoy-Rayon-0.7.54-arm64.zip --title "Свой район 0.7.54 • build ${GITHUB_RUN_NUMBER}" --notes "ARM64 Android offline test build. Native C++20 logic, Filament OpenGL." --prerelease --target "$GITHUB_SHA"
+          gh release create "$tag" dist/Svoy-Rayon-${GAME_VERSION}-arm64.apk dist/Svoy-Rayon-${GAME_VERSION}-arm64.zip --title "Свой район ${GAME_VERSION} • build ${GITHUB_RUN_NUMBER}" --notes "ARM64 Android test build." --prerelease --target "$GITHUB_SHA"
 
