@@ -76,13 +76,15 @@ struct RoadAvoidance {
         else return clear(q,a);
     }
     template<class Path,class Clear>
-    float safeSpeed(Path path,Clear clear,float s,float desired,float dt){
+    float safeSpeed(Path path,Clear clear,float s,float desired,float dt,float horizon=INFINITY){
         planTimer-=dt;
-        if(planTimer<=0){planTimer=.12f;plan(path,clear,s,.12f);}
+        if(planTimer<=0){planTimer=.12f;plan(path,clear,s,.12f,horizon);}
         scanTimer-=dt;
         if(scanTimer<=0){
             scanTimer=.12f;speedCap=100;
-            for(float d:{.5f,1.5f,3.f,5.f,8.f,12.f,17.f,24.f}){
+            for(float probe:{.5f,1.5f,3.f,5.f,8.f,12.f,17.f,24.f}){
+                if(horizon<=.001f)break;
+                float d=std::min(probe,horizon);
                 float off=offset+std::clamp(side-offset,-lateralRate*d,lateralRate*d);
                 auto q=point(path,s+d,off);
                 float before=offset+std::clamp(side-offset,-lateralRate*std::max(0.f,d-.3f),lateralRate*std::max(0.f,d-.3f));
@@ -98,7 +100,7 @@ struct RoadAvoidance {
         return std::min(desired,speedCap);
     }
     template<class Path,class Clear>
-    void plan(Path path,Clear clear,float s,float dt){
+    void plan(Path path,Clear clear,float s,float dt,float horizon=INFINITY){
         auto lateral=[&](float d,float target){
             return offset+std::clamp(target-offset,-lateralRate*d,lateralRate*d);
         };
@@ -109,7 +111,7 @@ struct RoadAvoidance {
             return clearAt(clear,point(path,s+d,off),a,d/5.5f);
         };
         bool blocked=false;
-        for(float d=4.f;d<=22.f;d+=2.f)if(!fits(d,0)){blocked=true;break;}
+        for(float d=4.f;d<=std::min(22.f,horizon);d+=2.f)if(!fits(d,0)){blocked=true;break;}
         if(blocked){
             clearTime=0;blockedTime+=dt;
             auto f=cityUnit(path(s+.4f)-path(s-.4f));
@@ -119,7 +121,7 @@ struct RoadAvoidance {
                 // Start planning well before braking distance. Check the
                 // entire swept lane change, including the angled footprint.
                 bool ok=true;
-                for(float d=.75f;d<=20.f;d+=.75f){
+                for(float d=.75f;d<=std::min(20.f,horizon);d+=.75f){
                     if(!passingAllowed(path(s+d),f) || !fits(d,-3.1f)){ok=false;break;}
                 }
                 if(ok)side=-3.1f;
@@ -128,7 +130,7 @@ struct RoadAvoidance {
             blockedTime=0;
             if(side!=0 && (clearTime+=dt)>1.2f){
                 bool ok=true;
-                for(float d=.75f;d<=12.f;d+=.75f){
+                for(float d=.75f;d<=std::min(12.f,horizon);d+=.75f){
                     if(!fits(d,0)){ok=false;break;}
                 }
                 if(ok)side=0;
@@ -159,10 +161,10 @@ struct CityLife {
     enum Mode {ToCar,Board,Merge,Drive,Park,Unboard,ToShop,Shop,FromShop,StopWait,Escort,InPatrol,StationWalk,Processing,ReturnWalk,TowWait,Towed,Impound,NpcHeld};
     enum PoliceMode {Patrol,Chase,Approach,EscortBack,Transport,Station,ReturnPatrol};
     struct Car {CityPoint pos;float yaw=0,s=0,speed=0,progress=0,phase=0,timer=0,join=0,exit=0,blocked=0;
-        float bend=2.f;int slot=0,dest=0;Mode mode=ToCar;bool offender=false,damaged=false,bag=false,passenger=false,taken=false,yielding=false;double fuel=35;
+        float bend=2.f;int slot=0,dest=0;Mode mode=ToCar;bool offender=false,damaged=false,bag=false,passenger=false,taken=false,yielding=false,external=false;double fuel=35;
         std::vector<CityPoint> foot;int footNext=0;RoadAvoidance avoidance;
         std::vector<CityPoint> companionRoute;int companionNext=0;bool companionActive=false;};
-    struct Person {CityPoint pos;float yaw=0,phase=0;int visible=1,seat=0;}; // 0 hidden, 1 outside, 2 shop, 3 seated
+    struct Person {CityPoint pos;float yaw=0,phase=0,blend=0;int visible=1,seat=0;}; // 4 is crossing the door
     CityRoad road;
     std::array<CityPoint,Slots> slots={CityPoint{9.5f,5}, {9.5f,24},{9.5f,44},
                                       {-9.5f,5},{-9.5f,20},{-9.5f,34},{30,45}};
@@ -199,11 +201,12 @@ struct CityLife {
             c.mode==Unboard || c.mode==ToShop || c.mode==Shop || c.mode==FromShop ||
             c.mode==ReturnWalk || c.mode==Impound;
     }
-    void take(int i){
+    void take(int i,bool defer=false){
         auto &c=cars[i];if(c.taken)return;c.companionActive=false;
         c.taken=true;c.offender=false;c.speed=0;
         if(caseCar==i){caseCar=-1;policeMode=ReturnPatrol;}
         auto &person=people[2*i];
+        if(defer){c.external=true;person.visible=0;people[2*i+1].visible=0;return;}
         if(person.visible==2){c.mode=Shop;c.timer=0;return;}
         if(person.visible==3||person.visible==0){
             auto offset=driverDoorOffset(c.yaw);
@@ -291,6 +294,11 @@ struct CityLife {
     }
     template<class Clear> bool companionDoorStep(int i,bool boarding,float dt,Clear clear){
         auto &c=cars[i];auto &b=people[2*i+1];int seat=b.seat;
+        if(!boarding && b.blend>0){
+            b.blend=std::max(0.f,b.blend-dt/.75f);
+            b.visible=b.blend>0?4:1;
+            if(b.blend>0)return false;
+        }
         if(!c.companionActive){
             c.companionActive=true;c.companionNext=0;
             CityPoint center=slotPos(c.slot),right={std::cos(slotYaw(c.slot)),std::sin(slotYaw(c.slot))};
@@ -306,7 +314,11 @@ struct CityLife {
             if(!boarding)std::reverse(c.companionRoute.begin(),c.companionRoute.end());
             b.pos=c.companionRoute.front();b.visible=1;
         }
-        if(c.companionNext>=int(c.companionRoute.size()))return true;
+        if(c.companionNext>=int(c.companionRoute.size())){
+            if(!boarding)return true;
+            b.blend=std::min(1.f,b.blend+dt/.75f);b.visible=b.blend>=1?3:4;
+            return b.blend>=1;
+        }
         CityPoint q=b.pos;float a=b.yaw;
         bool done=move(q,c.companionRoute[c.companionNext],dt*1.55f,a);
         if(clear(q,i,false,a)){b.pos=q;b.yaw=a;b.phase+=dt*8;if(done)c.companionNext++;}
@@ -337,6 +349,7 @@ struct CityLife {
         clock+=dt;reportCooldown=std::max(0.f,reportCooldown-dt);
         for(int i=0;i<N;i++){
             auto &c=cars[i];auto &p=people[2*i];
+            if(c.external)continue;
             if(c.taken){
                 if(c.mode==ToShop){
                     p.visible=1;
@@ -354,14 +367,16 @@ struct CityLife {
                 p.pos=door(c.slot);p.yaw=c.yaw;
                 if(c.passenger && !companionDoorStep(i,true,dt,clear))break;
                 c.timer+=dt;
-                if(c.timer>.85f){c.timer=.85f;
+                p.blend=std::clamp((c.timer-.32f)/.53f,0.f,1.f);
+                if(p.blend>0)p.visible=4;
+                if(c.timer>1.39f){c.timer=1.39f;
                     if(c.dest==c.slot || c.dest<0)c.dest=chooseSlot(i);
                     if(c.dest<0){c.mode=Unboard;c.timer=0;}
                     else {
                         c.blocked+=dt;
                         if(c.blocked>=.5f){
                             c.blocked=0;
-                            if(startMerge(i,clear)){p.visible=3;c.offender=random()<.22f;c.bag=false;
+                            if(startMerge(i,clear)){p.visible=3;p.blend=1;c.offender=random()<.22f;c.bag=false;
                                 c.companionActive=false;}
                         }
                     }
@@ -421,10 +436,12 @@ struct CityLife {
                 p.visible=3;c.timer+=dt;
                 if(caseCar!=i && c.timer>1){c.mode=Unboard;c.timer=0;}break;
             case Unboard:
-                p.visible=1;
+                p.blend=std::clamp(1.f-std::max(0.f,c.timer-.32f)/.75f,0.f,1.f);
+                p.visible=p.blend>0?4:1;
                 p.pos=door(c.slot);p.yaw=cityYaw(CityPoint{25-p.pos.x,5.1f-p.pos.z});
+                c.timer+=dt;
                 if(c.passenger && !companionDoorStep(i,false,dt,clear))break;
-                c.timer+=dt;if(c.timer>.85f){c.mode=ToShop;c.timer=0;c.companionActive=false;shopRoute(i,false);}break;
+                if(c.timer>1.39f){c.mode=ToShop;c.timer=0;c.companionActive=false;shopRoute(i,false);}break;
             case ToShop:
                 p.visible=1;
                 if(footStep(i,dt,clear)){c.mode=Shop;c.timer=0;p.pos={150,3};p.visible=2;c.foot={{150,3},{150,0}};c.footNext=0;}break;
