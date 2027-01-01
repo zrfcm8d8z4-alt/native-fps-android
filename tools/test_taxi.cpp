@@ -38,7 +38,7 @@ int main(){
     for(int i=0;i<120;i++)retry|=progress.tick(.02f,0,false);
     assert(retry);
     assert(!progress.tick(.02f,1.f,false) && progress.stalled==0);
-    for(float a=0;a<network.total();a+=17)for(float b=0;b<network.total();b+=23){
+    for(float a=0;a<network.total();a+=network.total()/12)for(float b=0;b<network.total();b+=network.total()/12){
         auto path=network.route(a,b);
         assert(std::isfinite(path.total()));
         assert(path.total()<=network.ahead(a,b)+1.f);

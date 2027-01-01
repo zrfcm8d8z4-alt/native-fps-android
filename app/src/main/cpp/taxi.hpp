@@ -1,5 +1,6 @@
 #pragma once
 #include "city_life.hpp"
+#include "world_layout.hpp"
 #include <utility>
 
 namespace district {
@@ -27,6 +28,34 @@ struct TaxiPath {
         return at(d);
     }
 };
+// Follow the district tree in both directions. Each corner follows the
+// right-hand lane and dead ends use a low-speed semicircular turn.
+inline std::vector<CityPoint> districtExcursion(){
+    std::vector<CityPoint> centers={{-52,-14}};
+    auto center=[](int i){auto t=worldTiles[i];return CityPoint{t.x*140.f,t.z*140.f-14};};
+    auto visit=[&](auto &&self,int i)->void{
+        for(int j=1;j<int(worldTiles.size());j++)if(worldTiles[j].parent==i){
+            centers.push_back(center(j));self(self,j);
+            centers.push_back(i==0?CityPoint{-52,-14}:center(i));
+        }
+    };
+    visit(visit,0);
+    std::vector<CityPoint> result;
+    auto right=[](CityPoint u){return CityPoint{-u.z,u.x};};
+    for(size_t i=0;i<centers.size();i++){
+        auto p=centers[i];
+        if(i==0){auto u=cityUnit(centers[1]-p);result.push_back(p+right(u)*2.35f);continue;}
+        auto u=cityUnit(p-centers[i-1]);
+        if(i+1==centers.size()){result.push_back(p+right(u)*2.35f);continue;}
+        auto v=cityUnit(centers[i+1]-p);
+        float dot=u.x*v.x+u.z*v.z;
+        if(dot<-.9f){
+            for(int k=0;k<=12;k++){float a=3.1415926536f*k/12;
+                result.push_back(p+right(u)*(2.35f*std::cos(a))+u*(2.35f*std::sin(a)));}
+        }else result.push_back(p+(right(u)+right(v))*(2.35f/std::max(.1f,1+dot)));
+    }
+    return result;
+}
 // A closed right-hand circuit covering both cross streets and the roundabout.
 // It is independent of the shorter circuit used by ordinary city residents.
 struct TaxiRoad : CityRoad {
@@ -41,8 +70,9 @@ struct TaxiRoad : CityRoad {
             corners.push_back({11.3f*std::cos(a),-45.f+11.3f*std::sin(a)});
         }
         for(CityPoint q:std::vector<CityPoint>{
-            {-2.35f,-33.5f},{-2.35f,-16.35f},{-48,-16.35f},{-53,-16.35f},
-            {-55.3f,-14},{-53,-11.65f},{-48,-11.65f},{48,-11.65f},
+            {-2.35f,-33.5f},{-2.35f,-16.35f},{-48,-16.35f}})corners.push_back(q);
+        for(auto q:districtExcursion())corners.push_back(q);
+        for(CityPoint q:std::vector<CityPoint>{{-48,-11.65f},{48,-11.65f},
             {53,-11.65f},{55.3f,-14},{53,-16.35f},{48,-16.35f},
             {-2.35f,-16.35f},{-2.35f,48.65f},{-48,48.65f},{-53,48.65f},
             {-55.3f,51},{-53,53.35f},{-48,53.35f},{48,53.35f},
@@ -58,7 +88,9 @@ struct TaxiRoad : CityRoad {
         add(p.front());
         // Connect approaches at the two intersections. Each connector starts
         // and ends on the circuit with matching travel directions.
-        for(CityPoint center:std::vector<CityPoint>{{0,-14},{0,51}}){
+        std::vector<CityPoint> junctions={{0,-14},{0,51}};
+        for(size_t i=1;i<worldTiles.size();i++)junctions.push_back({worldTiles[i].x*140.f,worldTiles[i].z*140.f-14});
+        for(CityPoint center:junctions){
             std::vector<std::pair<float,float>> passages;
             float begin=-1;
             for(float d=0;d<total();d+=.25f){
@@ -72,9 +104,9 @@ struct TaxiRoad : CityRoad {
                 auto a=at(entry),b=at(exit),u=tangent(entry),v=tangent(exit);
                 float dot=u.x*v.x+u.z*v.z;
                 float distance=cityLength(b-a);
-                if(dot<-.85f || distance<2.f || distance>18.f)continue;
+                if(distance<2.f || distance>22.f || (dot<-.85f && cityLength(center)<60.f))continue;
                 if(dot>.9f && std::abs((b.x-a.x)*u.z-(b.z-a.z)*u.x)>1.5f)continue;
-                float h=std::clamp(distance*.42f,2.f,8.f);
+                float h=dot<-.85f?10.f:std::clamp(distance*.42f,2.f,10.f);
                 Link link;link.entry=entry;link.exit=exit;
                 for(int k=0;k<=24;k++){
                     float t=k/24.f;

@@ -19,6 +19,7 @@
 #include <Jolt/Physics/Collision/CastResult.h>
 #include <Recast.h>
 #include "controls.hpp"
+#include "world_layout.hpp"
 #include "street_poles.hpp"
 #include "station.hpp"
 #include "walk_grid.hpp"
@@ -370,7 +371,7 @@ struct Game {
             bool vehicle=std::abs(boxes[i]+9.4f)<.01f && std::abs(boxes[i+2]-6.f)<.01f;
             for(const auto &car:cars)if(std::abs(boxes[i]-car.x)<.01f && std::abs(boxes[i+2]-car.z)<.01f)vehicle=true;
             if(!vehicle && boxes[i+1]+boxes[i+4]*.5f>0 && boxes[i+1]+boxes[i+4]*.5f<=.65f && boxes[i+1]-boxes[i+4]*.5f<.45f)walkSurfaces.push_back({boxes[i],boxes[i+2],boxes[i+3]*.5f,boxes[i+5]*.5f,boxes[i+1]+boxes[i+4]*.5f});
-            if(!(boxes[i]==-61 && boxes[i+2]==54 && boxes[i+4]<.3f) && !vehicle && boxes[i+1]+boxes[i+4]*.5f>.65f && boxes[i+1]-boxes[i+4]*.5f<1.6f && std::abs(boxes[i])<80)policeObstacles.push_back({boxes[i],boxes[i+2],boxes[i+3]*.5f,boxes[i+5]*.5f});
+            if(!(boxes[i]==-61 && boxes[i+2]==54 && boxes[i+4]<.3f) && !vehicle && boxes[i+1]+boxes[i+4]*.5f>.65f && boxes[i+1]-boxes[i+4]*.5f<1.6f && district::worldInside(boxes[i],boxes[i+2],0))policeObstacles.push_back({boxes[i],boxes[i+2],boxes[i+3]*.5f,boxes[i+5]*.5f});
             if(boxes[i]==-61 && boxes[i+2]==54 && boxes[i+3]>4 && boxes[i+4]<.3f){yardGateBody=id;hasYardGate=true;}
             if(boxes[i]==30 && boxes[i+2]==42 && boxes[i+4]>3){gateBody=id;hasGate=true;}
             for(int k=0;k<carCount;k++)if(std::abs(boxes[i]-cars[k].x)<.01f && std::abs(boxes[i+2]-cars[k].z)<.01f && boxes[i+3]>1.5f && boxes[i+5]>3.f){
@@ -1268,7 +1269,7 @@ struct Game {
                 if(!teleportStaffOpen && x>185 && ((z<3.75f)!=(pz<3.75f)))return false;
             }
         }else{
-            if(std::abs(px)>68.5f||std::abs(pz)>68.5f||!pedestrianClear(px,pz))return false;
+            if(!district::worldInside(px,pz,.5f)||!pedestrianClear(px,pz))return false;
             if(std::hypot(px-policeX,pz-policeZ)<2.7f)return false;
             if(inCar&&std::hypot(px-carX,pz-carZ)<2.8f)return false;
             if(officerVisible()&&std::hypot(px-officerX,pz-officerZ)<.75f)return false;
@@ -1455,7 +1456,7 @@ struct Game {
     }
     bool policeClear(float px,float pz,float angle,int ignore=6,bool includeCity=true,float future=0) const {
         if(includeCity && city.overlap({px,pz},true,angle,ignore==27?-1:ignore>=24?ignore-24:(inCar&&activeCar>=24)?activeCar-24:-2,future))return false;
-        if(std::abs(px)>65 || std::abs(pz)>65)return false;
+        if(!district::worldInside(px,pz,3.f))return false;
         float sx=std::sin(angle),sz=-std::cos(angle),rx=std::cos(angle),rz=std::sin(angle);
         auto overlaps=[&](float bx,float bz,float hw,float hl){
             float dx=bx-px,dz=bz-pz;
@@ -1619,7 +1620,7 @@ struct Game {
     bool walkClear(float xx,float zz,bool includeCity=true,bool skipStation=false) const {
         if(!skipStation && stationFall<=0 && grabbed!=43 && std::hypot(xx-stationX,zz-stationZ)<.64f)return false;
         if(includeCity && city.overlap({xx,zz},false,0,-2))return false;
-        if(std::abs(xx)>69 || std::abs(zz)>69 || !pedestrianClear(xx,zz))return false;
+        if(!district::worldInside(xx,zz,.5f) || !pedestrianClear(xx,zz))return false;
         if(!inCar && !interior && std::hypot(xx-x,zz-z)<.62f)return false;
         float dx=xx-policeX,dz=zz-policeZ;
         if(std::abs(dx*std::cos(policeYaw)+dz*std::sin(policeYaw))<1.25f &&
@@ -1756,9 +1757,13 @@ struct Game {
     district::RoadAvoidance trafficAvoid[3]{};
     int trafficRoute[3]{};
     const TrafficPath &trafficPath()const{static const TrafficPath path;return path;}
-    const TrafficPath &trafficPathFor(int i)const{
-        static const TrafficPath cross(true);
-        return trafficRoute[i]?cross:trafficPath();
+    const TrafficPath &trafficPathFor(int)const{
+        static const TrafficPath wide=[this]{
+            TrafficPath p;p.points.clear();p.length.clear();
+            for(auto q:taxi.road.p){p.points.emplace_back(q.x,q.z);}
+            p.length=taxi.road.s;return p;
+        }();
+        return wide;
     }
     TrafficPoint trafficLanePose(TrafficPoint p)const{return p;}
     TrafficPoint trafficAt(int i,float future)const{
@@ -2975,8 +2980,8 @@ struct Game {
             contact=district::patrolCarResponder(vehicleContact,streetStaffed,cityStaffed);
         }
         float oldX=carX,oldZ=carZ;
-        carX=std::clamp(carX+forwardX*distance*fraction,-68.5f,68.5f);
-        carZ=std::clamp(carZ+forwardZ*distance*fraction,-68.5f,68.5f);
+        float move= district::worldMove(carX,carZ,forwardX*distance*fraction,forwardZ*distance*fraction,2.7f);
+        carX+=forwardX*distance*fraction*move;carZ+=forwardZ*distance*fraction*move;
         if(fraction<.6f||hitPerson||hitVehicle){
             impact=std::abs(carVelocity);
             if(contact!=Responder::None && impact>.5f && impactCooldown<=0)reportViolation(impact>5.f?2:1,contact);
@@ -3165,11 +3170,13 @@ struct Game {
             float vx=footVX,vz=footVZ;
             float oldX=x,oldZ=z;
             float dx=vx*dt,dz=vz*dt;
-            float minX=interior==5?180.35f:interior?90+interior*20-4.7f:-69.f,maxX=interior?90+interior*20+4.7f:69.f;
-            x=std::clamp(x+dx*travel(dx,0),minX,maxX);
+            float minX=interior==5?180.35f:90+interior*20-4.7f,maxX=90+interior*20+4.7f;
+            float mx=dx*travel(dx,0);
+            x=interior?std::clamp(x+mx,minX,maxX):x+mx*district::worldMove(x,z,mx,0,.4f);
             followVehicle(oldX,oldZ);
             float afterX=x,afterZ=z;
-            z=std::clamp(z+dz*travel(0,dz),interior?-4.7f:-69.f,interior?4.7f:69.f);
+            float mz=dz*travel(0,dz);
+            z=interior?std::clamp(z+mz,-4.7f,4.7f):z+mz*district::worldMove(x,z,0,mz,.4f);
             if(interior==5 && (cellTime>0 || std::abs(x-190)>1.0f)){
                 if(oldZ<0 && z>-.28f)z=-.28f;
                 if(oldZ>0 && z<.28f)z=.28f;
@@ -3791,7 +3798,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeC
         float a=g.yaw;
         for(float distance:{6.f,8.f,10.f,12.f})for(float angle:{0.f,.5f,-.5f,1.f,-1.f,1.57f,-1.57f}){
             float x=g.x+std::sin(a+angle)*distance,z=g.z-std::cos(a+angle)*distance;
-            if(std::abs(x)>65||std::abs(z)>65)continue;
+            if(!district::worldInside(x,z,3.f))continue;
             bool clear=true;
             for(const auto &b:g.policeObstacles)if(std::abs(x-b[0])<b[2]+2.7f&&std::abs(z-b[1])<b[3]+2.7f)clear=false;
             for(const auto &p:g.poles)if(std::hypot(x-p.x,z-p.z)<3.f)clear=false;
