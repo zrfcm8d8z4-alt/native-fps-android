@@ -28,6 +28,14 @@ var crouched := false
 var cover_left := 0.0
 var cover_point := Vector3.ZERO
 var shots_fired := 0
+var rig
+var flinch := 0.0
+var switch_left := 0.0
+var flash_left := 0.0
+var flash: MeshInstance3D
+var landing := 0.0
+var was_grounded := false
+static var soft_mesh := SphereMesh.new()
 
 func part(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
 	var m := BoxMesh.new()
@@ -44,6 +52,8 @@ func part(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshInst
 
 func _ready() -> void:
 	rng.seed = hash(str(get_instance_id()))
+	floor_snap_length = 0.4
+	floor_max_angle = deg_to_rad(48)
 	collision_layer = 2 if human else 4
 	collision_mask = 1 | 2 | 4
 	capsule = CollisionShape3D.new()
@@ -72,18 +82,24 @@ func _ready() -> void:
 		wander = global_position
 
 func make_body() -> void:
-	var cloth := Color("#405564") if team == 0 else Color("#876341")
-	var dark := Color("#263038")
-	var skin := Color("#bc9473")
-	part(body, Vector3(0.68,0.64,0.38), Vector3(0,1.22,0), cloth)
-	part(body, Vector3(0.55,0.48,0.17), Vector3(0,1.26,-0.23), dark)
-	part(body, Vector3(0.34,0.36,0.34), Vector3(0,1.69,0), skin)
-	part(body, Vector3(0.4,0.17,0.4), Vector3(0,1.87,0), dark)
-	for s in [-1, 1]:
-		part(body, Vector3(0.25,0.79,0.3), Vector3(s*0.17,0.43,0), cloth)
-		part(body, Vector3(0.26,0.19,0.42), Vector3(s*0.17,0.1,-0.04), dark)
-		part(body, Vector3(0.21,0.59,0.27), Vector3(s*0.43,1.19,-0.08), cloth)
-	part(body, Vector3(0.18,0.19,0.83), Vector3(0.22,1.21,-0.48), dark)
+	rig = preload("res://scripts/character_visual.gd").new()
+	body.add_child(rig)
+	rig.build(team)
+
+func soft_part(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> void:
+	soft_mesh.radius = 0.5
+	soft_mesh.height = 1.0
+	soft_mesh.radial_segments = 16
+	soft_mesh.rings = 8
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.82
+	var item := MeshInstance3D.new()
+	item.mesh = soft_mesh
+	item.material_override = mat
+	item.position = pos
+	item.scale = size
+	parent.add_child(item)
 
 func make_view() -> void:
 	for child in view.get_children():
@@ -99,10 +115,21 @@ func make_view() -> void:
 	part(view, Vector3(0.09,0.09,0.13), Vector3(0,0.12,-0.24), grip)
 	part(view, Vector3(0.1,0.22,0.11), Vector3(0,-0.18,-0.21), grip)
 	part(view, Vector3(0.18,0.13,0.24), Vector3(0,-0.06,0.09), grip)
-	part(view, Vector3(0.19,0.17,0.25), Vector3(0.08,-0.17,-0.07), glove)
-	part(view, Vector3(0.2,0.2,0.55), Vector3(0.24,-0.31,0.15), sleeve)
-	part(view, Vector3(0.17,0.17,0.24), Vector3(-0.09,-0.14,-0.4), glove)
-	part(view, Vector3(0.2,0.2,0.53), Vector3(-0.23,-0.31,-0.15), sleeve)
+	soft_part(view, Vector3(0.19,0.17,0.25), Vector3(0.08,-0.17,-0.07), glove)
+	soft_part(view, Vector3(0.2,0.2,0.55), Vector3(0.24,-0.31,0.15), sleeve)
+	soft_part(view, Vector3(0.17,0.17,0.24), Vector3(-0.09,-0.14,-0.4), glove)
+	soft_part(view, Vector3(0.2,0.2,0.53), Vector3(-0.23,-0.31,-0.15), sleeve)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.30,0.30)
+	var effect := ShaderMaterial.new()
+	effect.shader = preload("res://shaders/effect.gdshader")
+	effect.set_shader_parameter("effect_kind",1)
+	flash = MeshInstance3D.new()
+	flash.mesh = quad
+	flash.material_override = effect
+	flash.position = Vector3(0,0,-0.68 if slot == 0 else -0.58)
+	flash.visible = false
+	view.add_child(flash)
 
 func request_reload() -> void:
 	if alive and reload_left <= 0 and ammo < capacity():
@@ -115,6 +142,7 @@ func switch_slot() -> void:
 	if not alive:
 		return
 	slot = 1 - slot
+	switch_left = 0.3
 	ammo = capacity()
 	reload_left = 0
 	if human:
@@ -123,14 +151,13 @@ func switch_slot() -> void:
 func hit(amount: int) -> void:
 	if not alive:
 		return
+	flinch = 1.0
 	var absorbed := mini(armor, roundi(amount * 0.4))
 	armor -= absorbed
 	health = maxi(0, health - (amount - absorbed))
 	if health == 0:
 		alive = false
 		collision_layer = 0
-		if body:
-			body.visible = false
 		if view:
 			view.visible = false
 
@@ -141,14 +168,22 @@ func fire(direction: Vector3) -> void:
 		request_reload()
 		return
 	ammo -= 1
+	flash_left = 0.045
 	cooldown = 0.13 if slot == 0 else 0.28
 	kick = minf(kick + 0.045, 0.13)
 	var origin := camera.global_position if human else global_position + Vector3.UP * 1.4
 	game.fire_at(origin, direction.normalized(), self, 27 if slot == 0 else 34)
 
 func _physics_process(dt: float) -> void:
-	if not alive or not game or not game.playing():
+	if not game or not game.playing():
 		return
+	if not alive:
+		if rig:
+			rig.animate(dt,0,true,false,true,0)
+		return
+	flinch = move_toward(flinch,0,dt*4)
+	switch_left = move_toward(switch_left,0,dt)
+	flash_left = move_toward(flash_left,0,dt)
 	cooldown = maxf(0, cooldown - dt)
 	kick = move_toward(kick, 0, dt * 0.22)
 	if reload_left > 0:
@@ -159,6 +194,8 @@ func _physics_process(dt: float) -> void:
 		move_human(dt)
 	else:
 		move_bot(dt)
+		if rig:
+			rig.animate(dt,Vector2(velocity.x,velocity.z).length(),is_on_floor(),cover_left > 0,false,flinch)
 
 func move_human(dt: float) -> void:
 	var input := Vector2.ZERO
@@ -189,14 +226,24 @@ func move_human(dt: float) -> void:
 		velocity.y = 6.1
 	else:
 		velocity.y = -0.5
+	var fall_speed := velocity.y
 	move_and_slide()
+	if is_on_floor() and not was_grounded and fall_speed < -3:
+		landing = minf(0.13,absf(fall_speed)*0.012)
+	was_grounded = is_on_floor()
+	landing = move_toward(landing,0,dt*0.55)
 	camera.rotation.x = pitch
 	if input.length() > 0.1 and is_on_floor():
 		stride += dt * speed * 2.5
 	var bob := sin(stride) * 0.012 * input.length()
-	camera.position.y = move_toward(camera.position.y, 1.08 if crouched else 1.62, dt * 5)
-	view.position = Vector3(0.32, -0.29 + bob - reload_left * 0.12, -0.55 + kick)
-	view.rotation.x = -kick * 1.8 - reload_left * 0.23
+	camera.position.y = move_toward(camera.position.y, (1.08 if crouched else 1.62)-landing, dt * 7)
+	var reload_pose := sin(clampf(1.0-reload_left/1.55,0,1)*PI) if reload_left > 0 else 0.0
+	var switch_pose := sin(clampf(switch_left/0.3,0,1)*PI)
+	view.position = Vector3(0.32, -0.29 + bob - reload_pose*0.17 - switch_pose*0.16, -0.55 + kick)
+	view.rotation.x = -kick*1.8 - reload_pose*0.5 - switch_pose*0.35
+	view.rotation.z = reload_pose*0.3
+	if flash:
+		flash.visible = flash_left > 0
 	if game.hud.held("fire") or (not game.mobile and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
 		fire(-camera.global_basis.z)
 	if game.hud.consume("reload") or Input.is_physical_key_pressed(KEY_R):
@@ -233,7 +280,7 @@ func move_bot(dt: float) -> void:
 		visible_enemy = game.can_see(self, target)
 		if visible_enemy:
 			var aim: Vector3 = (target.global_position + Vector3.UP * 1.3 - global_position - Vector3.UP * 1.4).normalized()
-			body.rotation.y = atan2(-aim.x, -aim.z)
+			body.rotation.y = lerp_angle(body.rotation.y,atan2(-aim.x,-aim.z),minf(1,dt*9))
 			if global_position.distance_to(target.global_position) < 19 and cover_left <= 0:
 				direction = Vector3.ZERO
 				if cooldown <= 0:
@@ -248,15 +295,10 @@ func move_bot(dt: float) -> void:
 							think_left = 0
 						shots_fired = 0
 	if not visible_enemy and direction.length() > 0.1:
-		body.rotation.y = atan2(-direction.x, -direction.z)
+		body.rotation.y = lerp_angle(body.rotation.y,atan2(-direction.x,-direction.z),minf(1,dt*7))
 	velocity.x = direction.x * 3.2
 	velocity.z = direction.z * 3.2
 	velocity.y = -1 if is_on_floor() else velocity.y - 19 * dt
 	move_and_slide()
-	if direction.length() > 0.1:
-		stride += dt * 9
-		body.position.y = absf(sin(stride)) * 0.025
-	else:
-		body.position.y = move_toward(body.position.y, 0, dt * 0.3)
 	if ammo <= 0:
 		request_reload()

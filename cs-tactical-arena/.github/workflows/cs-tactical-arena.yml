@@ -89,6 +89,12 @@ jobs:
           ! grep -E '^SCRIPT ERROR:|^ERROR:' "$RUNNER_TEMP/import.log"
           godot --headless --path . --script res://tests/smoke.gd --fixed-fps 60 2>&1 | tee "$RUNNER_TEMP/test.log"
           grep -q 'Smoke test passed' "$RUNNER_TEMP/test.log"
+          godot --headless --path . --script res://tests/map_check.gd --fixed-fps 60 2>&1 | tee "$RUNNER_TEMP/map.log"
+          grep -q 'Map test passed' "$RUNNER_TEMP/map.log"
+          ! grep -E '^SCRIPT ERROR:|^ERROR:' "$RUNNER_TEMP/map.log"
+          godot --headless --path . --script res://tests/shader_check.gd 2>&1 | tee "$RUNNER_TEMP/shader.log"
+          grep -q 'Shader validation passed' "$RUNNER_TEMP/shader.log"
+          ! grep -E '^SCRIPT ERROR:|^ERROR:' "$RUNNER_TEMP/shader.log"
           ! grep -E '^SCRIPT ERROR:|^ERROR:' "$RUNNER_TEMP/test.log"
       - name: Export ARM64 APK and package sources
         working-directory: ${{ steps.project.outputs.dir }}

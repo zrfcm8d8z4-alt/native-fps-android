@@ -37,15 +37,21 @@ func _draw() -> void:
 	var angle := 0.0
 	if rotate_map and not expanded:
 		angle = game.player.yaw
-	var extent := 100.0 if absf(angle) > 0.001 else 78.0
+	var extent := 155.0 if absf(angle) > 0.001 else 116.0
 	var factor := minf(size.x, size.y) * 0.88 / extent
 	draw_rect(Rect2(Vector2.ZERO,size),Color(0.035,0.06,0.08,0.88))
+	for area: Rect2i in game.arena.AREAS:
+		var r := Rect2(area.position * 2, area.size * 2)
+		var corners := PackedVector2Array()
+		for p in [r.position,Vector2(r.end.x,r.position.y),r.end,Vector2(r.position.x,r.end.y)]:
+			corners.append(project_point(p,factor,angle))
+		draw_colored_polygon(corners,Color("#625849"))
 	for rect: Rect2 in game.arena.solids:
 		var corners := PackedVector2Array()
 		for p in [rect.position, Vector2(rect.end.x,rect.position.y), rect.end, Vector2(rect.position.x,rect.end.y)]:
 			corners.append(project_point(p,factor,angle))
 		draw_colored_polygon(corners,Color("#8c826d"))
-	for data in [[Vector2(-30,-24),"A"],[Vector2(25,26),"B"]]:
+	for data in [[game.arena.SITE_A,"A"],[game.arena.SITE_B,"B"]]:
 		var p := project_point(data[0],factor,angle)
 		draw_circle(p, 9*u if expanded else 7*u,Color("#b66a36"))
 		draw_string(ThemeDB.fallback_font,p+Vector2(-4,5)*u,data[1],HORIZONTAL_ALIGNMENT_LEFT,-1,maxi(10,int(13*u)),Color.WHITE)

@@ -21,6 +21,8 @@ var render_scale := 1.0
 var shadows := true
 var fps_limit := 60
 var game_volume := 0.7
+var touch_scale := 1.0
+var touch_opacity := 0.48
 var sun_light: DirectionalLight3D
 var mobile := OS.has_feature("android") or OS.has_feature("ios")
 var score := [0, 0]
@@ -33,6 +35,8 @@ var panel_box: VBoxContainer
 var menu_camera: Camera3D
 var orbit := 0.0
 var rng := RandomNumberGenerator.new()
+var impact_material: ShaderMaterial
+var marks: Array[MeshInstance3D] = []
 var sound: AudioStreamWAV
 var config := ConfigFile.new()
 
@@ -48,6 +52,8 @@ func _ready() -> void:
 		shadows = bool(config.get_value("graphics","shadows",true))
 		fps_limit = int(config.get_value("graphics","fps_limit",60))
 		game_volume = float(config.get_value("audio","volume",0.7))
+		touch_scale = float(config.get_value("controls","touch_scale",1.0))
+		touch_opacity = float(config.get_value("controls","touch_opacity",0.48))
 	setup_lighting()
 	apply_settings()
 	arena = ArenaScript.new()
@@ -56,6 +62,9 @@ func _ready() -> void:
 	add_child(menu_camera)
 	menu_camera.current = true
 	setup_sound()
+	impact_material = ShaderMaterial.new()
+	impact_material.shader = preload("res://shaders/effect.gdshader")
+	impact_material.set_shader_parameter("effect_kind",0)
 	var layer := CanvasLayer.new()
 	layer.layer = 5
 	add_child(layer)
@@ -88,7 +97,7 @@ func setup_lighting() -> void:
 	env.ambient_light_energy = 0.62
 	env.fog_enabled = true
 	env.fog_light_color = Color("#e3d3b8")
-	env.fog_density = 0.006
+	env.fog_density = 0.0035
 	world.environment = env
 	add_child(world)
 	var sun := DirectionalLight3D.new()
@@ -139,7 +148,7 @@ func _input(e: InputEvent) -> void:
 func _process(dt: float) -> void:
 	if mode == "menu" or mode == "settings" and settings_return == "menu":
 		orbit += dt * 0.045
-		menu_camera.position = Vector3(cos(orbit)*43, 21 + sin(orbit*0.7)*3, sin(orbit)*40)
+		menu_camera.position = Vector3(cos(orbit)*78, 42 + sin(orbit*0.7)*5, sin(orbit)*78)
 		menu_camera.look_at(Vector3(0,0,0))
 	elif mode == "match":
 		time_left = maxf(0, time_left - dt)
@@ -163,6 +172,10 @@ func _process(dt: float) -> void:
 				start_round()
 
 func clear_actors() -> void:
+	for mark in marks:
+		if is_instance_valid(mark):
+			mark.queue_free()
+	marks.clear()
 	for a in actors:
 		if is_instance_valid(a):
 			a.collision_layer = 0
@@ -179,8 +192,8 @@ func spawn_actor(team: int, human: bool, index: int):
 	a.game = self
 	a.team = team
 	a.human = human
-	a.position = Vector3(-32 if team == 0 else 32, 0.15, -25 + (index % 8) * 4)
-	a.yaw = -PI / 2 if team == 0 else PI / 2
+	a.position = arena.spawn_point(team,index)
+	a.yaw = PI if team == 0 else 0.0
 	add_child(a)
 	actors.append(a)
 	return a
@@ -225,6 +238,21 @@ func fire_at(origin: Vector3, direction: Vector3, source, damage: int) -> void:
 		var victim = hit.get("collider")
 		if is_instance_valid(victim) and victim.has_method("hit") and victim.team != source.team:
 			victim.hit(damage)
+		if not (victim is CharacterBody3D):
+			var mark := MeshInstance3D.new()
+			var decal := QuadMesh.new()
+			decal.size = Vector2(0.35,0.35)
+			mark.mesh = decal
+			mark.material_override = impact_material
+			add_child(mark)
+			var normal: Vector3 = hit.normal
+			mark.global_position = hit.position + normal*0.015
+			mark.quaternion = Quaternion(Vector3.BACK,normal)
+			marks.append(mark)
+			if marks.size() > 40:
+				var old: MeshInstance3D = marks.pop_front()
+				if is_instance_valid(old):
+					old.queue_free()
 		var spark := MeshInstance3D.new()
 		var sphere := SphereMesh.new()
 		sphere.radius = 0.055
@@ -291,7 +319,7 @@ func bot_spread() -> float:
 	return [0.16,0.085,0.045][difficulty]
 
 func roam_point() -> Vector3:
-	return Vector3(rng.randf_range(-32,32),0,rng.randf_range(-26,26))
+	return arena.roam_point()
 
 func clear_menu() -> void:
 	for c in menu_root.get_children():
@@ -338,6 +366,13 @@ func button(parent: Control, title: String, action: Callable) -> Button:
 	b.text = title
 	b.custom_minimum_size = Vector2(220,43)
 	b.add_theme_font_size_override("font_size",19)
+	for state in ["normal","hover","pressed"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color("#283740") if state == "normal" else Color("#495e69") if state == "hover" else Color("#9c642e")
+		style.border_width_bottom = 2
+		style.border_color = Color("#d99a4e") if state == "pressed" else Color("#52636b")
+		style.set_corner_radius_all(3)
+		b.add_theme_stylebox_override(state,style)
 	b.pressed.connect(action)
 	parent.add_child(b)
 	return b
@@ -435,6 +470,8 @@ func apply_settings() -> void:
 
 func save_settings() -> void:
 	config.set_value("controls","sensitivity",sensitivity)
+	config.set_value("controls","touch_scale",touch_scale)
+	config.set_value("controls","touch_opacity",touch_opacity)
 	config.set_value("display","show_map",show_map)
 	config.set_value("display","rotate_map",rotate_map)
 	config.set_value("display","map_size",map_size)
@@ -478,6 +515,8 @@ func open_settings() -> void:
 	settings.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(settings)
 	setting_slider(settings,"Чувствительность камеры",0.0008,0.008,sensitivity,0.0001,func(v): sensitivity = v)
+	setting_slider(settings,"Размер сенсорных кнопок",0.8,1.3,touch_scale,0.1,func(v): touch_scale = v)
+	setting_slider(settings,"Прозрачность кнопок",0.2,0.9,touch_opacity,0.05,func(v): touch_opacity = v)
 	setting_slider(settings,"Масштаб рендера",0.6,1.0,render_scale,0.05,func(v): render_scale = v)
 	setting_toggle(settings,"Тени",shadows,func(v): shadows = v)
 	var fps := OptionButton.new()

@@ -31,7 +31,7 @@ func center(key: String) -> Vector2:
 	return controls[key] * size
 
 func radius(key: String) -> float:
-	return (43.0 if key == "fire" else 30.0) * unit()
+	return (43.0 if key == "fire" else 30.0) * unit() * game.touch_scale
 
 func held(key: String) -> bool:
 	return actions.values().has(key)
@@ -136,7 +136,7 @@ func _draw() -> void:
 		for key in controls:
 			var p := center(key)
 			var r := radius(key)
-			draw_circle(p, r, Color(0.9,0.55,0.19,0.55) if held(key) else Color(0.06,0.09,0.12,0.48))
+			draw_circle(p, r, Color(0.9,0.55,0.19,0.55) if held(key) else Color(0.06,0.09,0.12,game.touch_opacity))
 			draw_arc(p, r, 0, TAU, 32, Color(1,1,1,0.45), 2*u)
 			var font := ThemeDB.fallback_font
 			var fs := maxi(11, int(19*u))
