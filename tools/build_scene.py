@@ -1320,28 +1320,45 @@ if idle is not None:
             pose=copy.deepcopy(idle);pose['name']='PlayerRoot_Crouch'+str(step);pose['mesh']=len(g['meshes'])-1
             g['nodes'].append(pose);parent['children'].append(len(g['nodes'])-1)
 
+outfit_materials={}
 def dress(label,style):
-    shirt,pants=outfits[style]
-    fabrics=[mat(label+' jacket',shirt,.91),mat(label+' trousers',pants,.96)]
+    # Recolour the clothing in the original UV atlas. Splitting triangles by
+    # height incorrectly paints hands and shoulders and destroys fabric detail.
+    import numpy as np
     for n in g['nodes']:
         if not n.get('name','').startswith(label+'_') or 'mesh' not in n:continue
-        model=g['meshes'][n['mesh']];parts=[]
+        model=g['meshes'][n['mesh']]
         for prim in model['primitives']:
-            coords=array_values(prim['attributes']['POSITION'],'<fff')
-            ac=g['accessors'][prim['indices']]
-            inds=array_values(prim['indices'],{5121:'<B',5123:'<H',5125:'<I'}[ac['componentType']])
-            bins=[[],[],[]]
-            for k in range(0,len(inds),3):
-                triIds=[v[0] for v in inds[k:k+3]]
-                y=sum(coords[t][1] for t in triIds)/3
-                bins[0 if .90<y<1.46 else 1 if .14<y<=.90 else 2].extend(triIds)
-            for slot,indices in enumerate(bins):
-                if indices:
-                    part=dict(prim)
-                    part['indices']=accessor(array.array('I',indices).tobytes(),'SCALAR',len(indices),5125,34963)
-                    if slot<2:part['material']=fabrics[slot]
-                    parts.append(part)
-        model['primitives']=parts
+            original=prim['material']
+            key=(original,style)
+            if key not in outfit_materials:
+                material=copy.deepcopy(g['materials'][original])
+                texture=material['pbrMetallicRoughness']['baseColorTexture']['index']
+                image=g['images'][g['textures'][texture]['source']]
+                view=g['bufferViews'][image['bufferView']]
+                offset=view.get('byteOffset',0)
+                raw=bytes(blob[offset:offset+view['byteLength']])
+                atlas=Image.open(io.BytesIO(raw)).convert('RGBA')
+                rgba=np.array(atlas,dtype=np.float32)
+                rgb=rgba[:,:,:3]
+                r,green,b=rgb[:,:,0],rgb[:,:,1],rgb[:,:,2]
+                # The source atlas has grey fabric and dark blue trousers.
+                shirt=np.clip((b-r-2)/6,0,1)*np.clip((r-78)/12,0,1)*np.clip((155-r)/12,0,1)
+                shirt*=np.clip((22-(b-green))/8,0,1)
+                pants=np.clip((b-r-18)/15,0,1)*np.clip((90-r)/15,0,1)
+                luminance=(rgb[:,:,0]*.25+rgb[:,:,1]*.55+rgb[:,:,2]*.20)/120
+                for mask,colour in zip((shirt,pants),outfits[style]):
+                    tint=np.power(np.array(colour,dtype=np.float32),1/2.2)*255
+                    target=np.clip(luminance[:,:,None]*tint,0,255)
+                    rgb[:]=rgb*(1-mask[:,:,None])+target*mask[:,:,None]
+                image_out=Image.fromarray(np.uint8(np.clip(rgba,0,255)),'RGBA')
+                encoded=io.BytesIO();image_out.save(encoded,'PNG')
+                texture_new=tex(encoded.getvalue(),'image/png')
+                material['name']=label+' clothing'
+                material['pbrMetallicRoughness']['baseColorTexture']['index']=texture_new
+                g['materials'].append(material)
+                outfit_materials[key]=len(g['materials'])-1
+            prim['material']=outfit_materials[key]
 for i in range(4):
     name='NPC'+str(i)
     models.instance('player-cycle',name,scale=[(1.13,.96,1.1),(.94,1.06,.96),(1.05,1,1),(.92,.93,.95)][i])

@@ -31,7 +31,11 @@ print('Weather, station, vehicle parts, footprints and ambience verified.')
 
 assert {'GarageRow','WorkshopGate','Mechanic','DistrictStation','Interior5','CellGate'}.issubset(names)
 assert all('OfficerWalk_Walk'+str(i) in names for i in range(8)) and 'OfficerWalk_Idle' in names
-assert all(f'NPC{i} jacket' in [m.get('name') for m in j['materials']] for i in range(4))
+materials={m.get('name'):m for m in j['materials']}
+for i in range(4):
+    cloth=materials[f'NPC{i} clothing']
+    assert 'baseColorTexture' in cloth['pbrMetallicRoughness']
+    assert 'normalTexture' in cloth
 rows=(p/'paint_parts.txt').read_text().splitlines()
 for k in range(6):
     assert any(row.startswith(f'CarFallback{k}_body ') for row in rows)

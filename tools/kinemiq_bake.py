@@ -1,5 +1,6 @@
 """Bake CC0 KinemIQ humanoid motion onto the game's existing character meshes."""
 import copy
+import heapq
 import json
 import struct
 import zipfile
@@ -161,6 +162,29 @@ def articulate(rot, dy, kind, phase):
             rot[thigh] = align(piv[calf]-piv[thigh],knee-start)
             rot[calf] = align(piv[foot]-piv[calf],ankle-knee)
             rot[foot] = rot[names['ball_'+side]] = rotation_x(pitch)
+    elif kind in ('Crouch', 'Jump'):
+        amount = smooth(phase)
+        if kind == 'Crouch':
+            dy, foot_height, forward = -.40*amount, .09, 0.
+        else:
+            frame = min(2, round(phase*2))
+            dy = (-.025, -.065, -.28)[frame]
+            foot_height = (.09, .20, .09)[frame]
+            forward = (0., .035, 0.)[frame]
+        rot[0] = np.eye(3)
+        for side, sign in [('l', -1), ('r', 1)]:
+            thigh, calf, foot = (names[k+'_'+side] for k in ('thigh','calf','foot'))
+            start = piv[thigh]+[0,dy,0]
+            target = np.array([sign*.115, foot_height, -forward])
+            knee, ankle = solve_chain(start, target, np.array([0.,0.,-1.]),
+                                      np.linalg.norm(piv[calf]-piv[thigh]),
+                                      np.linalg.norm(piv[foot]-piv[calf]))
+            rot[thigh] = align(piv[calf]-piv[thigh], knee-start)
+            rot[calf] = align(piv[foot]-piv[calf], ankle-knee)
+            rot[foot] = rot[names['ball_'+side]] = np.eye(3)
+        if kind == 'Crouch':
+            for key in ('spine_01','spine_02','spine_03','neck_01','Head'):
+                rot[names[key]] = rotation_x(-.22*amount)
     elif kind == 'Board':
         # The transfer is authored for a low sedan. The root is moved by the game.
         t = smooth(phase)
@@ -249,6 +273,183 @@ def bone_weights(points):
     return weights / weights.sum(axis=1, keepdims=True)
 
 
+def connected_weights(points, triangles):
+    """Bind each connected garment or limb to its own anatomical chain.
+
+    Nearby hands and trousers can overlap in the rest pose. A distance-only
+    binding lets adjacent vertices on a sleeve follow different legs.
+    """
+    points = np.asarray(points, dtype=float)
+    triangles = np.asarray(triangles, dtype=np.int64).reshape(-1, 3)
+    unique, welded = np.unique(np.round(points, 5), axis=0, return_inverse=True)
+    parent = list(range(int(welded.max()) + 1))
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    for a, b, c in welded[triangles]:
+        ra, rb, rc = root(int(a)), root(int(b)), root(int(c))
+        parent[rb] = ra
+        parent[rc] = ra
+    # Determine the leg of a vertex from surface connectivity. At the crotch
+    # the two legs overlap in X, so a coordinate-only split tears the fabric.
+    edges = np.concatenate((welded[triangles[:, [0, 1]]],
+                            welded[triangles[:, [1, 2]]],
+                            welded[triangles[:, [2, 0]]]))
+    edges = np.unique(np.sort(edges, axis=1), axis=0)
+    adjacency = [[] for _ in unique]
+    low_parent = list(range(len(unique)))
+    def low_root(i):
+        while low_parent[i] != i:
+            low_parent[i] = low_parent[low_parent[i]]
+            i = low_parent[i]
+        return i
+    for a, b in edges:
+        if a == b:
+            continue
+        distance = float(np.linalg.norm(unique[a]-unique[b]))
+        adjacency[a].append((int(b), distance))
+        adjacency[b].append((int(a), distance))
+        if unique[a, 1] < .65 and unique[b, 1] < .65:
+            low_parent[low_root(int(b))] = low_root(int(a))
+    low_groups = {}
+    for i in np.flatnonzero(unique[:, 1] < .65):
+        low_groups.setdefault(low_root(int(i)), []).append(int(i))
+    seeds = [[], []]
+    for group in low_groups.values():
+        side = int(unique[group, 0].mean() >= 0)
+        seeds[side].extend(group)
+    def surface_distance(starts):
+        dist = np.full(len(unique), np.inf)
+        queue = [(0., i) for i in starts]
+        for i in starts:
+            dist[i] = 0.
+        heapq.heapify(queue)
+        while queue:
+            d, i = heapq.heappop(queue)
+            if d > dist[i]:
+                continue
+            for j, length in adjacency[i]:
+                nd = d+length
+                if nd < dist[j]:
+                    dist[j] = nd
+                    heapq.heappush(queue, (nd, j))
+        return dist
+    left_dist, right_dist = surface_distance(seeds[0]), surface_distance(seeds[1])
+    components = {}
+    for i, w in enumerate(welded):
+        components.setdefault(root(int(w)), []).append(i)
+    upper_connected = any(points[ids, 1].min() < 1.10 and points[ids, 1].max() > 1.3
+                          for ids in components.values())
+    if upper_connected:
+        arm_dist = []
+        for sign in (-1, 1):
+            starts = np.flatnonzero((unique[:, 0]*sign > .24) &
+                                    (unique[:, 1] > .70) & (unique[:, 1] < 1.32))
+            arm_dist.append(surface_distance(starts.tolist()))
+        torso_seeds = np.flatnonzero((np.abs(unique[:, 0]) < .14) &
+                                    (unique[:, 1] > .99) & (unique[:, 1] < 1.39))
+        torso_dist = surface_distance(torso_seeds.tolist())
+    names = {b[0]: i for i, b in enumerate(BONES)}
+    weights = np.zeros((len(points), len(BONES)))
+    def transition(y, center, width):
+        t = np.clip((center + width - y) / (2 * width), 0, 1)
+        return t*t*(3-2*t)
+    def chain(y, joints, widths):
+        # Successive smooth transitions from the upper to lower segment.
+        out = np.zeros((len(y), len(joints)+1))
+        remainder = np.ones(len(y))
+        for i, (height, width) in enumerate(zip(joints, widths)):
+            t = transition(y, height, width)
+            out[:, i] = remainder * (1-t)
+            remainder *= t
+        out[:, -1] = remainder
+        return out
+    for ids in components.values():
+        ids = np.asarray(ids)
+        p = points[ids]
+        lo, hi, center = p.min(axis=0), p.max(axis=0), p.mean(axis=0)
+        y = p[:, 1]
+        # Long trouser legs and shoes form their own components.
+        leg = lo[1] < .65 and hi[1] < 1.08
+        whole = lo[1] < .65 and hi[1] > 1.3
+        upper = lo[1] < 1.10 and hi[1] > 1.3
+        # Sleeves and hands are separate from the torso and trousers.
+        arm = (not leg and abs(center[0]) > .185 and hi[1] < 1.51
+               and lo[1] > .70 and hi[0]-lo[0] < .25)
+        if whole or upper:
+            wids = welded[ids]
+            ad = np.stack([d[wids] for d in arm_dist], axis=1)
+            td = torso_dist[wids]
+            nearest = ad.min(axis=1)
+            finite = np.isfinite(nearest) & np.isfinite(td)
+            arm_amount = np.zeros(len(ids))
+            arm_amount[~np.isfinite(td) & np.isfinite(nearest)] = 1
+            t = np.clip(.5+(td[finite]-nearest[finite])/.55, 0, 1)
+            arm_amount[finite] = t*t*(3-2*t)
+            arm_amount *= (1-transition(y, .66, .05)) * transition(y, 1.57, .08)
+            side = np.clip((p[:, 0]+.035)/.07, 0, 1)
+            dl, dr = left_dist[wids], right_dist[wids]
+            ok = np.isfinite(dl) & np.isfinite(dr)
+            side[ok] = np.clip(.5+(dl[ok]-dr[ok])/.32, 0, 1)
+            side = side*side*(3-2*side)
+            leg_amount = transition(y, .92, .13)*(1-arm_amount) if whole else np.zeros(len(ids))
+            legw = chain(y, [.91, .48, .09, .035], [.11, .13, .065, .035])
+            weights[ids, names['pelvis']] = leg_amount*legw[:, 0]
+            for s, factor in [('l', 1-side), ('r', side)]:
+                for j, bone in enumerate(('thigh_', 'calf_', 'foot_', 'ball_')):
+                    weights[ids, names[bone+s]] = leg_amount*factor*legw[:, j+1]
+            for side_index, s in enumerate(('l', 'r')):
+                other = ad[:, 1-side_index]
+                own = ad[:, side_index]
+                share = np.zeros(len(ids))
+                finite_pair = np.isfinite(own) & np.isfinite(other)
+                share[np.isfinite(own) & ~np.isfinite(other)] = 1
+                t = np.clip(.5+(other[finite_pair]-own[finite_pair])/.26, 0, 1)
+                share[finite_pair] = t*t*(3-2*t)
+                aw = chain(y, [1.40, 1.17, .99, .88], [.09, .11, .075, .045])
+                for j, bone in enumerate(('clavicle_', 'upperarm_', 'lowerarm_', 'hand_', 'fingers_')):
+                    weights[ids, names[bone+s]] += arm_amount*share*aw[:, j]
+            body_amount = 1-leg_amount-arm_amount
+            hip = transition(y, .98, .10)
+            weights[ids, names['pelvis']] += body_amount*hip
+            body_amount *= 1-hip
+            bodyw = chain(y, [1.47, 1.29, 1.16, 1.04], [.09, .10, .09, .10])
+            for j, bone in enumerate(('Head', 'neck_01', 'spine_03', 'spine_02', 'spine_01')):
+                weights[ids, names[bone]] += body_amount*bodyw[:, j]
+        elif leg:
+            side = np.clip((p[:, 0]+.035)/.07, 0, 1)
+            side = side*side*(3-2*side)
+            dl, dr = left_dist[welded[ids]], right_dist[welded[ids]]
+            valid = np.isfinite(dl) & np.isfinite(dr)
+            if np.any(valid):
+                t = np.clip(.5+(dl[valid]-dr[valid])/.32, 0, 1)
+                side[valid] = t*t*(3-2*t)
+            # A component wholly on one side remains attached to that side.
+            if lo[0] >= -.005: side[:] = 1
+            elif hi[0] <= .005: side[:] = 0
+            legw = chain(y, [.91, .48, .09, .035], [.11, .13, .065, .035])
+            weights[ids, names['pelvis']] = legw[:, 0]
+            for s, factor in [('l', 1-side), ('r', side)]:
+                for j, bone in enumerate(('thigh_', 'calf_', 'foot_', 'ball_')):
+                    weights[ids, names[bone+s]] = factor*legw[:, j+1]
+        elif arm:
+            s = 'r' if center[0] > 0 else 'l'
+            armw = chain(y, [1.40, 1.17, .99, .88], [.09, .11, .075, .045])
+            for j, bone in enumerate(('clavicle_', 'upperarm_', 'lowerarm_', 'hand_', 'fingers_')):
+                weights[ids, names[bone+s]] = armw[:, j]
+        else:
+            bodyw = chain(y, [1.47, 1.29, 1.16, 1.04], [.09, .10, .09, .10])
+            for j, bone in enumerate(('Head', 'neck_01', 'spine_03', 'spine_02', 'spine_01')):
+                weights[ids, names[bone]] = bodyw[:, j]
+            # The lower spine blends into the pelvis near the waist.
+            hip = transition(y, .98, .10)
+            weights[ids] *= 1-hip[:, None]
+            weights[ids, names['pelvis']] += hip
+    return weights / weights.sum(axis=1, keepdims=True)
+
+
 def motion_poses(archive):
     ref = sample(archive.read('GLB/Idle_relaxed.glb'), 0)
     basis = np.diag([-1., 1., -1.])
@@ -295,7 +496,7 @@ def motion_poses(archive):
                 if kind in ('Jump', 'Board'):
                     dy = 0
                 gait = kind.removesuffix('Mid')
-                if gait in ('Walk','Run','Sprint','Board'):
+                if gait in ('Walk','Run','Sprint','Board','Jump'):
                     rot, dy = articulate(rot, dy, gait, fraction)
                 poses[kind+str(frame)] = (rot, dy)
             else:
@@ -305,7 +506,11 @@ def motion_poses(archive):
                 for r in rot:
                     u, _, vh = np.linalg.svd((1-amount)*np.eye(3)+amount*r)
                     blended.append(u @ vh)
-                poses[kind+str(frame)] = (blended, dy*amount)
+                if kind == 'Crouch':
+                    blended, height = articulate(blended, 0, 'Crouch', amount)
+                    poses[kind+str(frame)] = (blended, height)
+                else:
+                    poses[kind+str(frame)] = (blended, dy*amount)
     return poses
 
 
@@ -323,11 +528,11 @@ def bake(g, blob, accessor, read_values, archive_path):
             moved[i] = moved[p]+rot[p] @ (pivots[i]-pivots[p])
         transforms[name] = (np.array(rot), moved)
     vertex_cache, normal_cache, mesh_cache = {}, {}, {}
-    weight_cache = {}
+    weight_cache, topology = {}, {}
     def geometry(index):
         if index not in weight_cache:
             pts = np.array(read_values(index, '<fff'), dtype=float)
-            weight_cache[index] = (pts, bone_weights(pts))
+            weight_cache[index] = (pts, connected_weights(pts, topology[index]))
         return weight_cache[index]
     def vertices(pos_index, pose):
         key = (pos_index, pose)
@@ -339,11 +544,7 @@ def bake(g, blob, accessor, read_values, archive_path):
         for i in range(len(BONES)):
             w = weights[:, i:i+1]
             out += w * ((pts-pivots[i]) @ rot[i].T + moved[i])
-        # A shared root keeps all mesh parts aligned. Only legacy jump/crouch
-        # poses need their original ground correction.
-        if pose.startswith(('Crouch', 'Jump')):
-            clearance = .035 if pose.startswith(('Run', 'Sprint')) else 0
-            out[:, 1] += clearance - out[:, 1].min()
+        # All poses share one coordinate system, including separate garments.
         out = out.astype('<f4')
         result = accessor(out.tobytes(), 'VEC3', len(out), 5126, 34962,
                           (out.min(axis=0).tolist(), out.max(axis=0).tolist()))
@@ -370,6 +571,21 @@ def bake(g, blob, accessor, read_values, archive_path):
         if key in mesh_cache:
             return mesh_cache[key]
         m = copy.deepcopy(g['meshes'][index])
+        parts = {}
+        for p in m['primitives']:
+            pos = p['attributes']['POSITION']
+            if pos in topology:
+                continue
+            if 'indices' in p:
+                ix = p['indices']
+                fmt = {5121:'<B', 5123:'<H', 5125:'<I'}[g['accessors'][ix]['componentType']]
+                tri = np.asarray(read_values(ix, fmt)).reshape(-1, 3)
+            else:
+                tri = np.arange(g['accessors'][pos]['count']).reshape(-1, 3)
+            parts.setdefault(pos, []).append(tri)
+        for pos, triangles in parts.items():
+            if pos not in topology:
+                topology[pos] = np.concatenate(triangles)
         for p in m['primitives']:
             a = p['attributes']
             pos = a['POSITION']
