@@ -1343,8 +1343,8 @@ def dress(label,style):
                 rgb=rgba[:,:,:3]
                 r,green,b=rgb[:,:,0],rgb[:,:,1],rgb[:,:,2]
                 # The source atlas has grey fabric and dark blue trousers.
-                shirt=np.clip((b-r-2)/6,0,1)*np.clip((r-78)/12,0,1)*np.clip((155-r)/12,0,1)
-                shirt*=np.clip((22-(b-green))/8,0,1)
+                chroma=rgb.max(axis=2)-rgb.min(axis=2)
+                shirt=np.clip((22-chroma)/7,0,1)*np.clip((r-78)/12,0,1)*np.clip((155-r)/12,0,1)
                 pants=np.clip((b-r-18)/15,0,1)*np.clip((90-r)/15,0,1)
                 luminance=(rgb[:,:,0]*.25+rgb[:,:,1]*.55+rgb[:,:,2]*.20)/120
                 for mask,colour in zip((shirt,pants),outfits[style]):

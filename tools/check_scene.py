@@ -32,10 +32,18 @@ print('Weather, station, vehicle parts, footprints and ambience verified.')
 assert {'GarageRow','WorkshopGate','Mechanic','DistrictStation','Interior5','CellGate'}.issubset(names)
 assert all('OfficerWalk_Walk'+str(i) in names for i in range(8)) and 'OfficerWalk_Idle' in names
 materials={m.get('name'):m for m in j['materials']}
+from PIL import Image
+import io
 for i in range(4):
     cloth=materials[f'NPC{i} clothing']
     assert 'baseColorTexture' in cloth['pbrMetallicRoughness']
     assert 'normalTexture' in cloth
+    texture=j['textures'][cloth['pbrMetallicRoughness']['baseColorTexture']['index']]
+    view=j['bufferViews'][j['images'][texture['source']]['bufferView']]
+    offset=28+n+view.get('byteOffset',0)
+    atlas=Image.open(io.BytesIO(b[offset:offset+view['byteLength']])).convert('RGB')
+    r,gc,blue=atlas.getpixel((350,180))
+    assert max(r,gc,blue)-min(r,gc,blue)>15, f'Uncoloured jacket {i}'
 rows=(p/'paint_parts.txt').read_text().splitlines()
 for k in range(6):
     assert any(row.startswith(f'CarFallback{k}_body ') for row in rows)
