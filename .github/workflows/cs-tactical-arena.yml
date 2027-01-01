@@ -1,0 +1,107 @@
+name: CS Tactical Arena Android
+on:
+  workflow_dispatch:
+  push:
+    branches: [cs-tactical-arena]
+    paths:
+      - 'cs-tactical-arena/**'
+      - '.github/workflows/cs-tactical-arena.yml'
+      - 'project.godot'
+      - 'scripts/**'
+      - 'scenes/**'
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Locate project
+        id: project
+        shell: bash
+        run: |
+          if [ -f cs-tactical-arena/project.godot ]; then
+            echo "dir=cs-tactical-arena" >> "$GITHUB_OUTPUT"
+          else
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-36" "build-tools;36.1.0"
+      - name: Install Godot 4.8 and matching templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          base="https://github.com/godotengine/godot-builds/releases/download/4.8-stable"
+          curl -fL --retry 3 "$base/Godot_v4.8-stable_linux.x86_64.zip" -o godot.zip
+          unzip -q godot.zip
+          chmod +x Godot_v4.8-stable_linux.x86_64
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          ln -s "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          curl -fL --retry 3 "$base/Godot_v4.8-stable_export_templates.tpz" -o templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.8.stable"
+          unzip -q templates.tpz -d templates
+          cp templates/templates/android_debug.apk templates/templates/android_release.apk "$HOME/.local/share/godot/export_templates/4.8.stable/"
+          cp templates/templates/version.txt "$HOME/.local/share/godot/export_templates/4.8.stable/"
+          ./godot --version
+      - name: Configure Android exporter
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/godot-config"
+          mkdir -p "$XDG_CONFIG_HOME/godot"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          env = os.environ
+          values = {
+              "android_sdk_path": env["ANDROID_HOME"],
+              "java_sdk_path": env["JAVA_HOME"],
+              "debug_keystore": str(Path(env["RUNNER_TEMP"]) / "debug.keystore"),
+              "debug_keystore_user": "androiddebugkey",
+              "debug_keystore_pass": "android",
+          }
+          text = '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n'
+          for key, value in values.items():
+              text += f'export/android/{key} = "{value}"\n'
+          (Path(env["XDG_CONFIG_HOME"]) / "godot/editor_settings-4.8.tres").write_text(text)
+          PY
+          echo "XDG_CONFIG_HOME=$XDG_CONFIG_HOME" >> "$GITHUB_ENV"
+      - name: Import and test
+        working-directory: ${{ steps.project.outputs.dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --editor --path . --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
+          ! grep -E '^SCRIPT ERROR:|^ERROR:' "$RUNNER_TEMP/import.log"
+          godot --headless --path . --script res://tests/smoke.gd --fixed-fps 60 2>&1 | tee "$RUNNER_TEMP/test.log"
+          grep -q 'Smoke test passed' "$RUNNER_TEMP/test.log"
+          ! grep -E '^SCRIPT ERROR:|^ERROR:' "$RUNNER_TEMP/test.log"
+      - name: Export ARM64 APK and package sources
+        working-directory: ${{ steps.project.outputs.dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          godot --headless --editor --path . --export-debug Android build/CS-Tactical-Arena.apk 2>&1 | tee "$RUNNER_TEMP/export.log"
+          test -s build/CS-Tactical-Arena.apk
+          ! grep -E '^SCRIPT ERROR:|^ERROR:' "$RUNNER_TEMP/export.log"
+          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify build/CS-Tactical-Arena.apk
+          zip -qr "$RUNNER_TEMP/CS-Tactical-Arena-source.zip" . -x '.godot/*' '.build-tools/*' 'build/*' '.git/*'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CS-Tactical-Arena-APK
+          path: ${{ steps.project.outputs.dir }}/build/CS-Tactical-Arena.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CS-Tactical-Arena-source
+          path: ${{ runner.temp }}/CS-Tactical-Arena-source.zip
+          if-no-files-found: error
