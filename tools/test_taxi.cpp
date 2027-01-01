@@ -27,6 +27,17 @@ int main(){
     float from=network.nearest({2.35f,20}),to=network.nearest({-25,-16.35f});
     auto shortcut=network.route(from,to);
     assert(shortcut.total()<network.ahead(from,to)-20);
+    auto noLinks=network.routeAvoiding(from,to,[](float,float,const TaxiPath *link){
+        return link?100000.f:0.f;
+    });
+    assert(noLinks.total()>shortcut.total()+20);
+    TaxiProgress progress;
+    for(int i=0;i<1000;i++)assert(!progress.tick(.02f,0,true));
+    for(int i=0;i<300;i++)assert(!progress.tick(.02f,0,false));
+    bool retry=false;
+    for(int i=0;i<120;i++)retry|=progress.tick(.02f,0,false);
+    assert(retry);
+    assert(!progress.tick(.02f,1.f,false) && progress.stalled==0);
     for(float a=0;a<network.total();a+=17)for(float b=0;b<network.total();b+=23){
         auto path=network.route(a,b);
         assert(std::isfinite(path.total()));

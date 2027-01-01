@@ -1191,7 +1191,7 @@ models.instance('sedan','PoliceCar',(-9.4,0,6),rotation=(0,1,0,0),scale=(.975,1,
                     node('BeaconBlueMesh',mesh('BeaconBlueMesh',groups['BeaconBlueMesh']))])
 # Moving civilian traffic uses independent vehicle transforms.
 for i,paint in enumerate([(.24,.29,.34),(.48,.45,.37),(.20,.27,.25)]):
-    models.instance('polo_taxi' if i==0 else 'sedan','TrafficCar'+str(i),rotation=(0,1,0,0),scale=(.975,1,.93),paint=(1,.63,.015) if i==0 else paint)
+    models.instance('polo_taxi' if i<2 else 'sedan','TrafficCar'+str(i),rotation=(0,1,0,0),scale=(.975,1,.93),paint=(1,.63,.015) if i<2 else paint)
 # City residents use the same vehicle assets as the rest of the world.
 for i,paint in enumerate([(.30,.34,.38),(.34,.055,.035),(.14,.24,.18)]):
     models.instance('polo_taxi' if i==0 else 'sedan','CityCar'+str(i),rotation=(0,1,0,0),scale=(.975,1,.93),paint=(1,.63,.015) if i==0 else paint)
@@ -1442,7 +1442,7 @@ vehicle_prefixes=([f'CarFallback{i}' for i in range(6)]+['PoliceCar']+
                   [f'YardPolice{i}' for i in range(2)]+[f'SpawnCar{i}' for i in range(6)]+
                   [f'CityCar{i}' for i in range(3)]+['CityPatrol']+
                   [f'TrafficCar{i}' for i in range(3)])
-polo_cars=['SpawnCar5','TrafficCar0','CityCar0']
+polo_cars=['SpawnCar5','TrafficCar0','TrafficCar1','CityCar0']
 for source_car,group_cars in [('PoliceCar',[c for c in vehicle_prefixes if c not in polo_cars]),
                               ('SpawnCar5',polo_cars)]:
     lamp_meshes={}

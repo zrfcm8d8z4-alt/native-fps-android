@@ -84,7 +84,10 @@ struct TaxiRoad : CityRoad {
             }
         }
     }
-    TaxiPath route(float from,float to)const{
+    // Penalize obstructed road edges when a live trip needs a new route.
+    // The circuit remains connected even when every alternative is blocked.
+    template<class Penalty>
+    TaxiPath routeAvoiding(float from,float to,Penalty penalty)const{
         from=wrap(from);to=wrap(to);
         std::vector<float> nodes={from,to};
         for(const auto &l:links){nodes.push_back(l.entry);nodes.push_back(l.exit);}
@@ -103,9 +106,12 @@ struct TaxiRoad : CityRoad {
             auto relax=[&](int v,float cost,int link){
                 if(dist[u]+cost<dist[v]){dist[v]=dist[u]+cost;prev[v]=u;via[v]=link;}
             };
-            int v=(u+1)%n;relax(v,ahead(nodes[u],nodes[v]),-1);
+            int v=(u+1)%n;
+            float length=ahead(nodes[u],nodes[v]);
+            relax(v,length+penalty(nodes[u],length,nullptr),-1);
             for(size_t k=0;k<links.size();k++)if(nodes[u]==links[k].entry)
-                relax(index(links[k].exit),links[k].path.total(),int(k));
+                relax(index(links[k].exit),links[k].path.total()+
+                    penalty(nodes[u],links[k].path.total(),&links[k].path),int(k));
         }
         TaxiPath result;result.add(at(from));
         std::vector<int> chain;
@@ -123,6 +129,26 @@ struct TaxiRoad : CityRoad {
             u=v;
         }
         return result;
+    }
+    TaxiPath route(float from,float to)const{
+        return routeAvoiding(from,to,[](float,float,const TaxiPath*){return 0.f;});
+    }
+};
+// A red light or an assigned police stop must not count as a failed trip.
+// Measure advancement along the route, rather than wheel animation or speed.
+struct TaxiProgress {
+    float checkpoint=0, stalled=0, retry=0;
+    void reset(){*this=TaxiProgress{};}
+    bool tick(float dt,float progress,bool intentionalStop){
+        if(!std::isfinite(progress) || !std::isfinite(dt) || dt<=0)return false;
+        if(progress<checkpoint)checkpoint=progress;
+        if(progress-checkpoint>=.6f){
+            checkpoint=progress;stalled=0;retry=0;return false;
+        }
+        if(intentionalStop)return false;
+        stalled+=dt;retry=std::max(0.f,retry-dt);
+        if(stalled<8.f || retry>0)return false;
+        retry=8.f;return true;
     }
 };
 inline int taxiFare(float metres){
