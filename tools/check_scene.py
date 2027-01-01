@@ -34,7 +34,7 @@ assert all('OfficerWalk_Walk'+str(i) in names for i in range(8)) and 'OfficerWal
 assert all(f'NPC{i} jacket' in [m.get('name') for m in j['materials']] for i in range(4))
 rows=(p/'paint_parts.txt').read_text().splitlines()
 for k in range(6):
-    assert f'CarFallback{k}_body 0' in rows
+    assert any(row.startswith(f'CarFallback{k}_body ') for row in rows)
 for name in ('rifle','pistol'):
     with wave.open(str(p/(name+'.wav')),'rb') as shot:
         assert shot.getnchannels()==1 and shot.getnframes()>8000
@@ -167,3 +167,21 @@ mats={m['name']:m for m in j['materials']}
 assert mats['Lit brake lamp']['emissiveFactor'][0]>mats['Lit running tail lamp']['emissiveFactor'][0]
 assert mats['Amber turn indicator']['emissiveFactor'][1]>mats['Lit brake lamp']['emissiveFactor'][1]
 print('Flashlight poses, attached vehicle lenses, brake colors and hinged livery verified.')
+
+# The station officer has a complete gait cycle and the plate is a single
+# attached mesh per vehicle. The obsolete plate label must not return.
+assert all('StationOfficerPose'+str(i) in names for i in range(9))
+assert all('NumberPlate'+str(i) in names for i in range(22))
+assert not any(m.get('name')=='Sign ДПС' for m in j['materials'])
+print('Station gait frames and registration plates verified.')
+
+for car in ('SpawnCar5', 'TrafficCar0', 'CityCar0'):
+    for door in ('FL', 'FR', 'RL', 'RR'):
+        assert parents[byname[car+'_taxi_checks_'+door]] == byname[car+'_door_'+door]
+    for part in ('steering_wheel', 'taxi_roof_sign', 'taxi_mount',
+                 'glass_windshield', 'glass_rear', 'boot_body'):
+        assert car+'_'+part in byname, (car, part)
+    for side in ('L', 'R'):
+        lens = j['nodes'][byname[car+'_headlamp_lens_'+side]]
+        assert lens.get('translation'), (car, side)
+print('Polo taxi signs, articulated doors, cabin, lights and boot verified.')

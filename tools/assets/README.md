@@ -14,3 +14,11 @@ The sedan and walker were decompressed and their KTX2 textures converted to PNG.
 - Traffic Police Officer: c94e99e751fe70b6130a90111206765a6f6a110e424e75a2c9c19ea796811438
 
 - `player-cycle.glb.gz`: eight baked walk-cycle frames and an idle pose derived from Casual Walker v1. The source walk animation and model are CC0. Vertex poses were baked in Blender so the Android runtime does not need skinning for these actors.
+
+## Character motion
+
+`kinemiq.zip` contains the KinemIQ Free Animation Pack, derived from
+Quaternius Universal Animation Library and distributed under CC0 1.0.
+Source: https://kinemiq.app/free-game-animations/
+License: https://creativecommons.org/publicdomain/zero/1.0/
+The build retargets selected clips onto the existing character meshes.

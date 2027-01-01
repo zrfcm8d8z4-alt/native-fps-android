@@ -4,19 +4,45 @@
 #include <cmath>
 #include <limits>
 namespace district {
-enum class Responder : int { None=-1, Street=0, City=1, Booth=2 };
+enum class Responder : int { None=-1, Street=0, City=1, Booth=2, Station=3 };
+// Only the two staffed patrol cars have a dedicated driver. Yard cars are parked.
+inline Responder patrolCarResponder(int car,bool streetStaffed,bool cityStaffed){
+    if(car==6 && streetStaffed)return Responder::Street;
+    if(car==27 && cityStaffed)return Responder::City;
+    return Responder::None;
+}
+inline Responder contactedOfficer(int person){
+    switch(person){
+        case 4:return Responder::Street;
+        case 5:return Responder::Booth;
+        case 6:return Responder::Station;
+        case 13:return Responder::City;
+        default:return Responder::None;
+    }
+}
+inline bool contactDialogueReady(bool present,bool onFoot,bool fallen,float distance,
+                                 bool inVehicle,float speed){
+    return present && onFoot && !fallen && std::isfinite(distance) &&
+        distance<=(inVehicle?1.4f:1.45f) && (!inVehicle || std::abs(speed)<.55f);
+}
 struct WitnessCandidate { bool available=false, witnessed=false; float distance=0; };
 // A single incident is owned by exactly one available witness. Ties are stable.
-inline Responder nearestResponder(const std::array<WitnessCandidate,3>& candidates) {
+template<size_t N> inline Responder nearestResponderFor(const std::array<WitnessCandidate,N>& candidates) {
     Responder result=Responder::None;
     float best=std::numeric_limits<float>::infinity();
-    for(int i=0;i<3;i++){
+    for(size_t i=0;i<N;i++){
         const auto &c=candidates[i];
         if(c.available && c.witnessed && std::isfinite(c.distance) && c.distance>=0 && c.distance<best){
             best=c.distance;result=static_cast<Responder>(i);
         }
     }
     return result;
+}
+inline Responder nearestResponder(const std::array<WitnessCandidate,3>& c){return nearestResponderFor(c);}
+// A single officer cannot activate a moving patrol car while on foot.
+// A staffed night post may keep its beacon on until the officer leaves.
+inline bool patrolBeaconAllowed(bool driverSeated,bool responding,bool staffedPost,bool night){
+    return (driverSeated && responding) || (night && (driverSeated || staffedPost));
 }
 // Emergency lights must be visible before a red-light manoeuvre and remain
 // on briefly afterwards, even if the response ends immediately.
