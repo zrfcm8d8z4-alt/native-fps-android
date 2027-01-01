@@ -108,8 +108,8 @@ struct TaxiRoad : CityRoad {
                 if(dot>.9f && std::abs((b.x-a.x)*u.z-(b.z-a.z)*u.x)>1.5f)continue;
                 float h=dot<-.85f?10.f:std::clamp(distance*.42f,2.f,10.f);
                 Link link;link.entry=entry;link.exit=exit;
-                for(int k=0;k<=24;k++){
-                    float t=k/24.f;
+                for(int k=0;k<=64;k++){
+                    float t=k/64.f;
                     link.path.add(cityBezier(a,a+u*h,b-v*h,b,t));
                 }
                 links.push_back(std::move(link));
