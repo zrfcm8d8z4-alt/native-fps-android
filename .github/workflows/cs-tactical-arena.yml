@@ -9,6 +9,8 @@ on:
       - 'project.godot'
       - 'scripts/**'
       - 'scenes/**'
+      - 'tests/**'
+      - 'export_presets.cfg'
 permissions:
   contents: read
 jobs:
@@ -98,6 +100,10 @@ jobs:
           test -s build/CS-Tactical-Arena.apk
           ! grep -E '^SCRIPT ERROR:|^ERROR:' "$RUNNER_TEMP/export.log"
           "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify build/CS-Tactical-Arena.apk
+          "$ANDROID_HOME/build-tools/36.1.0/aapt" dump xmltree build/CS-Tactical-Arena.apk AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
+          grep -E 'screenOrientation.*0xb$' "$RUNNER_TEMP/manifest.txt"
+          "$ANDROID_HOME/build-tools/36.1.0/aapt" dump badging build/CS-Tactical-Arena.apk > "$RUNNER_TEMP/badging.txt"
+          grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/badging.txt"
           zip -qr "$RUNNER_TEMP/CS-Tactical-Arena-source.zip" . -x '.godot/*' '.build-tools/*' 'build/*' '.git/*'
       - uses: actions/upload-artifact@v4
         with:

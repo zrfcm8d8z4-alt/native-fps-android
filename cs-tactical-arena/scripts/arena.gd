@@ -4,6 +4,8 @@ var solids: Array[Rect2] = []
 var grid := AStarGrid2D.new()
 var materials: Dictionary = {}
 var grain: ImageTexture
+var normal_map: ImageTexture
+var rough_map: ImageTexture
 
 func material(key: String, color: Color, rough: float = 0.9, textured: bool = true) -> StandardMaterial3D:
 	if materials.has(key):
@@ -13,6 +15,10 @@ func material(key: String, color: Color, rough: float = 0.9, textured: bool = tr
 	m.roughness = rough
 	if textured:
 		m.albedo_texture = grain
+		m.normal_enabled = true
+		m.normal_texture = normal_map
+		m.normal_scale = 0.55
+		m.roughness_texture = rough_map
 		m.uv1_triplanar = true
 		m.uv1_world_triplanar = true
 		m.uv1_scale = Vector3.ONE * 0.32
@@ -54,6 +60,20 @@ func _ready() -> void:
 			image.set_pixel(x, y, Color(v, v, v))
 	image.generate_mipmaps()
 	grain = ImageTexture.create_from_image(image)
+	var normals := Image.create(128,128,false,Image.FORMAT_RGB8)
+	var roughness := Image.create(128,128,false,Image.FORMAT_RGB8)
+	for y in range(128):
+		for x in range(128):
+			var dx := image.get_pixel((x+1)%128,y).r - image.get_pixel((x+127)%128,y).r
+			var dy := image.get_pixel(x,(y+1)%128).r - image.get_pixel(x,(y+127)%128).r
+			var n := Vector3(-dx*3,-dy*3,1).normalized()
+			normals.set_pixel(x,y,Color(n.x*0.5+0.5,n.y*0.5+0.5,n.z*0.5+0.5))
+			var r := clampf(0.7 + image.get_pixel(x,y).r*0.3,0,1)
+			roughness.set_pixel(x,y,Color(r,r,r))
+	normals.generate_mipmaps()
+	roughness.generate_mipmaps()
+	normal_map = ImageTexture.create_from_image(normals)
+	rough_map = ImageTexture.create_from_image(roughness)
 	var sand := material("sand", Color("#d2b37d"))
 	var wall := material("wall", Color("#d3b88a"))
 	var trim := material("trim", Color("#aa916b"))
@@ -67,6 +87,7 @@ func _ready() -> void:
 	obstacle(-37, 0, 2, 60, 6, wall)
 	obstacle(37, 0, 2, 60, 6, wall)
 	# Courtyards and central lanes
+	var masonry: Array[Transform3D] = []
 	for a in [
 		[-24,-17,2,22,5], [-15,-22,16,2,5], [-8,-16,2,12,4],
 		[-22,10,2,19,5], [-14,20,16,2,5], [-7,14,2,12,4],
@@ -78,6 +99,32 @@ func _ready() -> void:
 		obstacle(a[0], a[1], a[2], a[3], a[4], wall)
 		# Narrow masonry coping
 		box(Vector3(a[0], a[4] + 0.06, a[1]), Vector3(a[2] + 0.12, 0.12, a[3] + 0.12), trim, false)
+		# Shallow stone courses on both long faces, drawn as one batch.
+		var along_x: bool = a[2] > a[3]
+		var length: float = a[2] if along_x else a[3]
+		for face in [-1,1]:
+			for level in [0.28, 1.65, 3.15]:
+				if level >= a[4]:
+					continue
+				var at := Vector3(a[0],level,a[1])
+				var dims: Vector3
+				if along_x:
+					at.z += face * (a[3]*0.5+0.012)
+					dims = Vector3(length,0.045,0.035)
+				else:
+					at.x += face * (a[2]*0.5+0.012)
+					dims = Vector3(0.035,0.045,length)
+				masonry.append(Transform3D(Basis.from_scale(dims),at))
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.mesh = BoxMesh.new()
+	batch.instance_count = masonry.size()
+	for i in range(masonry.size()):
+		batch.set_instance_transform(i,masonry[i])
+	var courses := MultiMeshInstance3D.new()
+	courses.multimesh = batch
+	courses.material_override = trim
+	add_child(courses)
 	# Roofed passages with open ends
 	for z in [-22.0, 23.0]:
 		obstacle(0, z, 2, 9, 3.6, wall)

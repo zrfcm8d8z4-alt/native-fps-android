@@ -2,9 +2,11 @@
 
 Offline 3D Android tactical arena prototype built with Godot 4.8 stable and matching export templates. All scene geometry, materials and character models are generated in GDScript.
 
+Version 1.1 uses Android user-landscape orientation, allowing 180-degree rotation when device auto-rotate is enabled. The APK manifest is checked in CI.
+
 ## Play
 
-Choose CT or T, 0–10 bots and difficulty in the main menu. On Android use the left joystick, drag on the right to look, and use the on-screen buttons. Hold RUN or crouch to move accordingly. The pause button opens settings and the main menu.
+Choose CT or T, 0–10 bots and difficulty in the main menu. On Android use the left joystick, drag on the right to look, and use the on-screen buttons. Hold RUN or crouch to move accordingly. The pause button opens settings and the main menu. Tap the minimap to expand or close it. On desktop, press M to toggle the full map. Settings include render scale, shadows, FPS cap, camera sensitivity, game volume, and minimap size and rotation.
 
 Desktop controls are WASD, mouse, left click, Space, Shift, Ctrl, R, Q and Escape.
 

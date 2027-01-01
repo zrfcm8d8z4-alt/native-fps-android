@@ -13,6 +13,15 @@ var side := 0
 var bots := 6
 var difficulty := 1
 var sensitivity := 0.0028
+var show_map := true
+var rotate_map := true
+var map_size := 1.0
+var show_fps := true
+var render_scale := 1.0
+var shadows := true
+var fps_limit := 60
+var game_volume := 0.7
+var sun_light: DirectionalLight3D
 var mobile := OS.has_feature("android") or OS.has_feature("ios")
 var score := [0, 0]
 var time_left := 120.0
@@ -31,7 +40,16 @@ func _ready() -> void:
 	rng.randomize()
 	if config.load("user://settings.cfg") == OK:
 		sensitivity = float(config.get_value("controls","sensitivity",0.0028))
+		show_map = bool(config.get_value("display","show_map",true))
+		rotate_map = bool(config.get_value("display","rotate_map",true))
+		map_size = float(config.get_value("display","map_size",1.0))
+		show_fps = bool(config.get_value("display","show_fps",true))
+		render_scale = float(config.get_value("graphics","render_scale",1.0))
+		shadows = bool(config.get_value("graphics","shadows",true))
+		fps_limit = int(config.get_value("graphics","fps_limit",60))
+		game_volume = float(config.get_value("audio","volume",0.7))
 	setup_lighting()
+	apply_settings()
 	arena = ArenaScript.new()
 	add_child(arena)
 	menu_camera = Camera3D.new()
@@ -74,6 +92,7 @@ func setup_lighting() -> void:
 	world.environment = env
 	add_child(world)
 	var sun := DirectionalLight3D.new()
+	sun_light = sun
 	sun.rotation_degrees = Vector3(-52,-32,0)
 	sun.light_color = Color("#ffe4bb")
 	sun.light_energy = 1.15
@@ -225,7 +244,7 @@ func fire_at(origin: Vector3, direction: Vector3, source, damage: int) -> void:
 	if source.human:
 		var audio := AudioStreamPlayer.new()
 		audio.stream = sound
-		audio.volume_db = -12
+		audio.volume_db = -12 + linear_to_db(maxf(0.001,game_volume))
 		add_child(audio)
 		audio.finished.connect(audio.queue_free)
 		audio.play()
@@ -408,24 +427,74 @@ func resume() -> void:
 	if not mobile:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
+func apply_settings() -> void:
+	Engine.max_fps = fps_limit
+	get_viewport().scaling_3d_scale = render_scale
+	if is_instance_valid(sun_light):
+		sun_light.shadow_enabled = shadows
+
+func save_settings() -> void:
+	config.set_value("controls","sensitivity",sensitivity)
+	config.set_value("display","show_map",show_map)
+	config.set_value("display","rotate_map",rotate_map)
+	config.set_value("display","map_size",map_size)
+	config.set_value("display","show_fps",show_fps)
+	config.set_value("graphics","render_scale",render_scale)
+	config.set_value("graphics","shadows",shadows)
+	config.set_value("graphics","fps_limit",fps_limit)
+	config.set_value("audio","volume",game_volume)
+	config.save("user://settings.cfg")
+
+func setting_toggle(parent: Control, title: String, initial: bool, setter: Callable) -> void:
+	var check := CheckButton.new()
+	check.text = title
+	check.button_pressed = initial
+	check.toggled.connect(func(v): setter.call(v); apply_settings())
+	parent.add_child(check)
+
+func setting_slider(parent: Control, title: String, minimum: float, maximum: float, initial: float, step: float, setter: Callable) -> void:
+	var label := Label.new()
+	label.text = title
+	parent.add_child(label)
+	var slider := HSlider.new()
+	slider.min_value = minimum
+	slider.max_value = maximum
+	slider.step = step
+	slider.value = initial
+	slider.custom_minimum_size = Vector2(340,32)
+	slider.value_changed.connect(func(v): setter.call(v); apply_settings())
+	parent.add_child(slider)
+
 func open_settings() -> void:
 	settings_return = "pause" if mode == "pause" else "menu"
 	mode = "settings"
-	make_overlay("Настройки","Чувствительность камеры")
+	make_overlay("Настройки","Графика, управление и интерфейс")
 	menu_layer.show()
-	var slider := HSlider.new()
-	slider.min_value = 0.0008
-	slider.max_value = 0.008
-	slider.step = 0.0001
-	slider.value = sensitivity
-	slider.custom_minimum_size = Vector2(280,40)
-	slider.value_changed.connect(func(v): sensitivity = v)
-	panel_box.add_child(slider)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(420,420)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel_box.add_child(scroll)
+	var settings := VBoxContainer.new()
+	settings.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(settings)
+	setting_slider(settings,"Чувствительность камеры",0.0008,0.008,sensitivity,0.0001,func(v): sensitivity = v)
+	setting_slider(settings,"Масштаб рендера",0.6,1.0,render_scale,0.05,func(v): render_scale = v)
+	setting_toggle(settings,"Тени",shadows,func(v): shadows = v)
+	var fps := OptionButton.new()
+	for n in [30,45,60]:
+		fps.add_item("%d FPS" % n, n)
+	fps.select([30,45,60].find(fps_limit) if [30,45,60].has(fps_limit) else 2)
+	fps.item_selected.connect(func(i): fps_limit = [30,45,60][i]; apply_settings())
+	settings.add_child(fps)
+	setting_toggle(settings,"Мини-карта",show_map,func(v): show_map = v)
+	setting_toggle(settings,"Поворот мини-карты",rotate_map,func(v): rotate_map = v)
+	setting_slider(settings,"Размер мини-карты",0.8,1.3,map_size,0.1,func(v): map_size = v)
+	setting_toggle(settings,"Счётчик FPS",show_fps,func(v): show_fps = v)
+	setting_slider(settings,"Громкость игры",0.0,1.0,game_volume,0.05,func(v): game_volume = v)
 	button(panel_box,"Назад",return_from_settings)
 
 func return_from_settings() -> void:
-	config.set_value("controls","sensitivity",sensitivity)
-	config.save("user://settings.cfg")
+	save_settings()
 	if settings_return == "pause":
 		mode = "match"
 		open_pause()

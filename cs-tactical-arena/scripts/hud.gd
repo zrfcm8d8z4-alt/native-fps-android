@@ -7,6 +7,7 @@ var pulses: Dictionary = {}
 var move_vector := Vector2.ZERO
 var joystick := -1
 var look := -1
+var minimap
 var controls := {
 	"run": Vector2(0.13,0.57), "fire": Vector2(0.92,0.65),
 	"jump": Vector2(0.80,0.81), "crouch": Vector2(0.68,0.88),
@@ -18,6 +19,10 @@ var titles := {"run":"RUN","fire":"●","jump":"↑","crouch":"↓","reload":"R"
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	minimap = preload("res://scripts/minimap.gd").new()
+	minimap.game = game
+	minimap.hud = self
+	add_child(minimap)
 
 func unit() -> float:
 	return minf(size.x / 1280.0, size.y / 720.0)
@@ -41,6 +46,8 @@ func reset() -> void:
 	fingers.clear()
 	actions.clear()
 	pulses.clear()
+	if minimap:
+		minimap.expanded = false
 	joystick = -1
 	look = -1
 	move_vector = Vector2.ZERO
@@ -55,6 +62,11 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		var t := e as InputEventScreenTouch
 		if t.pressed:
+			if minimap.visible and Rect2(minimap.position,minimap.size).has_point(t.position):
+				minimap.expanded = not minimap.expanded
+				return
+			if minimap.expanded:
+				return
 			for key in controls:
 				if t.position.distance_to(center(key)) <= radius(key) * 1.3:
 					if key == "pause":
@@ -85,6 +97,8 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventKey and e.pressed and not e.echo:
 		if e.physical_keycode == KEY_Q:
 			pulses["switch"] = true
+		elif e.physical_keycode == KEY_M:
+			minimap.expanded = not minimap.expanded
 
 func label_at(p: Vector2, s: String, font_size: int, color: Color) -> void:
 	draw_string(ThemeDB.fallback_font, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(10, int(font_size * unit())), color)
@@ -104,10 +118,12 @@ func _draw() -> void:
 	draw_line(c + Vector2(4,0)*u, c + Vector2(12,0)*u, white, 2*u)
 	draw_line(c - Vector2(0,12)*u, c - Vector2(0,4)*u, white, 2*u)
 	draw_line(c + Vector2(0,4)*u, c + Vector2(0,12)*u, white, 2*u)
-	draw_rect(Rect2(18*u,18*u,230*u,88*u), Color(0.04,0.07,0.09,0.72))
-	label_at(Vector2(30,44)*u, "FPS  %d" % Engine.get_frames_per_second(), 18, accent)
+	var top: float = (32 + 210 * game.map_size) * u if game.show_map else 18*u
+	draw_rect(Rect2(18*u,top,230*u,66*u), Color(0.04,0.07,0.09,0.72))
+	if game.show_fps:
+		label_at(Vector2(30*u,top+22*u), "FPS  %d" % Engine.get_frames_per_second(), 18, accent)
 	if is_instance_valid(game.player):
-		label_at(Vector2(30,75)*u, "HP %d   ARM %d" % [game.player.health, game.player.armor], 21, white)
+		label_at(Vector2(30*u,top+49*u), "HP %d   ARM %d" % [game.player.health, game.player.armor], 21, white)
 		var status := "RELOAD" if game.player.reload_left > 0 else "%02d / ∞" % game.player.ammo
 		label_at(Vector2(size.x - 180*u, size.y - 28*u), status, 24, white)
 	var secs := ceili(game.time_left)
