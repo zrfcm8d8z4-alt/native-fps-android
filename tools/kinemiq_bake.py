@@ -8,6 +8,77 @@ import zipfile
 import numpy as np
 
 
+def quaternion(matrix):
+    """Unit quaternion in w,x,y,z order for a proper rotation."""
+    m=np.asarray(matrix,float)
+    tr=float(np.trace(m))
+    if tr>0:
+        t=2*np.sqrt(tr+1)
+        q=np.array([t/4,(m[2,1]-m[1,2])/t,(m[0,2]-m[2,0])/t,(m[1,0]-m[0,1])/t])
+    else:
+        i=int(np.argmax(np.diag(m)));j=(i+1)%3;k=(i+2)%3
+        t=2*np.sqrt(max(1e-12,1+m[i,i]-m[j,j]-m[k,k]))
+        q=np.empty(4);q[0]=(m[k,j]-m[j,k])/t
+        q[i+1]=t/4;q[j+1]=(m[j,i]+m[i,j])/t;q[k+1]=(m[k,i]+m[i,k])/t
+    return q/max(1e-12,np.linalg.norm(q))
+
+def quat_product(a,b):
+    a,b=np.asarray(a),np.asarray(b)
+    aw,av=a[...,0:1],a[...,1:4];bw,bv=b[...,0:1],b[...,1:4]
+    return np.concatenate((aw*bw-np.sum(av*bv,axis=-1,keepdims=True),
+                           aw*bv+bw*av+np.cross(av,bv)),axis=-1)
+
+def dual_quaternions(rot,translation):
+    q=np.array([quaternion(r) for r in rot])
+    # A common hemisphere keeps the blend continuous across adjacent vertices.
+    q[q[:,0]<0]*=-1
+    t=np.concatenate((np.zeros((len(q),1)),np.asarray(translation)),axis=1)
+    return q,.5*quat_product(t,q)
+
+def blend_dual(weights,q,d):
+    real=weights@q;dual=weights@d
+    length=np.maximum(1e-12,np.linalg.norm(real,axis=1,keepdims=True))
+    real/=length;dual/=length
+    dual-=real*np.sum(real*dual,axis=1,keepdims=True)
+    return real,dual
+
+def stretch_constraints(points,triangles):
+    unique,first,weld=np.unique(np.round(points,5),axis=0,return_index=True,return_inverse=True)
+    tri=weld[np.asarray(triangles,dtype=np.int64).reshape(-1,3)]
+    edges=np.concatenate((tri[:,[0,1]],tri[:,[1,2]],tri[:,[2,0]]))
+    edges=np.unique(np.sort(edges,axis=1),axis=0)
+    rest=np.asarray(points)[first]
+    length=np.linalg.norm(rest[edges[:,0]]-rest[edges[:,1]],axis=1)
+    valid=length>.005
+    return first,weld,edges[valid],np.maximum(2.6*length[valid],length[valid]+.018)
+
+def limit_stretch(posed,constraints):
+    # Project only overstretched welded edges. UV seams stay coincident.
+    first,weld,edges,limit=constraints
+    if not len(edges):return posed
+    p=np.asarray(posed)[first].copy();a,b=edges.T
+    for _ in range(32):
+        delta=p[a]-p[b];length=np.linalg.norm(delta,axis=1)
+        active=length>limit
+        if not np.any(active):break
+        aa,bb=a[active],b[active]
+        correction=delta[active]*((length[active]-limit[active])/
+                     np.maximum(1e-10,length[active])*.5)[:,None]
+        change=np.zeros_like(p);count=np.zeros(len(p))
+        np.add.at(change,aa,-correction);np.add.at(change,bb,correction)
+        np.add.at(count,aa,1);np.add.at(count,bb,1)
+        p+=.9*change/np.maximum(1.,count[:,None])
+    return p[weld]
+
+def rotate_vectors(q,v):
+    u=q[:,1:4];w=q[:,0:1]
+    return v+2*np.cross(u,np.cross(u,v)+w*v)
+
+def transform_dual(q,d,points):
+    qcon=q.copy();qcon[:,1:]*=-1
+    shift=2*quat_product(d,qcon)[:,1:4]
+    return rotate_vectors(q,points)+shift
+
 def rotation(q):
     x, y, z, w = q
     return np.array([[1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)],
@@ -148,12 +219,12 @@ def articulate(rot, dy, kind, phase):
             t = (phase+offset) % 1
             if t < .5:
                 z = -stride+4*stride*t
-                height, pitch = 0., .20*np.sin(2*np.pi*t)
+                height, pitch = 0., .16*np.cos(2*np.pi*t)
             else:
                 u = (t-.5)*2
                 z = stride*np.cos(np.pi*u)
                 height = lift*np.sin(np.pi*u)**2
-                pitch = -.26*np.sin(2*np.pi*u)
+                pitch = -.16+ .32*smooth(u)-.12*np.sin(np.pi*u)
             start = piv[thigh]+[0,dy,0]
             target = np.array([piv[foot,0],.09+height,z])
             knee, ankle = solve_chain(start,target,np.array([0.,0.,-1.]),
@@ -162,6 +233,13 @@ def articulate(rot, dy, kind, phase):
             rot[thigh] = align(piv[calf]-piv[thigh],knee-start)
             rot[calf] = align(piv[foot]-piv[calf],ankle-knee)
             rot[foot] = rot[names['ball_'+side]] = rotation_x(pitch)
+        # Counter-rotate the chest and stabilize the head over the planted foot.
+        yaw=.085*np.cos(2*np.pi*phase)
+        for key in ('spine_01','spine_02','spine_03','clavicle_l','upperarm_l',
+                    'lowerarm_l','hand_l','clavicle_r','upperarm_r','lowerarm_r','hand_r'):
+            rot[names[key]]=rotation_y(yaw)@rot[names[key]]
+        for key in ('neck_01','Head'):
+            rot[names[key]]=rotation_y(-.28*yaw)@rot[names[key]]
     elif kind in ('Crouch', 'Jump'):
         amount = smooth(phase)
         if kind == 'Crouch':
@@ -226,6 +304,10 @@ def rotation_x(angle):
     c, s = np.cos(angle), np.sin(angle)
     return np.array([[1,0,0],[0,c,-s],[0,s,c]])
 
+
+def rotation_y(angle):
+    c,s=np.cos(angle),np.sin(angle)
+    return np.array([[c,0,s],[0,1,0],[-s,0,c]])
 
 def bone_weights(points):
     pivots = np.array([b[2] for b in BONES])
@@ -526,9 +608,12 @@ def bake(g, blob, accessor, read_values, archive_path):
         for i in range(1, len(BONES)):
             p = parents[i]
             moved[i] = moved[p]+rot[p] @ (pivots[i]-pivots[p])
-        transforms[name] = (np.array(rot), moved)
+        rot=np.array(rot)
+        translation=moved-np.einsum('bij,bj->bi',rot,pivots)
+        q,d=dual_quaternions(rot,translation)
+        transforms[name]=(q,d)
     vertex_cache, normal_cache, mesh_cache = {}, {}, {}
-    weight_cache, topology = {}, {}
+    weight_cache, topology, constraint_cache = {}, {}, {}
     def geometry(index):
         if index not in weight_cache:
             pts = np.array(read_values(index, '<fff'), dtype=float)
@@ -539,11 +624,11 @@ def bake(g, blob, accessor, read_values, archive_path):
         if key in vertex_cache:
             return vertex_cache[key]
         pts, weights = geometry(pos_index)
-        rot, moved = transforms[pose]
-        out = np.zeros_like(pts)
-        for i in range(len(BONES)):
-            w = weights[:, i:i+1]
-            out += w * ((pts-pivots[i]) @ rot[i].T + moved[i])
+        q,d=blend_dual(weights,*transforms[pose])
+        out=transform_dual(q,d,pts)
+        if pos_index not in constraint_cache:
+            constraint_cache[pos_index]=stretch_constraints(pts,topology[pos_index])
+        out=limit_stretch(out,constraint_cache[pos_index])
         # All poses share one coordinate system, including separate garments.
         out = out.astype('<f4')
         result = accessor(out.tobytes(), 'VEC3', len(out), 5126, 34962,
@@ -557,10 +642,8 @@ def bake(g, blob, accessor, read_values, archive_path):
             return normal_cache[key]
         pts, weights = geometry(pos_index)
         ns = np.array(read_values(normal_index, '<fff'), dtype=float)
-        rot, _ = transforms[pose]
-        out = np.zeros_like(ns)
-        for i in range(len(BONES)):
-            out += weights[:, i:i+1] * (ns @ rot[i].T)
+        q,_=blend_dual(weights,*transforms[pose])
+        out=rotate_vectors(q,ns)
         out /= np.maximum(1e-8, np.linalg.norm(out, axis=1, keepdims=True))
         result = accessor(out.astype('<f4').tobytes(), 'VEC3', len(out), 5126, 34962)
         normal_cache[key] = result

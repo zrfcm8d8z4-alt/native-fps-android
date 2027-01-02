@@ -122,6 +122,8 @@ rubber=mat('Rubber',(.026,.029,.03),.97)
 steel=mat('Galvanized metal',(.34,.38,.39),.42,.65)
 window_mats=[mat('Glass '+str(i),c,.22,.15) for i,c in enumerate([(.095,.135,.17),(.13,.19,.225),(.19,.235,.25),(.095,.12,.14),(.24,.22,.19)])]
 window_glint=mat('Glass light reflection',(.31,.38,.42),.34,.1)
+night_warm=mat('Warm occupied room',(.32,.20,.095),.35,emissive=(.74,.39,.14))
+night_cool=mat('Cool occupied room',(.19,.25,.29),.35,emissive=(.34,.49,.59))
 roof=mat('Bitumen roof',(.105,.11,.105),.93)
 bark=mat('Bark',(.18,.12,.075),.95,texture=grains((147,119,89),'concrete'))
 foliage=[mat('Leaves '+str(i),col,.91) for i,col in enumerate([(.115,.23,.065),(.19,.29,.085),(.22,.35,.095),(.13,.28,.10),(.29,.38,.13)])]
@@ -249,6 +251,9 @@ def building(group,x,z,w,d,floors,style=0):
                 box(group,basewall,xx,yy,zz,1.46,1.60,.07)
                 box(group,white,xx,yy,zz+signZ*.055,1.34,1.48,.055)
                 face_panel(group,random.choice(window_mats),xx,yy,zz+signZ*.09,1.21,1.35,signZ)
+                if (j*17+floor*11+int(x)*3+signZ)%13<2:
+                    lit=night_cool if (j+floor)%4==0 else night_warm
+                    face_panel('NightWindows',lit,xx,yy,zz+signZ*.096,1.20,1.34,signZ)
                 box(group,white,xx,yy,zz+signZ*.102,.055,1.35,.04)
                 box(group,white,xx,yy+.29,zz+signZ*.103,1.2,.05,.04)
                 box(group,curb,xx,yy-.79,zz+signZ*.12,1.50,.095,.31,1)
@@ -280,6 +285,12 @@ def building(group,x,z,w,d,floors,style=0):
             for zz in [z-d*.26,z+d*.26]:
                 box(group,white,xx,yy,zz,.07,1.42,1.28)
                 box(group,random.choice(window_mats),xx+signX*.05,yy,zz,.04,1.28,1.16)
+                if (f*7+int(zz)*3+signX)%11<2:
+                    lx=xx+signX*.073
+                    lo_a=(lx,yy-.635,zz-.575);lo_b=(lx,yy-.635,zz+.575)
+                    hi_b=(lx,yy+.635,zz+.575);hi_a=(lx,yy+.635,zz-.575)
+                    if signX>0:quad('NightWindows',night_warm,lo_b,lo_a,hi_a,hi_b)
+                    else:quad('NightWindows',night_cool,lo_a,lo_b,hi_b,hi_a)
                 box(group,white,xx+signX*.08,yy,zz,.04,1.28,.05)
             box(group,basewall,xx,f*2.85+.85,z,.09,.075,d,2)
 for i,(x,z,w,d,f,s) in enumerate([(-26,23,24,12,5,0),(27,22,25,11,5,1),(-27,-34,24,12,6,0),(26,-34,23,13,5,0),(-32,-1,16,10,3,1)]):
@@ -990,8 +1001,64 @@ for i in list(range(15))+list(range(24,28)):
     box('CargoFood'+str(i),workRed,0,0,0,.32,.28,.30)
     box('CargoKeys'+str(i),chrome,0,0,0,.16,.025,.10)
     box('CargoUniform'+str(i),police_blue,0,0,0,.50,.10,.35)
+# Soft contact occlusion remains visible under vehicles in low sunlight.
+shadow_image=Image.new('RGBA',(128,128))
+shadow_pixels=shadow_image.load()
+for sy in range(128):
+    for sx in range(128):
+        u=(sx+ .5)/64-1;v=(sy+ .5)/64-1
+        radius=(abs(u)**4+abs(v)**4)**.25
+        alpha=max(0.,min(1.,(1-radius)/.38))
+        alpha=alpha*alpha*(3-2*alpha)
+        shadow_pixels[sx,sy]=(255,255,255,round(100*alpha))
+shadow_data=io.BytesIO();shadow_image.save(shadow_data,format='PNG')
+contact=mat('Vehicle contact occlusion',(.012,.014,.014),1.,texture=tex(shadow_data.getvalue(),'image/png'))
+g['materials'][contact]['alphaMode']='BLEND'
+g['materials'][contact]['doubleSided']=True
+g['materials'][contact]['extensions']={'KHR_materials_unlit':{}}
+if 'KHR_materials_unlit' not in g.setdefault('extensionsUsed',[]):g['extensionsUsed'].append('KHR_materials_unlit')
+quad('ContactVehicle',contact,(-1.06,.058,2.38),(1.06,.058,2.38),
+     (1.06,.058,-2.38),(-1.06,.058,-2.38),norm=(0,1,0))
+quad('ContactPed',contact,(-.34,.012,.27),(.34,.012,.27),
+     (.34,.012,-.27),(-.34,.012,-.27),norm=(0,1,0))
+# Small irregular repairs follow the road surface; rain films are switched at runtime.
+repair=copy.deepcopy(g['materials'][asphalt])
+repair['name']='Asphalt repairs'
+repair['pbrMetallicRoughness']['baseColorFactor']=[.64,.65,.65,1]
+g['materials'].append(repair);repair_id=len(g['materials'])-1
+wet=copy.deepcopy(g['materials'][asphalt])
+wet['name']='Rain film on asphalt'
+wet['pbrMetallicRoughness']['baseColorFactor']=[.70,.73,.75,1]
+wet['pbrMetallicRoughness']['roughnessFactor']=.24
+g['materials'].append(wet);wet_id=len(g['materials'])-1
+crack=mat('Asphalt fissure',(.055,.058,.056),.96)
+road_rng=random.Random(92173)
+def road_patch(group,material,x,z,rx,rz,y):
+    # Triangulated, opaque surface with world-space UVs.
+    pts=[]
+    for j in range(12):
+        t=2*math.pi*j/12;r=road_rng.uniform(.76,1.08)
+        pts.append((x+rx*r*math.cos(t),y,z+rz*r*math.sin(t)))
+    c=(x,y,z)
+    for j in range(12):
+        a,b=pts[(j+1)%12],pts[j]
+        tri(group,material,[c,a,b],[(c[0]/5,c[2]/5),(a[0]/5,a[2]/5),(b[0]/5,b[2]/5)],(0,1,0))
+for z in (-31,-25,-3,9,16,24,33,43):
+    x=road_rng.choice((-3.1,-1.7,1.6,3.0))
+    road_patch('Road repairs',repair_id,x,z,.52,1.25,.0365)
+    for branch in range(2):
+        px=x+road_rng.uniform(-.3,.3);pz=z+road_rng.uniform(-.7,.7)
+        for k in range(4):
+            qx=px+road_rng.uniform(-.17,.17);qz=pz+road_rng.uniform(.13,.29)
+            w=.009*(1-k/5)
+            tri('Road repairs',crack,[(px-w,.037,pz),(qx-w,.037,qz),(qx+w,.037,qz)],normal=(0,1,0))
+            tri('Road repairs',crack,[(px-w,.037,pz),(qx+w,.037,qz),(px+w,.037,pz)],normal=(0,1,0))
+            px,pz=qx,qz
+    road_patch('WetPatches',wet_id,-x,z+.6,.63,1.45,.0405)
+for x in (-58,-43,-29,18,34,51):
+    road_patch('WetPatches',wet_id,x,-14+road_rng.choice((-2.5,2.5)),1.6,.64,.0415)
 for name,gm in groups.items():
-    if name not in ('PoliceLivery','BeaconRedMesh','BeaconBlueMesh','IndicatorLeft','IndicatorRight','LocalHeadlamp','LocalTail') and not name.startswith(('HeadlampGlow','BrakeGlow','TailGlow')):node(name,mesh(name,gm),scene=True)
+    if name not in ('ContactVehicle','ContactPed','PoliceLivery','BeaconRedMesh','BeaconBlueMesh','IndicatorLeft','IndicatorRight','LocalHeadlamp','LocalTail') and not name.startswith(('HeadlampGlow','BrakeGlow','TailGlow')):node(name,mesh(name,gm),scene=True)
 # First-person meshes use separate sleeves and skin for the civilian and DPS outfits.
 fpSkin=mat('View hands skin',(.55,.35,.235),.72)
 fpCivil=mat('View civilian sleeve',(.26,.28,.31),.94)
@@ -1870,8 +1937,32 @@ if args.download:
         credits.append('CC0 HDRI: https://polyhaven.com/a/'+sky_asset+' — Greg Zaal, Jarod Guest')
         print('Downloaded photographic sky')
     except Exception as e:print('Optional sky unavailable:',str(e)[:160])
+contact_ped=mesh('ContactPed',groups['ContactPed'])
+for i in range(11):node('ContactActor'+str(i),contact_ped,translation=(0,-100,0),scene=True)
+contact_mesh=mesh('ContactVehicle',groups['ContactVehicle'])
+for label in vehicle_prefixes:
+    root=next(n for n in g['nodes'] if n.get('name')==label)
+    placed=g['nodes'][root['children'][0]]
+    placed.setdefault('children',[]).append(node(label+'_Contact',contact_mesh))
+from vehicle_variants import reshape
+# Estate and crossover silhouettes share the existing articulated vehicle hierarchy.
+for label,shape in (('CityCar1',(.10,.16,.015)),('TrafficCar2',(.10,.16,.015)),
+                    ('SpawnCar0',(.10,.16,.015)),('CityCar2',(.23,.07,.045)),
+                    ('SpawnCar1',(.23,.07,.045))):
+    roof=reshape(g,label,shape,array_values,accessor)
+    if roof:
+        top,zc,span=roof;length=max(.55,min(1.35,span*.72))
+        rail='VariantRail'+label
+        for side in (-1,1):
+            box(rail,black,side*.46,top+.035,zc,.045,.055,length)
+            for end in (-1,1):
+                box(rail,steel,side*.46,top-.045,zc+end*length*.38,.055,.18,.065)
+        root=next(n for n in g['nodes'] if n.get('name')==label)
+        root.setdefault('children',[]).append(node(rail,mesh(rail,groups[rail])))
 from kinemiq_bake import bake as bake_kinemiq
 bake_kinemiq(g, blob, accessor, array_values, base/'tools/assets/kinemiq.zip')
+from material_detail import apply_details
+apply_details(g,tex)
 credits.append('KinemIQ / Quaternius Universal Animation Library — CC0 1.0: https://kinemiq.app/free-game-animations/')
 # Write binary glTF and native collision data.
 while len(blob)%4:blob.append(0)

@@ -64,7 +64,17 @@ assert all('NumberPlate'+str(i) in names for i in range(6))
 assert any(abs(b[0]-192.35)<.02 and abs(b[2]-3.75)<.01 and b[3]>=1.4 for b in boxes)
 print('15 independent lamp nodes, duty officer and service-window collision verified.')
 
-assert 'WetPatches' not in names, 'Rectangular wet overlays must remain removed'
+# Rain films use irregular triangulated outlines and share the asphalt material.
+wet_node=next(node for node in j['nodes'] if node.get('name')=='WetPatches')
+wet_primitives=j['meshes'][wet_node['mesh']]['primitives']
+assert wet_primitives
+assert any(m.get('name')=='Asphalt repairs' for m in j['materials'])
+for primitive in wet_primitives:
+    material=j['materials'][primitive['material']]
+    assert material['pbrMetallicRoughness']['roughnessFactor']<.35
+    assert j['accessors'][primitive['attributes']['POSITION']]['count']>=36
+assert any('KHR_materials_clearcoat' in m.get('extensions',{}) for m in j['materials'])
+print('Irregular rain films, asphalt repairs and vehicle clearcoat verified.')
 
 # Every source node must survive partitioning exactly once.
 from collections import Counter
@@ -197,3 +207,18 @@ for car in ('SpawnCar5', 'TrafficCar0', 'CityCar0'):
         lens = j['nodes'][byname[car+'_headlamp_lens_'+side]]
         assert lens.get('translation'), (car, side)
 print('Polo taxi signs, articulated doors, cabin, lights and boot verified.')
+
+# Contact decals stay attached to the matching vehicle and are independently
+# positioned for each pedestrian.
+for i in range(11):
+    n=j['nodes'][byname['ContactActor'+str(i)]]
+    assert 'mesh' in n and n.get('translation',[0,0,0])[1]<-90
+for car in cars:
+    assert parents[byname[car+'_Contact']]==j['nodes'][byname[car]]['children'][0],car
+contact=next(m for m in j['materials'] if m.get('name')=='Vehicle contact occlusion')
+assert contact['alphaMode']=='BLEND' and 'KHR_materials_unlit' in contact['extensions']
+print('Vehicle and pedestrian contact shadows verified.')
+
+assert 'NightWindows' in names
+assert any(m.get('name')=='Warm occupied room' and 'emissiveFactor' in m for m in j['materials'])
+print('Night window lighting verified.')

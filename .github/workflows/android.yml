@@ -54,6 +54,11 @@ jobs:
           mkdir -p /tmp/game-java-check
           javac -d /tmp/game-java-check app/src/main/java/ru/district/game/FramePacer.java app/src/main/java/ru/district/game/TerrainQueries.java app/src/main/java/ru/district/game/VehicleFootprint.java tools/RuntimeChecks.java
           java -cp /tmp/game-java-check ru.district.game.RuntimeChecks
+      - name: Verify solar lighting
+        run: |
+          mkdir -p /tmp/sun-check
+          javac -d /tmp/sun-check app/src/main/java/ru/district/game/SunCycle.java tools/SunCycleChecks.java
+          java -cp /tmp/sun-check ru.district.game.SunCycleChecks
       - name: Verify engine audio lifecycle
         run: |
           mkdir -p /tmp/audio-check
