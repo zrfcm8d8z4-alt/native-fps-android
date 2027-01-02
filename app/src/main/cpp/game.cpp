@@ -2149,6 +2149,9 @@ struct Game {
                     taxi.stage=S::Ride;taxi.arrived=false;taxi.rideMetres=0;taxi.recovery.reset();taxiPlan(taxi.drop);taxiNotice(6);
                 }else if(taxi.wait>60.f){taxiRejoinTraffic();taxiNotice(2);}
             }
+            if(taxi.npcOrder && (taxi.stage==S::Ride || taxi.stage==S::Drop) && !exitActors[5].phase){
+                taxi.npcOrder=false;taxiRejoinTraffic();
+            }
             if(taxi.npcOrder && (taxi.stage==S::Ride || taxi.stage==S::Drop)){
                 taxiRiderStep(5,trafficPose[taxi.slot].x,trafficPose[taxi.slot].z,trafficPose[taxi.slot].yaw,false,
                               taxi.stage==S::Drop&&taxi.arrived,dt);
@@ -2167,7 +2170,7 @@ struct Game {
             float cx,cz,a;vehiclePose(taxiCar(),cx,cz,a);
             if(exitActors[5].phase==5)release(5,cx,cz);
             else taxiRiderStep(5,cx,cz,a,false,std::abs(carVelocity)<.55f || !inCar,dt);
-            taxi.npcOrder=false;taxi.stage=S::Idle;
+            taxi.npcOrder=false;taxi.stage=exitActors[5].phase==7||exitActors[5].phase==6?S::Ride:exitActors[5].phase==8?S::Drop:S::Idle;
         }
         if(exitActors[5].phase==9)taxiRiderStep(5,0,0,0,false,false,dt);
         if(taxi.shift && (!playerTaxi() || activeCar!=taxi.jobCar)){
@@ -2206,6 +2209,9 @@ struct Game {
                         }
                     }
                 }
+            }
+            if((taxi.job==J::Ride || taxi.job==J::Drop || taxi.job==J::Boarding) && !exitActors[4].phase){
+                taxi.jobPayment.cancel();taxi.finish=false;taxi.job=J::Off;taxi.jobWait=0;
             }
             if(taxi.job==J::Ride){
                 taxi.jobMetres+=std::min(std::hypot(cx-taxi.lastX,cz-taxi.lastZ),std::abs(carVelocity)*dt+.15f);
