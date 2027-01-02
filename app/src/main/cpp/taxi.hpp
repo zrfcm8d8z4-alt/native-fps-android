@@ -183,6 +183,11 @@ struct TaxiProgress {
         retry=8.f;return true;
     }
 };
+// Approximation includes a short start and approach allowance.
+inline int taxiEtaSeconds(float metres){
+    if(!std::isfinite(metres) || metres<0)return -1;
+    return metres==0?0:5+int(std::ceil(metres/4.2f));
+}
 inline int taxiFare(float metres){
     if(!std::isfinite(metres))return 100;
     return 100+int(std::ceil(std::max(0.f,metres)*.35f));

@@ -300,7 +300,7 @@ struct Game {
     bool districtStopBlocked(district::DistrictStop stop,const district::StopHold &hold,int id,float x0,float z0) {
         if(stop.tile<0 || stop.distance>=5.f)return false;
         if(districtJunctionOccupied(stop.tile,id) || junctionGates.blocked(stop.tile,id))return true;
-        return hold.passed && !junctionGates.acquire(stop.tile,id,x0,z0);
+        return hold.tile==stop.tile && hold.passed && !junctionGates.acquire(stop.tile,id,x0,z0);
     }
     void updateJunctionGates(float dt) {
         junctionGates.update(dt,[&](int id,float &xx,float &zz){
@@ -563,6 +563,14 @@ struct Game {
         if(pickupDistance<2.8f)pickup=taxi.road.wrap(pickup-5.5f);
         distance=taxi.road.route(pickup,drop).total();
         return distance>=12.f;
+    }
+    int taxiEstimate(float tx,float tz)const{
+        if(taxiQuote(0,tx,tz)<0)return -1;
+        float pickup,drop,distance;
+        if(!taxiQuotePoints(tx,tz,pickup,drop,distance))return -1;
+        auto p=trafficPose[taxi.slot];
+        float from=taxi.road.nearest({p.x,p.z});
+        return district::taxiEtaSeconds(taxi.road.route(from,pickup).total());
     }
     int taxiQuote(int command,float tx,float tz)const{
         if(!std::isfinite(tx)||!std::isfinite(tz))return -1;
@@ -3514,6 +3522,8 @@ struct Game {
         out[889]=float(taxi.jobQuote);
         out[891]=taxi.jobMetres;out[892]=playerTaxi()?1.f:0.f;out[893]=taxi.arrived?1.f:0.f;
         out[894]=taxi.managed?1.f:0.f;
+        out[895]=taxi.stage==TS::Pickup && !taxi.npcOrder
+            ?float(district::taxiEtaSeconds(std::max(0.f,taxi.trip.total()-taxi.progress))):0.f;
         const district::TaxiPath *route=nullptr;float from=0;
         if(taxi.job!=TJ::Off){route=&taxi.jobRoute;}
         else if(!taxi.npcOrder && taxi.stage!=TS::Idle){
@@ -3721,6 +3731,10 @@ extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeShoot
 
 
 
+extern "C" JNIEXPORT jint JNICALL Java_ru_district_game_MainActivity_nativeTaxiEstimate(JNIEnv*,jclass,jlong ptr,jfloat x,jfloat z){
+    if(!ptr)return -1;
+    return reinterpret_cast<Game*>(ptr)->taxiEstimate(x,z);
+}
 extern "C" JNIEXPORT jint JNICALL Java_ru_district_game_MainActivity_nativeTaxiQuote(JNIEnv*,jclass,jlong ptr,jint command,jfloat x,jfloat z){
     if(!ptr)return -1;
     return reinterpret_cast<Game*>(ptr)->taxiQuote(command,x,z);

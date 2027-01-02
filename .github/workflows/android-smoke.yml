@@ -47,6 +47,7 @@ jobs:
             adb logcat -d -s AndroidRuntime:E DEBUG:E Filament:E > /tmp/game-errors.txt
             cat /tmp/game-errors.txt
             adb shell pidof ru.district.game
-            if grep -E 'Process: ru.district.game|>>> ru.district.game <<<' /tmp/game-errors.txt; then exit 1; fi
+            if grep -F 'Process: ru.district.game' /tmp/game-errors.txt; then exit 1; fi
+            if grep -F '>>> ru.district.game <<<' /tmp/game-errors.txt; then exit 1; fi
             adb exec-out screencap -p > /tmp/game-screen.png
             python3 -c "from PIL import Image; import io,base64; im=Image.open('/tmp/game-screen.png').convert('RGB'); im.thumbnail((400,240)); b=io.BytesIO(); im.save(b,'JPEG',quality=72); print('SMOKE_IMAGE_BEGIN'+base64.b64encode(b.getvalue()).decode()+'SMOKE_IMAGE_END')"
