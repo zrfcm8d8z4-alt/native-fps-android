@@ -218,3 +218,7 @@ for car in cars:
 contact=next(m for m in j['materials'] if m.get('name')=='Vehicle contact occlusion')
 assert contact['alphaMode']=='BLEND' and 'KHR_materials_unlit' in contact['extensions']
 print('Vehicle and pedestrian contact shadows verified.')
+
+assert 'NightWindows' in names
+assert any(m.get('name')=='Warm occupied room' and 'emissiveFactor' in m for m in j['materials'])
+print('Night window lighting verified.')

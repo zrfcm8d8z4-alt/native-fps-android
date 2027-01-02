@@ -122,6 +122,8 @@ rubber=mat('Rubber',(.026,.029,.03),.97)
 steel=mat('Galvanized metal',(.34,.38,.39),.42,.65)
 window_mats=[mat('Glass '+str(i),c,.22,.15) for i,c in enumerate([(.095,.135,.17),(.13,.19,.225),(.19,.235,.25),(.095,.12,.14),(.24,.22,.19)])]
 window_glint=mat('Glass light reflection',(.31,.38,.42),.34,.1)
+night_warm=mat('Warm occupied room',(.32,.20,.095),.35,emissive=(.74,.39,.14))
+night_cool=mat('Cool occupied room',(.19,.25,.29),.35,emissive=(.34,.49,.59))
 roof=mat('Bitumen roof',(.105,.11,.105),.93)
 bark=mat('Bark',(.18,.12,.075),.95,texture=grains((147,119,89),'concrete'))
 foliage=[mat('Leaves '+str(i),col,.91) for i,col in enumerate([(.115,.23,.065),(.19,.29,.085),(.22,.35,.095),(.13,.28,.10),(.29,.38,.13)])]
@@ -249,6 +251,9 @@ def building(group,x,z,w,d,floors,style=0):
                 box(group,basewall,xx,yy,zz,1.46,1.60,.07)
                 box(group,white,xx,yy,zz+signZ*.055,1.34,1.48,.055)
                 face_panel(group,random.choice(window_mats),xx,yy,zz+signZ*.09,1.21,1.35,signZ)
+                if (j*17+floor*11+int(x)*3+signZ)%13<2:
+                    lit=night_cool if (j+floor)%4==0 else night_warm
+                    face_panel('NightWindows',lit,xx,yy,zz+signZ*.096,1.20,1.34,signZ)
                 box(group,white,xx,yy,zz+signZ*.102,.055,1.35,.04)
                 box(group,white,xx,yy+.29,zz+signZ*.103,1.2,.05,.04)
                 box(group,curb,xx,yy-.79,zz+signZ*.12,1.50,.095,.31,1)
@@ -280,6 +285,12 @@ def building(group,x,z,w,d,floors,style=0):
             for zz in [z-d*.26,z+d*.26]:
                 box(group,white,xx,yy,zz,.07,1.42,1.28)
                 box(group,random.choice(window_mats),xx+signX*.05,yy,zz,.04,1.28,1.16)
+                if (f*7+int(zz)*3+signX)%11<2:
+                    lx=xx+signX*.073
+                    a=(lx,yy-.635,zz-.575);b=(lx,yy-.635,zz+.575)
+                    c=(lx,yy+.635,zz+.575);d=(lx,yy+.635,zz-.575)
+                    if signX>0:quad('NightWindows',night_warm,b,a,d,c)
+                    else:quad('NightWindows',night_cool,a,b,c,d)
                 box(group,white,xx+signX*.08,yy,zz,.04,1.28,.05)
             box(group,basewall,xx,f*2.85+.85,z,.09,.075,d,2)
 for i,(x,z,w,d,f,s) in enumerate([(-26,23,24,12,5,0),(27,22,25,11,5,1),(-27,-34,24,12,6,0),(26,-34,23,13,5,0),(-32,-1,16,10,3,1)]):

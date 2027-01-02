@@ -59,7 +59,7 @@ def surface_detail(kind):
     return png(n,n,normal),png(n,n,arm)
 class Mesh:
     def __init__(self):
-        self.parts={};self.boxes=[];self.wet=None
+        self.parts={};self.boxes=[];self.wet=None;self.night=None
     def quad(self,m,a,b,c,d,uv):
         p,n,t=self.parts.setdefault(m,(array('f'),array('f'),array('f')))
         v=[b[i]-a[i] for i in range(3)];w=[c[i]-a[i] for i in range(3)]
@@ -137,6 +137,9 @@ class Mesh:
         if self.wet is not None and self.wet.parts:
             meshes.append({'primitives':primitives(self.wet.parts)})
             nodes.append({'name':'WetDistrict','mesh':1})
+        if self.night is not None and self.night.parts:
+            meshes.append({'primitives':primitives(self.night.parts)})
+            nodes.append({'name':'NightDistrict','mesh':len(meshes)-1})
         imgs=[{'bufferView':view(texture(i)),'mimeType':'image/png'} for i in range(5)]
         for i in range(5):
             normal,arm=surface_detail(i)
@@ -156,7 +159,11 @@ class Mesh:
         materials.append({'name':'Wet asphalt','pbrMetallicRoughness':{
             'baseColorTexture':{'index':0},'baseColorFactor':[.72,.74,.76,1],
             'metallicFactor':0,'roughnessFactor':.22}})
-        materials[-1]['normalTexture']={'index':5,'scale':.42}
+        materials[11]['normalTexture']={'index':5,'scale':.42}
+        for name,col,emit in [('Warm room',[.32,.20,.095,1],[.74,.39,.14]),
+                              ('Cool room',[.19,.25,.29,1],[.34,.49,.59])]:
+            materials.append({'name':name,'pbrMetallicRoughness':{'baseColorFactor':col,'roughnessFactor':.35},
+                              'emissiveFactor':emit})
         doc={'asset':{'version':'2.0','generator':'District'},'scene':0,'scenes':[{'nodes':list(range(len(nodes)))}],
          'nodes':nodes,'meshes':meshes,'materials':materials,'images':imgs,
          'textures':[{'source':i,'sampler':0} for i in range(len(imgs))],
@@ -172,7 +179,7 @@ def build(i):
     b(3,x,-.18,gz*140,140,.20,140,4)
     links=[j if a==i else a for a,j in edges() if a==i or j==i]
     # Road strips stop at the edge shared with an adjacent district.
-    m.wet=Mesh();wet_rng=random.Random(6001+i)
+    m.wet=Mesh();m.night=Mesh();wet_rng=random.Random(6001+i)
     for j in links:
         xx,zz,_=TILES[j];dx=xx-gx;dz=zz-gz
         for k in (19,42,59):
@@ -200,9 +207,15 @@ def build(i):
             for floor in range(1,max(2,int(h/3))):
                 yy=floor*2.9
                 for off in range(-int(w/2)+2,int(w/2)-1,3):
-                    glass=10 if r.random()<.14 else 6
+                    lit=r.random()<.14
                     b(5,bx+off,yy,bz-sz*(d/2+.03),1.5,1.65,.10,1)
-                    b(glass,bx+off,yy+.03,bz-sz*(d/2+.10),1.22,1.38,.05,1)
+                    b(6,bx+off,yy+.03,bz-sz*(d/2+.10),1.22,1.38,.05,1)
+                    if lit:
+                        xx=bx+off;zz=bz-sz*(d/2+.129);lo=yy+.03-.685;hi=yy+.03+.685
+                        left=(xx-.605,lo,zz);right=(xx+.605,lo,zz)
+                        top_r=(xx+.605,hi,zz);top_l=(xx-.605,hi,zz)
+                        if sz<0:m.night.quad(12+(floor%4==0),left,right,top_r,top_l,(1,1))
+                        else:m.night.quad(12+(floor%4==0),right,left,top_l,top_r,(1,1))
                     b(1,bx+off,yy-.85,bz-sz*(d/2+.19),1.7,.14,.4,1)
                 for off in range(-int(d/2)+2,int(d/2)-1,4):
                     b(6,bx-sx*(w/2+.04),yy,bz+off,.10,1.45,1.5,1)
