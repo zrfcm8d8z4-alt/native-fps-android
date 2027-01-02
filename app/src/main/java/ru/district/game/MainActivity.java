@@ -3637,12 +3637,19 @@ public final class MainActivity extends Activity {
             .setPositiveButton("Закрыть",null).show();
     }
     private int cheatCash=10000;
+    private boolean debugCoordinates=false;
+    private boolean[] debugMenuOptions(){
+        boolean[] choices=java.util.Arrays.copyOf(worldDebug.options,worldDebug.options.length+1);
+        choices[worldDebug.options.length]=debugCoordinates;
+        return choices;
+    }
     private void showWorldDebug(){
         String[] labels={"Отладка мира","Номера NPC","Состояния NPC","Полиция","Таксисты","Автомобили",
             "Маршруты","Коллизии","Причины остановок","Застревания","Журнал событий","Фоновая запись",
-            "Маршруты пешеходов","Маршруты полиции","Маршруты такси","Маршруты автомобилей","Объект под прицелом"};
+            "Маршруты пешеходов","Маршруты полиции","Маршруты такси","Маршруты автомобилей","Объект под прицелом","Координаты"};
         new AlertDialog.Builder(this).setTitle("Отладка мира")
-            .setMultiChoiceItems(labels,worldDebug.options,(d,i,on)->{
+            .setMultiChoiceItems(labels,debugMenuOptions(),(d,i,on)->{
+                if(i==worldDebug.options.length){debugCoordinates=on;return;}
                 worldDebug.options[i]=on;
                 if(i==11 && !on)worldDebug.clearBackground();
             }).setPositiveButton("Готово",null)
@@ -4211,6 +4218,12 @@ public final class MainActivity extends Activity {
                 return;
             }
             drawWorldDebug(c,w,h);
+            if(worldDebug.options[0] && debugCoordinates){
+                String coords=String.format(java.util.Locale.US,"%s  X: %.1f  Y: %.1f  Z: %.1f",
+                    freeCam?"CAM":"PLAYER",freeCam?freeX:gameState[0],freeCam?freeY:gameState[24],freeCam?freeZ:gameState[1]);
+                round(c,w/2-dp(145),dp(8),w/2+dp(145),dp(30),dp(5),0xaa101010);
+                txt(c,coords,w/2,dp(23),12,0xffffffff,Paint.Align.CENTER);
+            }
             if(gameState[48]==0 && gameState[745]>=2 && gameState[745]<=3)
                 worldLabel(c,gameState[755],2.2f,gameState[756],"ПАССАЖИР",w,h);
             if(gameState[713]>0){
