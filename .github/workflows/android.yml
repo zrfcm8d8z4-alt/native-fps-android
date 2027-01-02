@@ -51,6 +51,8 @@ jobs:
           g++ -std=c++20 -O2 -Wall -Wextra tools/test_spatial_rects.cpp -o /tmp/test-spatial && /tmp/test-spatial
       - name: Verify extended road network
         run: g++ -std=c++20 -O2 -Wall -Wextra tools/test_extension.cpp -o /tmp/test-extension && /tmp/test-extension
+      - name: Verify world debug buffers
+        run: g++ -std=c++20 -O2 -Wall -Wextra tools/test_world_debug.cpp -o /tmp/test-world-debug && /tmp/test-world-debug
       - name: Verify vehicle catalog
         run: g++ -std=c++20 -O2 -Wall -Wextra tools/test_vehicle_catalog.cpp -o /tmp/test-catalog && /tmp/test-catalog
       - name: Verify vehicle effect slots
