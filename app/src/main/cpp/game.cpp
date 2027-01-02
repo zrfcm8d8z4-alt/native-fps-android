@@ -2335,6 +2335,19 @@ struct Game {
         auto &plan=pursuitParking[k];auto &speed=pursuitSpeed[k];
         float cx=k==0?policeX:city.policePos.x,cz=k==0?policeZ:city.policePos.z;
         float yaw=k==0?policeYaw:city.policeYaw;
+        // Follow a moving vehicle instead of waiting at a pedestrian exit pose.
+        if(inCar && std::abs(carVelocity)>1.8f){
+            plan.reset();
+            float desired=std::clamp(std::abs(carVelocity)+2.f,4.5f,13.f);
+            float distance=std::hypot(tx-cx,tz-cz);
+            desired=std::min(desired,std::sqrt(9.f*std::max(0.f,distance-5.f)));
+            speed+=std::clamp(desired-speed,-4.5f*dt,2.5f*dt);
+            if(distance>5.f && speed>.1f){
+                if(k==0)policeDriveTo(tx,tz,speed,dt);
+                else driveCityTo(tx,tz,dt,speed);
+            }else if(k==1)city.policeSpeed=0;
+            return;
+        }
         if(plan.needsPlan(dt,{tx,tz})){
             auto avoid=plan.blocked>=2.f?plan.stop:district::PatrolStop{};
             auto stop=district::choosePatrolStop({cx,cz},yaw,{tx,tz},targetYaw,
