@@ -635,6 +635,7 @@ struct Game {
         }
         if(cmd==4 && taxi.shift){
             taxi.shift=false;taxi.finish=false;
+            taxi.jobPayment.cancel();
             if(exitActors[4].phase==7 || exitActors[4].phase==6 || exitActors[4].phase==8){taxi.finish=false;taxi.job=J::Drop;}
             else {
                 taxi.job=J::Off;
@@ -648,6 +649,7 @@ struct Game {
         }
         if(cmd==5 && taxi.shift && taxi.job==J::Offer && playerTaxi()){
             if(!makeTaxiRider(4,taxi.jobCar,taxi.jobPickup))return false;
+            taxi.jobPayment.accept(taxi.jobQuote);
             taxi.job=J::Pickup;taxi.jobMetres=0;taxi.finish=false;return true;
         }
         if(cmd==6 && taxi.job==J::Offer){taxi.job=J::Off;taxi.jobWait=-6;return true;}
@@ -729,6 +731,7 @@ struct Game {
         district::TaxiProgress motion;
         district::TaxiRecovery recovery;
         district::TaxiRiderProgress serviceRider,jobRider;
+        district::TaxiJobPayment jobPayment;
         district::StopHold stop;
     } taxi;
     void taxiNotice(int event){taxi.event=event;++taxi.notice;}
@@ -2138,6 +2141,7 @@ struct Game {
         if(exitActors[5].phase==9)taxiRiderStep(5,0,0,0,false,false,dt);
         if(taxi.shift && (!playerTaxi() || activeCar!=taxi.jobCar)){
             taxi.shift=false;taxi.finish=false;
+            taxi.jobPayment.cancel();
             if(exitActors[4].phase==5){float cx,cz,a;vehiclePose(taxi.jobCar,cx,cz,a);release(4,cx,cz);taxi.job=J::Off;}
             else if(exitActors[4].phase>=6)taxi.job=J::Drop;
             else taxi.job=J::Off;
@@ -2181,7 +2185,8 @@ struct Game {
                 else if(std::abs(carVelocity)<.55f || !playerTaxi()){
                     taxiRiderStep(4,cx,cz,a,false,true,dt);
                     if(exitActors[4].phase==9){
-                        if(taxi.finish){money=std::min(10000000.0,money+district::taxiFare(taxi.jobMetres));taxiNotice(10);}
+                        if(taxi.finish){money=std::min(10000000.0,money+taxi.jobPayment.complete());taxiNotice(10);}
+                        else taxi.jobPayment.cancel();
                         taxi.finish=false;taxi.job=J::Off;taxi.jobWait=0;
                     }
                 }

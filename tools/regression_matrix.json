@@ -86,6 +86,14 @@
       "kind": "cpp",
       "source": "tools/test_walk_grid.cpp"
     },
+    "diagnostic_history": {
+      "kind": "java",
+      "sources": [
+        "app/src/main/java/ru/district/game/DiagnosticHistory.java",
+        "tools/DiagnosticHistoryChecks.java"
+      ],
+      "main": "ru.district.game.DiagnosticHistoryChecks"
+    },
     "world_debug": {
       "kind": "cpp",
       "source": "tools/test_world_debug.cpp"
@@ -190,8 +198,8 @@
   },
   "groups": [
     {
-      "paths": ["*world_debug*", "*WorldDebug*", "*MainActivity*"],
-      "checks": ["world_debug"]
+      "paths": ["*world_debug*", "*WorldDebug*", "*DiagnosticHistory*", "*MainActivity*"],
+      "checks": ["world_debug", "diagnostic_history"]
     },
     {
       "paths": [

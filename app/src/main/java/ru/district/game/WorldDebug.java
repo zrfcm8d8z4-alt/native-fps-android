@@ -15,8 +15,11 @@ final class WorldDebug {
     final boolean[] options={false,true,true,true,true,true,false,true,true,true,true,false,true,true,true,true,true};
     // enabled, IDs, states, police, taxi, cars, routes, collisions, stops, stalls, log, background
     float distance=35;
-    boolean recording;
-    private final ArrayDeque<String> events=new ArrayDeque<>(), samples=new ArrayDeque<>();
+    boolean recording,recordingFull;
+    private boolean hasRecording;
+    private final ArrayDeque<String> events=new ArrayDeque<>(), recordedEvents=new ArrayDeque<>();
+    private final DiagnosticHistory background=new DiagnosticHistory(241,4_000_000,60_000,true);
+    private final DiagnosticHistory recordingSamples=new DiagnosticHistory(2400,4_000_000,0,false);
     private final Map<Integer,Integer> states=new HashMap<>();
     private final Map<Integer,Integer> reasons=new HashMap<>();
     private final Set<Integer> blocked=new HashSet<>();
@@ -24,8 +27,16 @@ final class WorldDebug {
     private long started, lastSample;
     private String latest="";
     private Set<Integer> visible=new HashSet<>();
-    private void event(JSONObject e){events.addLast(e.toString());while(events.size()>512)events.removeFirst();}
-    void clear(){events.clear();samples.clear();states.clear();reasons.clear();blocked.clear();positions.clear();visible.clear();latest="";started=lastSample=0;}
+    private void event(JSONObject e){
+        String line=e.toString();events.addLast(line);while(events.size()>512)events.removeFirst();
+        if(recording){recordedEvents.addLast(line);while(recordedEvents.size()>512)recordedEvents.removeFirst();}
+    }
+    void startRecording(){
+        recordingSamples.clear();recordedEvents.clear();hasRecording=true;recordingFull=false;recording=true;
+    }
+    void stopRecording(){recording=false;}
+    void clearBackground(){background.clear();}
+    void clearEvents(){events.clear();}
     void sample(long now,int fps){
         if(started==0)started=now;
         if(lastSample!=0 && now-lastSample<250)return;
@@ -87,13 +98,22 @@ final class WorldDebug {
             snapshot.put("pedestrians",walkers);snapshot.put("moving_pedestrians",moving);
             snapshot.put("vehicles",vehicles);snapshot.put("moving_vehicles",driving);
             latest=snapshot.toString();
-            if(recording || options[11]){
-                samples.addLast(latest);
-                while(samples.size()>240)samples.removeFirst();
+            if(options[11])background.add(now-started,latest);
+            if(recording && !recordingSamples.add(now-started,latest)){
+                recording=false;recordingFull=true;
             }
         }catch(JSONException ignored){}
     }
-    String eventText(){return String.join("\n",events);}
+    String eventText(boolean last60){
+        if(!last60 && hasRecording)return String.join("\n",recordedEvents);
+        if(!last60)return String.join("\n",events);
+        long cutoff=Math.max(0,lastSample-started-60_000);
+        StringBuilder out=new StringBuilder();
+        for(String line:events)try{
+            if(new JSONObject(line).optLong("elapsed_ms")>=cutoff){if(out.length()>0)out.append('\n');out.append(line);}
+        }catch(JSONException ignored){}
+        return out.toString();
+    }
     String filteredEvents(int type,String id){
         StringBuilder b=new StringBuilder();
         for(String event:events)try{
@@ -104,11 +124,15 @@ final class WorldDebug {
         }catch(JSONException ignored){}
         return b.toString();
     }
-    String sampleText(){return samples.isEmpty()?latest:String.join("\n",samples);}
-    String[] splitSamples(){
+    String sampleText(boolean last60){
+        if(!last60 && hasRecording)return recordingSamples.text();
+        if(last60)return background.text();
+        return !background.isEmpty()?background.text():latest;
+    }
+    String[] splitSamples(boolean last60){
         StringBuilder npc=new StringBuilder(),vehicles=new StringBuilder(),police=new StringBuilder();
         StringBuilder performance=new StringBuilder("elapsed_ms,fps,frame_ms_estimate\n");
-        for(String line:sampleText().split("\n"))try{
+        for(String line:sampleText(last60).split("\n"))try{
             JSONObject sample=new JSONObject(line);
             long time=sample.getLong("elapsed_ms");
             performance.append(time).append(',').append(sample.optInt("fps")).append(',')

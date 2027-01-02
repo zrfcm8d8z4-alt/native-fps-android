@@ -9,6 +9,10 @@ int main(){
     CityRoad road;
     assert(taxiFare(0)==100 && taxiFare(100)==135 && taxiFare(1)==101);
     assert(taxiFare(-20)==100 && taxiFare(INFINITY)==100);
+    TaxiJobPayment payment;
+    payment.accept(157);assert(payment.complete()==157 && payment.complete()==0);
+    payment.accept(200);payment.cancel();assert(payment.complete()==0);
+    payment.accept(-1);assert(payment.complete()==0);
     float total=road.total();
     for(float s=0;s<total;s+=.5f){
         auto p=road.at(s),f=road.tangent(s),q=taxiCurb(road,s);

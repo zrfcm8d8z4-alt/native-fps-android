@@ -256,4 +256,12 @@ inline CityPoint taxiDoor(CityPoint p,float yaw,int seat,float side=1.8f){
 }
 enum class TaxiStage { Idle, Pickup, Waiting, Ride, Drop };
 enum class TaxiJob { Off, Offer, Pickup, Boarding, Ride, Drop };
+// The driver accepts the price shown on the offer. Detours do not change it,
+// and an interrupted or already settled job cannot pay a second time.
+struct TaxiJobPayment {
+    int agreed=0;
+    void accept(int quote){agreed=std::max(0,quote);}
+    void cancel(){agreed=0;}
+    int complete(){int result=agreed;agreed=0;return result;}
+};
 }
