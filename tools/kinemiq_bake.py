@@ -30,19 +30,45 @@ def quat_product(a,b):
 
 def dual_quaternions(rot,translation):
     q=np.array([quaternion(r) for r in rot])
+    # A common hemisphere keeps the blend continuous across adjacent vertices.
+    q[q[:,0]<0]*=-1
     t=np.concatenate((np.zeros((len(q),1)),np.asarray(translation)),axis=1)
     return q,.5*quat_product(t,q)
 
 def blend_dual(weights,q,d):
-    # Align quaternion signs to each vertex's strongest joint before blending.
-    anchor=q[np.argmax(weights,axis=1)]
-    signs=np.where(anchor@q.T<0,-1.,1.)
-    w=weights*signs
-    real=w@q;dual=w@d
+    real=weights@q;dual=weights@d
     length=np.maximum(1e-12,np.linalg.norm(real,axis=1,keepdims=True))
     real/=length;dual/=length
     dual-=real*np.sum(real*dual,axis=1,keepdims=True)
     return real,dual
+
+def stretch_constraints(points,triangles):
+    unique,first,weld=np.unique(np.round(points,5),axis=0,return_index=True,return_inverse=True)
+    tri=weld[np.asarray(triangles,dtype=np.int64).reshape(-1,3)]
+    edges=np.concatenate((tri[:,[0,1]],tri[:,[1,2]],tri[:,[2,0]]))
+    edges=np.unique(np.sort(edges,axis=1),axis=0)
+    rest=np.asarray(points)[first]
+    length=np.linalg.norm(rest[edges[:,0]]-rest[edges[:,1]],axis=1)
+    valid=length>.005
+    return first,weld,edges[valid],np.maximum(2.6*length[valid],length[valid]+.018)
+
+def limit_stretch(posed,constraints):
+    # Project only overstretched welded edges. UV seams stay coincident.
+    first,weld,edges,limit=constraints
+    if not len(edges):return posed
+    p=np.asarray(posed)[first].copy();a,b=edges.T
+    for _ in range(32):
+        delta=p[a]-p[b];length=np.linalg.norm(delta,axis=1)
+        active=length>limit
+        if not np.any(active):break
+        aa,bb=a[active],b[active]
+        correction=delta[active]*((length[active]-limit[active])/
+                     np.maximum(1e-10,length[active])*.5)[:,None]
+        change=np.zeros_like(p);count=np.zeros(len(p))
+        np.add.at(change,aa,-correction);np.add.at(change,bb,correction)
+        np.add.at(count,aa,1);np.add.at(count,bb,1)
+        p+=.9*change/np.maximum(1.,count[:,None])
+    return p[weld]
 
 def rotate_vectors(q,v):
     u=q[:,1:4];w=q[:,0:1]
@@ -587,7 +613,7 @@ def bake(g, blob, accessor, read_values, archive_path):
         q,d=dual_quaternions(rot,translation)
         transforms[name]=(q,d)
     vertex_cache, normal_cache, mesh_cache = {}, {}, {}
-    weight_cache, topology = {}, {}
+    weight_cache, topology, constraint_cache = {}, {}, {}
     def geometry(index):
         if index not in weight_cache:
             pts = np.array(read_values(index, '<fff'), dtype=float)
@@ -600,6 +626,9 @@ def bake(g, blob, accessor, read_values, archive_path):
         pts, weights = geometry(pos_index)
         q,d=blend_dual(weights,*transforms[pose])
         out=transform_dual(q,d,pts)
+        if pos_index not in constraint_cache:
+            constraint_cache[pos_index]=stretch_constraints(pts,topology[pos_index])
+        out=limit_stretch(out,constraint_cache[pos_index])
         # All poses share one coordinate system, including separate garments.
         out = out.astype('<f4')
         result = accessor(out.tobytes(), 'VEC3', len(out), 5126, 34962,
