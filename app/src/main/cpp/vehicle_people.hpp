@@ -35,7 +35,9 @@ struct DoorTransfer {
         float t=smooth((elapsed-opening)/crossing);
         return entering?1-t:t;
     }
-    bool onFoot()const{return active && outside()>=.45f;}
+    // tick() clears active on the final frame. An exited person remains on foot
+    // at that endpoint until the transfer is restarted or cancelled.
+    bool onFoot()const{return (active || (!entering && elapsed>=duration)) && outside()>=.45f;}
 };
 // Stop steering towards a point once the inspector reaches the window.
 // The wider release radius prevents alternating between walking and stopping.

@@ -26,13 +26,23 @@ int main() {
     assert(!exit.tick(.75f));
     assert(std::abs(exit.outside()-1)<.001f && exit.onFoot());
     assert(exit.tick(.33f) && exit.door()==0);
+    assert(!exit.active && exit.onFoot()); // The officer must remain outside after tick completes.
+    exit.cancel();
+    assert(!exit.onFoot());
     DoorTransfer enter;
     enter.start(true);
     assert(enter.outside()==1);
     enter.tick(1.07f);
     assert(enter.outside()<.001f && enter.door()>.99f);
     enter.tick(.33f);
-    assert(!enter.active);
+    assert(!enter.active && !enter.onFoot());
+    for(float dt : {.016f,.033f,.05f,2.f}){
+        DoorTransfer t;t.start(false);
+        while(t.active)t.tick(dt);
+        assert(t.onFoot());
+        t.start(true);while(t.active)t.tick(dt);
+        assert(!t.onFoot());
+    }
     ApproachHold hold;
     assert(!hold.stop(1.f));
     assert(hold.stop(.8f));
