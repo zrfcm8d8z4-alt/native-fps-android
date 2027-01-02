@@ -12,7 +12,9 @@ struct DistrictWalkers {
     struct Walker {
         float x=0,z=0,yaw=0,phase=0,speed=0,progress=0,wait=0,blocked=0,fall=0;
         float cx=0,cz=0,dx=0,dz=0,lateral=0,homeLateral=0,sideTarget=0,pace=0;
+        float crossTarget=0;
         int direction=1,mode=0;
+        bool crossing=false;
     };
     std::array<Walker,count> people{};
     static float turn(float from,float to,float amount){
@@ -60,15 +62,47 @@ struct DistrictWalkers {
             auto &p=people[i];p.speed=0;
             if(p.fall>0){p.fall=std::max(0.f,p.fall-dt);p.mode=p.fall>0?2:0;continue;}
             if(p.wait>0){p.wait=std::max(0.f,p.wait-dt);p.mode=0;continue;}
-            float targetYaw=std::atan2(p.dx*p.direction,-p.dz*p.direction);
-            float next=std::clamp(p.progress+p.direction*p.pace*dt,10.f,60.f);
             auto at=[&](float along,float side){
                 return std::array<float,2>{p.cx+p.dx*along-p.dz*side,p.cz+p.dz*along+p.dx*side};
             };
             auto freeAt=[&](float along,float side){
                 auto q=at(along,side);return clear(q[0],q[1],i)&&!blocks(q[0],q[1],i);
             };
+            auto moveTo=[&](float along,float side){
+                auto q=at(along,side);float mx=q[0]-p.x,mz=q[1]-p.z;
+                float moved=std::hypot(mx,mz);
+                if(moved>0){
+                    p.yaw=turn(p.yaw,std::atan2(mx,-mz),4.f*dt);
+                    p.progress=along;p.lateral=side;p.x=q[0];p.z=q[1];p.blocked=0;
+                    p.mode=1;p.speed=moved/dt;p.phase=std::fmod(p.phase+moved*.8f,1.f);
+                }else p.mode=0;
+            };
+            float targetYaw=std::atan2(p.dx*p.direction,-p.dz*p.direction);
+            if(p.crossing){
+                float side=p.lateral+std::clamp(p.crossTarget-p.lateral,-p.pace*dt,p.pace*dt);
+                if(freeAt(p.progress,side))moveTo(p.progress,side);
+                else {
+                    p.mode=0;p.blocked+=dt;
+                    if(p.blocked>4.f){p.crossTarget=p.homeLateral;p.blocked=0;}
+                }
+                if(std::abs(p.lateral-p.crossTarget)<.001f){
+                    p.crossing=false;p.homeLateral=p.sideTarget=p.lateral;
+                    p.direction=1;p.wait=.5f;p.blocked=0;
+                }
+                continue;
+            }
+            float next=std::clamp(p.progress+p.direction*p.pace*dt,10.f,60.f);
             if(next==p.progress){
+                if(p.direction<0 && p.progress<=10.01f && i%3!=0){
+                    bool safe=true;
+                    for(int j=1;j<=16;j++){
+                        float side=p.lateral+(-p.homeLateral-p.lateral)*j/16.f;
+                        if(!freeAt(p.progress,side)){safe=false;break;}
+                    }
+                    if(safe){p.crossing=true;p.crossTarget=-p.homeLateral;p.blocked=0;continue;}
+                    p.blocked+=dt;p.mode=0;
+                    if(p.blocked<4.f)continue;
+                }
                 p.direction=-p.direction;p.wait=1.5f+float(i%4)*.7f;p.mode=0;p.blocked=0;continue;
             }
             float side=p.lateral+std::clamp(p.sideTarget-p.lateral,-.85f*dt,.85f*dt);
@@ -97,13 +131,8 @@ struct DistrictWalkers {
                       freeAt(next,p.homeLateral) && freeAt(next+p.direction*.8f,p.homeLateral)){
                 p.sideTarget=p.homeLateral;
             }
-            auto q=at(next,side);float mx=q[0]-p.x,mz=q[1]-p.z;
-            float moved=std::hypot(mx,mz);
-            if(moved>0){
-                targetYaw=std::atan2(mx,-mz);p.yaw=turn(p.yaw,targetYaw,4.f*dt);
-                p.progress=next;p.lateral=side;p.x=q[0];p.z=q[1];p.blocked=0;
-                p.mode=1;p.speed=moved/dt;p.phase=std::fmod(p.phase+moved*.8f,1.f);
-            }else{p.mode=0;p.yaw=turn(p.yaw,targetYaw,4.f*dt);}
+            moveTo(next,side);
+            if(p.mode==0)p.yaw=turn(p.yaw,targetYaw,4.f*dt);
         }
     }
     void stagger(int i,float seconds){

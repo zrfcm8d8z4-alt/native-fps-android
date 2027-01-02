@@ -182,6 +182,10 @@ def build(i):
     m.wet=Mesh();m.night=Mesh();wet_rng=random.Random(6001+i)
     for j in links:
         xx,zz,_=TILES[j];dx=xx-gx;dz=zz-gz
+        # Zebra crossings connect both sidewalks at each junction approach.
+        for stripe in range(-4,5):
+            if dx:b(5,x+dx*10,.016,z+stripe*.95,2.1,.012,.44,1)
+            else:b(5,x+stripe*.95,.016,z+dz*10,.44,.012,2.1,1)
         for k in (19,42,59):
             if dx:m.wet.patch(11,x+dx*k,z+wet_rng.choice((-2.6,2.6)),1.45,.52,.008,wet_rng)
             else:m.wet.patch(11,x+wet_rng.choice((-2.6,2.6)),z+dz*k,.52,1.45,.008,wet_rng)

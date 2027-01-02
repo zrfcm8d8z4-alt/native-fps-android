@@ -44,6 +44,24 @@ int main(){
         sidestepped|=std::abs(detour.people[0].lateral-start.homeLateral)>.3f;
     }
     assert(sidestepped && detour.people[0].progress>start.progress+1.5f);
+    // A walker can cross at a marked approach, and waits if the crossing is blocked.
+    auto crossingCase=[](bool blocked){
+        DistrictWalkers walkers;
+        for(int i=0;i<walkers.count;i++)if(i!=1){walkers.people[i].x=10000+i;walkers.people[i].z=10000;}
+        auto &p=walkers.people[1];p.progress=10;p.direction=-1;p.wait=0;DistrictWalkers::place(p);
+        float original=p.homeLateral;bool entered=false,finished=false;
+        for(int tick=0;tick<800;tick++){
+            walkers.step(.02f,[&](float x,float z,int id){
+                if(id!=1)return false;
+                float side=-(x-p.cx)*p.dz+(z-p.cz)*p.dx;
+                return !blocked || std::abs(side)>1.f;
+            });
+            entered|=p.crossing;
+            finished|=p.homeLateral*original<0;
+        }
+        assert(entered==!blocked && finished==!blocked);
+    };
+    crossingCase(false);crossingCase(true);
     w.stagger(0,2);assert(w.people[0].mode==2);
     auto fallen=w.people[0];w.step(.05f,[](float,float,int){return true;});
     assert(w.people[0].x==fallen.x&&w.people[0].z==fallen.z);
