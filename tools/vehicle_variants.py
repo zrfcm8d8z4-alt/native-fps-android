@@ -38,7 +38,7 @@ def reshape(doc, label, params, read_values, accessor):
         for child in n.get('children',[]):visit(child,m)
     # The root itself is controlled by the game. Work in its local space.
     for child in nodes[root].get('children',[]):visit(child,np.eye(4))
-    cache={}
+    cache={};roof=[]
     for i,m in work:
         n=nodes[i];model=copy.deepcopy(doc['meshes'][n['mesh']])
         a=m[:3,:3];inv=np.linalg.inv(a);offset=m[:3,3]
@@ -49,6 +49,7 @@ def reshape(doc, label, params, read_values, accessor):
                 localp=np.asarray(read_values(pos,'<fff'),float)
                 world=localp@a.T+offset
                 shaped,jac=deform(world,*params)
+                roof.append(shaped[shaped[:,1]>1.15])
                 result=(shaped-offset)@inv.T
                 def write(values,typ):
                     v=values.astype('<f4')
@@ -70,3 +71,9 @@ def reshape(doc, label, params, read_values, accessor):
                 cache[key]=out
             attrs.update(cache[key])
         doc['meshes'].append(model);n['mesh']=len(doc['meshes'])-1
+    if not roof:return None
+    samples=np.concatenate(roof,axis=0)
+    if not len(samples):return None
+    top=float(samples[:,1].max())
+    crown=samples[samples[:,1]>top-.06]
+    return top,float((crown[:,2].min()+crown[:,2].max())*.5),float(np.ptp(crown[:,2]))

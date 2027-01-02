@@ -55,6 +55,7 @@ public final class MainActivity extends Activity {
     private float[] playerCenter,playerHalf;
     private float playerScale=1f;
     private IndirectLight ibl;
+    private ColorGrading colorGrading;
     private Skybox sky, nightSky;
     private Texture iblCubemap, skyCubemap;
     private boolean nightVisible=false;
@@ -1212,6 +1213,9 @@ public final class MainActivity extends Activity {
             camera=engine.createCamera(cameraEntity);
             camera.setExposure(11f,1f/125f,100f);
             view.setScene(scene);view.setCamera(camera);
+            colorGrading=new ColorGrading.Builder().toneMapping(ColorGrading.ToneMapping.ACES)
+                .contrast(1.025f).saturation(1.035f).build(engine);
+            view.setColorGrading(colorGrading);
             // Real-time directional sunlight, cascade shadows, ambient sky radiance.
             stage("sun");
             sunEntity=EntityManager.get().create();
@@ -2030,6 +2034,7 @@ public final class MainActivity extends Activity {
         bloom.enabled=!safeMode&&graphicsOption("bloom",0)==1;view.setBloomOptions(bloom);
         extendedMonitor=graphicsOption("monitor",0)==1;
         view.setPostProcessingEnabled(!safeMode&&graphicsOption("post",1)==1);
+        view.setColorGrading(safeMode?null:colorGrading);
         com.google.android.filament.View.RenderQuality rq=new com.google.android.filament.View.RenderQuality();rq.hdrColorBuffer=new com.google.android.filament.View.QualityLevel[]{com.google.android.filament.View.QualityLevel.LOW,com.google.android.filament.View.QualityLevel.MEDIUM,com.google.android.filament.View.QualityLevel.HIGH}[Math.max(0,Math.min(2,graphicsOption("lighting",2)))];view.setRenderQuality(rq);
     }
     private final float[] lastRoll=new float[6],lastPitch=new float[6];
@@ -3007,6 +3012,7 @@ public final class MainActivity extends Activity {
                 if(iblCubemap!=null)engine.destroyTexture(iblCubemap);
                 if(skyCubemap!=null)engine.destroyTexture(skyCubemap);
                 if(view!=null)engine.destroyView(view);
+                if(colorGrading!=null)engine.destroyColorGrading(colorGrading);
                 if(renderer!=null)engine.destroyRenderer(renderer);
                 if(scene!=null)engine.destroyScene(scene);
                 if(cameraEntity!=0){engine.destroyCameraComponent(cameraEntity);EntityManager.get().destroy(cameraEntity);}

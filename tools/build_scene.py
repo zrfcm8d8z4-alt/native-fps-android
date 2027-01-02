@@ -287,10 +287,10 @@ def building(group,x,z,w,d,floors,style=0):
                 box(group,random.choice(window_mats),xx+signX*.05,yy,zz,.04,1.28,1.16)
                 if (f*7+int(zz)*3+signX)%11<2:
                     lx=xx+signX*.073
-                    a=(lx,yy-.635,zz-.575);b=(lx,yy-.635,zz+.575)
-                    c=(lx,yy+.635,zz+.575);d=(lx,yy+.635,zz-.575)
-                    if signX>0:quad('NightWindows',night_warm,b,a,d,c)
-                    else:quad('NightWindows',night_cool,a,b,c,d)
+                    lo_a=(lx,yy-.635,zz-.575);lo_b=(lx,yy-.635,zz+.575)
+                    hi_b=(lx,yy+.635,zz+.575);hi_a=(lx,yy+.635,zz-.575)
+                    if signX>0:quad('NightWindows',night_warm,lo_b,lo_a,hi_a,hi_b)
+                    else:quad('NightWindows',night_cool,lo_a,lo_b,hi_b,hi_a)
                 box(group,white,xx+signX*.08,yy,zz,.04,1.28,.05)
             box(group,basewall,xx,f*2.85+.85,z,.09,.075,d,2)
 for i,(x,z,w,d,f,s) in enumerate([(-26,23,24,12,5,0),(27,22,25,11,5,1),(-27,-34,24,12,6,0),(26,-34,23,13,5,0),(-32,-1,16,10,3,1)]):
@@ -1949,7 +1949,16 @@ from vehicle_variants import reshape
 for label,shape in (('CityCar1',(.10,.16,.015)),('TrafficCar2',(.10,.16,.015)),
                     ('SpawnCar0',(.10,.16,.015)),('CityCar2',(.23,.07,.045)),
                     ('SpawnCar1',(.23,.07,.045))):
-    reshape(g,label,shape,array_values,accessor)
+    roof=reshape(g,label,shape,array_values,accessor)
+    if roof:
+        top,zc,span=roof;length=max(.55,min(1.35,span*.72))
+        rail='VariantRail'+label
+        for side in (-1,1):
+            box(rail,black,side*.46,top+.035,zc,.045,.055,length)
+            for end in (-1,1):
+                box(rail,steel,side*.46,top-.045,zc+end*length*.38,.055,.18,.065)
+        root=next(n for n in g['nodes'] if n.get('name')==label)
+        root.setdefault('children',[]).append(node(rail,mesh(rail,groups[rail])))
 from kinemiq_bake import bake as bake_kinemiq
 bake_kinemiq(g, blob, accessor, array_values, base/'tools/assets/kinemiq.zip')
 from material_detail import apply_details
