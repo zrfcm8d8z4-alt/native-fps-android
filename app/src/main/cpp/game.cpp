@@ -2366,6 +2366,15 @@ struct Game {
         return district::accessibleDriverPoint(ox,oz,carX,carZ,carYaw,
             [&](float x,float z){return walkClear(x,z);});
     }
+    float patrolReturnStuck[2]={};
+    void patrolReturnWalk(int k,WalkRoute &route,float &ox,float &oz,float &yaw,float tx,float tz,float speed,float dt){
+        float px=ox,pz=oz;
+        walkToward(route,ox,oz,yaw,tx,tz,speed*dt,dt);
+        if(std::hypot(tx-ox,tz-oz)>.85f && std::hypot(ox-px,oz-pz)<.01f*dt)
+            patrolReturnStuck[k]+=dt;
+        else patrolReturnStuck[k]=0;
+        if(patrolReturnStuck[k]>=5.f){route=WalkRoute{};patrolReturnStuck[k]=0;}
+    }
     void startPatrolTransfer(int k,bool entering){
         if(patrolTransfer[k].active)return;
         if(entering){
@@ -2388,7 +2397,7 @@ struct Game {
             else{
                 auto d=district::driverDoorOffset(policeYaw);
                 float tx=policeX+d.x,tz=policeZ+d.z;
-                walkToward(officerPath,officerX,officerZ,officerYaw,tx,tz,3.8f*dt,dt);
+                patrolReturnWalk(0,officerPath,officerX,officerZ,officerYaw,tx,tz,3.8f,dt);
                 if(std::hypot(tx-officerX,tz-officerZ)<.85f)startPatrolTransfer(0,true);
             }
         }
@@ -2436,7 +2445,7 @@ struct Game {
                 auto door=district::driverDoorOffset(city.policeYaw);
                 float x=city.policePos.x+door.x,z=city.policePos.z+door.z;
                 bool visible=city.officerVisible;city.officerVisible=false;
-                walkToward(cityOfficerPath,city.officer.x,city.officer.z,city.officerYaw,x,z,2.8f*dt,dt);
+                patrolReturnWalk(1,cityOfficerPath,city.officer.x,city.officer.z,city.officerYaw,x,z,2.8f,dt);
                 city.officerVisible=visible;
                 if(std::hypot(city.officer.x-x,city.officer.z-z)<.85f)startPatrolTransfer(1,true);
             }
@@ -2578,7 +2587,7 @@ struct Game {
             auto door=district::driverDoorOffset(city.policeYaw);
             float xx=city.policePos.x+door.x,zz=city.policePos.z+door.z;
             bool visible=city.officerVisible;city.officerVisible=false;
-            walkToward(cityOfficerPath,city.officer.x,city.officer.z,city.officerYaw,xx,zz,2.8f*dt,dt);
+            patrolReturnWalk(1,cityOfficerPath,city.officer.x,city.officer.z,city.officerYaw,xx,zz,2.8f,dt);
             city.officerVisible=visible;
             if(std::hypot(xx-city.officer.x,zz-city.officer.z)<.85f)startPatrolTransfer(1,true);
             return;
@@ -3059,7 +3068,7 @@ struct Game {
             auto door=district::driverDoorOffset(policeYaw);
             float tx=policeX+door.x,tz=policeZ+door.z;
             if(std::hypot(tx-officerX,tz-officerZ)<.85f){startPatrolTransfer(0,true);return;}
-            walkToward(officerPath,officerX,officerZ,officerYaw,tx,tz,3.8f*dt,dt);
+            patrolReturnWalk(0,officerPath,officerX,officerZ,officerYaw,tx,tz,3.8f,dt);
             return;
         }
         if(interior)return;
