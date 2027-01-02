@@ -95,7 +95,7 @@ struct RoadAvoidance {
         scanTimer-=dt;
         if(scanTimer<=0){
             scanTimer=.12f;speedCap=100;
-            for(float probe:{.5f,1.5f,3.f,5.f,8.f,12.f,17.f,24.f}){
+            for(float probe:{.5f,1.f,2.f,3.f,4.f,6.f,8.f,11.f,15.f,20.f,24.f}){
                 if(horizon<=.001f)break;
                 float d=std::min(probe,horizon);
                 float off=offset+std::clamp(side-offset,-lateralRate*d,lateralRate*d);
@@ -106,7 +106,9 @@ struct RoadAvoidance {
                 if(!clearAt(clear,q,a,d/std::max(3.5f,desired))){
                     // Leave room to steer around a stopped obstruction when
                     // the adjacent lane becomes available.
-                    speedCap=std::sqrt(7.f*std::max(0.f,d-8.5f));break;
+                    auto forward=cityUnit(path(s+.3f)-path(s-.3f));
+                    float reserve=passingAllowed(path(s),forward)?6.f:.75f;
+                    speedCap=std::sqrt(7.f*std::max(0.f,d-reserve));break;
                 }
             }
         }
@@ -184,6 +186,8 @@ struct CityLife {
                                       {-9.5f,5},{-9.5f,20},{-9.5f,34},{30,45}};
     std::array<Car,N> cars;
     RoadAvoidance policeAvoidance;
+    bool externalPatrol=false, patrolOnRoad=false;
+    std::array<int,2> managedPatrolSlots{{-1,-1}};
     std::array<Person,People> people;
     CityPoint policePos{},officer{};float policeYaw=0,officerYaw=0,policeS=0,policeSpeed=0,
         policeTimer=0,officerPhase=0,policeDoor=0,policeJoin=0,policeExit=0;
@@ -260,6 +264,7 @@ struct CityLife {
     }
     bool freeSlot(int slot,int except)const{
         if(patrolRestState>=1 && slot==patrolRestSlot)return false;
+        if(externalPatrol && (managedPatrolSlots[0]==slot || managedPatrolSlots[1]==slot))return false;
         for(int i=0;i<N;i++)if(i!=except&&(cars[i].slot==slot||cars[i].dest==slot))return false;
         return true;
     }
@@ -466,7 +471,7 @@ struct CityLife {
                 c.s=road.wrap(c.s+moved);
                 if(moved+0.00001f<d)c.speed=0;
                 bool intentional=c.yielding || (!c.offender && std::isfinite(stop) && stop<1.f);
-                c.driveStopReason=moved>.00001f?0:intentional?1:2;
+                c.driveStopReason=moved>.00001f?0:c.yielding?10:intentional?8:2;
                 if(moved>.00001f || intentional)c.driveStalled=0;
                 else c.driveStalled+=dt;
                 if(remain<.03f){c.mode=Park;c.progress=0;c.speed=0;c.blocked=0;c.driveStalled=0;}
@@ -515,7 +520,7 @@ struct CityLife {
             placeCompanion(i);
             if(caseCar==i && c.mode==StopWait)people[2*i+1].visible=0;
         }
-        if(!playerControl)stepPolice(dt,clear,signal);
+        if(!playerControl && (!externalPatrol || policeMode!=Patrol))stepPolice(dt,clear,signal);
         stepTow(dt,clear,signal);
     }
     template<class Clear,class Signal> void stepTow(float dt,Clear clear,Signal signal){
@@ -766,7 +771,7 @@ struct CityLife {
             CityPoint p=c.mode==Drive?projected(c.pos,c.s,c.speed,c.avoidance):c.pos;
             if(hit(p,true,c.yaw))return true;
         }
-        CityPoint pp=projected(policePos,policeS,playerControl?0.f:policeSpeed,policeAvoidance);
+        CityPoint pp=projected(policePos,policeS,(playerControl || (externalPatrol && !patrolOnRoad))?0.f:policeSpeed,policeAvoidance);
         if(ignore!=-1 && hit(pp,true,policeYaw))return true;
         for(int i=0;i<People;i++)if(i/2!=ignore && people[i].visible==1 && hit(people[i].pos,false,0))return true;
         if(ignore!=-1 && officerVisible && hit(officer,false,0))return true;

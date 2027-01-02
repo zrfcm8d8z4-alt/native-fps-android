@@ -37,6 +37,8 @@ jobs:
         run: g++ -std=c++20 -O2 -Wall -Wextra tools/test_taxi.cpp -o /tmp/test-taxi && /tmp/test-taxi
       - name: Verify police pursuit approach
         run: g++ -std=c++20 -O2 -Wall -Wextra tools/test_police_approach.cpp -o /tmp/test-police-approach && /tmp/test-police-approach
+      - name: Verify shared patrol movement
+        run: g++ -std=c++20 -O2 -Wall -Wextra tools/test_patrol_cruise.cpp -o /tmp/test-patrol-cruise && /tmp/test-patrol-cruise
       - name: Verify patrol dispatch and seating
         run: g++ -std=c++20 -O2 -Wall -Wextra tools/test_patrol_dispatch.cpp -o /tmp/test-dispatch && /tmp/test-dispatch
       - name: Verify vehicle surfaces and traffic scenarios

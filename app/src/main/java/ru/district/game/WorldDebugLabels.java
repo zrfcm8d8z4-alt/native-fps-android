@@ -14,7 +14,8 @@ final class WorldDebugLabels {
     static String reason(int reason){
         switch(reason){case 1:return "Ожидание";case 2:return "Препятствие";case 3:return "Падение";
             case 4:return "Игрок";case 5:return "Персонаж";case 6:return "Автомобиль";
-            case 7:return "Препятствие мира";default:return "Причина неизвестна";}
+            case 7:return "Препятствие мира";case 8:return "Светофор или перекрёсток";
+            case 9:return "Знак STOP";case 10:return "Уступает дорогу";default:return "Причина неизвестна";}
     }
     private WorldDebugLabels(){}
 }
