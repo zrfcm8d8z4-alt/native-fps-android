@@ -1,4 +1,4 @@
-# Свой район — Android 0.7.66
+# Свой район — Android 0.7.71
 
 Офлайн-игра для Android ARM64. Симуляция и физика работают в C++20, визуализация — Filament через Java.
 
@@ -43,3 +43,8 @@ Workflow `.github/workflows/android.yml` выполняет эти шаги в G
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/prepare_polo.py
 python3 tools/check_vehicle_asset.py tools/assets/polo_taxi.glb.gz
 ```
+
+
+## Проверки релиза
+
+Правила разработки находятся в [AGENTS.md](AGENTS.md). Сценарии и ручные проверки описаны в [docs/REGRESSION_TESTS.md](docs/REGRESSION_TESTS.md), выбор автоматических тестов — в [docs/TEST_MATRIX.md](docs/TEST_MATRIX.md).

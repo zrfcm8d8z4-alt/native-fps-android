@@ -1,0 +1,295 @@
+{
+  "version": 1,
+  "always": [
+    "save",
+    "controls",
+    "frame",
+    "menu"
+  ],
+  "full_paths": [
+    "app/src/main/cpp/game.cpp",
+    "app/src/main/java/ru/district/game/MainActivity.java",
+    "tools/run_impact_checks.py",
+    "tools/regression_matrix.json",
+    "tools/test_regression_policy.py",
+    ".github/workflows/*",
+    "app/build.gradle"
+  ],
+  "checks": {
+    "save": {
+      "kind": "cpp",
+      "source": "tools/test_save_layout.cpp"
+    },
+    "controls": {
+      "kind": "cpp",
+      "source": "tools/test_controls.cpp"
+    },
+    "frame": {
+      "kind": "java",
+      "sources": [
+        "app/src/main/java/ru/district/game/FrameTiming.java",
+        "tools/FrameTimingChecks.java"
+      ],
+      "main": "ru.district.game.FrameTimingChecks"
+    },
+    "menu": {
+      "kind": "java",
+      "sources": [
+        "app/src/main/java/ru/district/game/TaxiMenuState.java",
+        "tools/TaxiMenuChecks.java"
+      ],
+      "main": "ru.district.game.TaxiMenuChecks"
+    },
+    "runtime": {
+      "kind": "java",
+      "sources": [
+        "app/src/main/java/ru/district/game/FramePacer.java",
+        "app/src/main/java/ru/district/game/TerrainQueries.java",
+        "app/src/main/java/ru/district/game/VehicleFootprint.java",
+        "tools/RuntimeChecks.java"
+      ],
+      "main": "ru.district.game.RuntimeChecks"
+    },
+    "sun": {
+      "kind": "java",
+      "sources": [
+        "app/src/main/java/ru/district/game/SunCycle.java",
+        "tools/SunCycleChecks.java"
+      ],
+      "main": "ru.district.game.SunCycleChecks"
+    },
+    "taxi": {
+      "kind": "cpp",
+      "source": "tools/test_taxi.cpp"
+    },
+    "police": {
+      "kind": "cpp",
+      "source": "tools/test_patrol_dispatch.cpp"
+    },
+    "station": {
+      "kind": "cpp",
+      "source": "tools/test_station_social.cpp"
+    },
+    "traffic": {
+      "kind": "cpp",
+      "source": "tools/test_traffic.cpp"
+    },
+    "city": {
+      "kind": "cpp",
+      "source": "tools/test_city_life.cpp"
+    },
+    "roads": {
+      "kind": "cpp",
+      "source": "tools/test_extension.cpp"
+    },
+    "walk": {
+      "kind": "cpp",
+      "source": "tools/test_walk_grid.cpp"
+    },
+    "district_walk": {
+      "kind": "cpp",
+      "source": "tools/test_district_walkers.cpp"
+    },
+    "collision": {
+      "kind": "cpp",
+      "source": "tools/test_person_collision.cpp"
+    },
+    "people": {
+      "kind": "cpp",
+      "source": "tools/test_vehicle_people.cpp"
+    },
+    "proximity": {
+      "kind": "cpp",
+      "source": "tools/test_vehicle_proximity.cpp"
+    },
+    "catalog": {
+      "kind": "cpp",
+      "source": "tools/test_vehicle_catalog.cpp"
+    },
+    "spatial": {
+      "kind": "cpp",
+      "source": "tools/test_spatial_rects.cpp"
+    },
+    "gameplay": {
+      "kind": "cpp",
+      "source": "tools/test_gameplay.cpp"
+    },
+    "animation": {
+      "kind": "python",
+      "source": "tools/test_actor_frames.py"
+    },
+    "deform": {
+      "kind": "python",
+      "source": "tools/test_deformation.py"
+    },
+    "skin": {
+      "kind": "python",
+      "source": "tools/test_skin_detail.py"
+    },
+    "materials": {
+      "kind": "python",
+      "source": "tools/test_district_materials.py"
+    },
+    "assets": {
+      "kind": "python",
+      "source": "tools/test_vehicle_asset.py"
+    },
+    "variants": {
+      "kind": "python",
+      "source": "tools/test_vehicle_variants.py"
+    },
+    "signs": {
+      "kind": "python",
+      "source": "tools/test_stop_signs.py"
+    },
+    "kinemiq": {
+      "kind": "python",
+      "source": "tools/test_kinemiq.py"
+    },
+    "audio": {
+      "kind": "java",
+      "sources": [
+        "tools/audio_stubs/android/media/AudioAttributes.java",
+        "tools/audio_stubs/android/media/AudioFormat.java",
+        "tools/audio_stubs/android/media/AudioManager.java",
+        "tools/audio_stubs/android/media/AudioTrack.java",
+        "tools/audio_stubs/android/util/Log.java",
+        "app/src/main/java/ru/district/game/EngineAudio.java",
+        "tools/EngineAudioChecks.java"
+      ],
+      "main": "ru.district.game.EngineAudioChecks"
+    }
+  },
+  "groups": [
+    {
+      "paths": [
+        "app/src/main/cpp/*taxi*",
+        "tools/test_taxi*",
+        "*Taxi*",
+        "*taxi*"
+      ],
+      "checks": [
+        "taxi",
+        "people",
+        "traffic",
+        "menu"
+      ]
+    },
+    {
+      "paths": [
+        "*patrol*",
+        "*station*",
+        "*police*",
+        "*person_collision*"
+      ],
+      "checks": [
+        "police",
+        "station",
+        "collision",
+        "people",
+        "traffic"
+      ]
+    },
+    {
+      "paths": [
+        "*traffic*",
+        "*city_life*",
+        "*vehicle*",
+        "*Vehicle*"
+      ],
+      "checks": [
+        "traffic",
+        "city",
+        "proximity",
+        "catalog",
+        "people",
+        "collision",
+        "assets",
+        "variants",
+        "taxi"
+      ]
+    },
+    {
+      "paths": [
+        "*walk*",
+        "*spatial*",
+        "*Terrain*"
+      ],
+      "checks": [
+        "walk",
+        "district_walk",
+        "spatial",
+        "runtime",
+        "collision"
+      ]
+    },
+    {
+      "paths": [
+        "*world*",
+        "*World*",
+        "*district_*",
+        "*build_scene*",
+        "*build_extension*",
+        "*build_districts*"
+      ],
+      "checks": [
+        "roads",
+        "signs",
+        "district_walk",
+        "spatial",
+        "signs",
+        "materials",
+        "runtime",
+        "taxi"
+      ]
+    },
+    {
+      "paths": [
+        "*kinemiq*",
+        "*actor*",
+        "*deform*",
+        "*skin*",
+        "*animation*",
+        "*vehicle_people*"
+      ],
+      "checks": [
+        "kinemiq",
+        "animation",
+        "deform",
+        "skin",
+        "people"
+      ]
+    },
+    {
+      "paths": [
+        "*material*",
+        "*lighting*",
+        "*SunCycle*",
+        "*shader*",
+        "*assets/*",
+        "*prepare_environment*"
+      ],
+      "checks": [
+        "sun",
+        "materials",
+        "assets",
+        "variants",
+        "signs"
+      ]
+    },
+    {
+      "paths": [
+        "*FramePacer*",
+        "*FrameTiming*",
+        "*frame*",
+        "*EngineAudio*",
+        "*audio*"
+      ],
+      "checks": [
+        "frame",
+        "runtime",
+        "audio"
+      ]
+    }
+  ]
+}
