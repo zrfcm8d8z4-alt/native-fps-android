@@ -2391,21 +2391,25 @@ struct Game {
         else patrolReturnStuck[k]=0;
         if(patrolReturnStuck[k]>=5.f){route=WalkRoute{};patrolReturnStuck[k]=0;}
     }
-    void startPatrolTransfer(int k,bool entering){
-        if(patrolTransfer[k].active)return;
+    float sinceExit[2]={1e9f,1e9f};
+    bool startPatrolTransfer(int k,bool entering){
+        if(patrolTransfer[k].active)return false;
+        if(entering && sinceExit[k]<3.f)return false;
         if(entering){
             auto door=district::driverDoorOffset(k==0?policeYaw:city.policeYaw);
             float dx=(k==0?policeX:city.policePos.x)+door.x;
             float dz=(k==0?policeZ:city.policePos.z)+door.z;
-            if(k==0?!officerVisible():!city.officerVisible)return;
-            if(std::hypot(dx-(k==0?officerX:city.officer.x),dz-(k==0?officerZ:city.officer.z))>=.85f)return;
+            if(k==0?!officerVisible():!city.officerVisible)return false;
+            if(std::hypot(dx-(k==0?officerX:city.officer.x),dz-(k==0?officerZ:city.officer.z))>=.85f)return false;
         }
         patrolTransfer[k].start(entering);
         pursuitParking[k].reset();pursuitSpeed[k]=0;
         if(k==0)officerPath=WalkRoute{};else cityOfficerPath=WalkRoute{};
         if(playerResponder==(k==0?Responder::Street:Responder::City))playerApproach.reset();
+        return true;
     }
     void updatePatrolTransfers(float dt){
+        for(int k=0;k<2;k++)sinceExit[k]=std::min(1e9f,sinceExit[k]+dt);
         if(playerResponder==Responder::Street && policeState!=0)streetReturning=false;
         if(cityPlayerCase && playerResponder==Responder::City && policeState!=0)cityReturning=false;
         if(streetReturning && !patrolTransfer[0].active && !streetPatrolDetached){
@@ -2447,6 +2451,7 @@ struct Game {
                             else{patrolJoined=false;policeRouteDistance=-1;}
                         }
                     }else{
+                        sinceExit[k]=0.f;
                         if(npcCases[k].stage==6)npcCases[k].stage=3;
                         if(playerResponder==(k==0?Responder::Street:Responder::City) && policeState!=0){
                             policeState=2;chaseFootTime=0;stopTimer=0;
@@ -2545,7 +2550,7 @@ struct Game {
                     auto own=district::driverDoorOffset(pa);
                     float gx=px+own.x,gz=pz+own.z;
                     walkOfficer(gx,gz);
-                    if(std::hypot(ox-gx,oz-gz)<.85f){c.stage=5;startPatrolTransfer(k,true);route=WalkRoute{};}
+                    if(std::hypot(ox-gx,oz-gz)<.85f && startPatrolTransfer(k,true)){c.stage=5;route=WalkRoute{};}
                 }else c.stage=2;
             }else if(c.stage==2){
                 if(std::hypot(px-target.x,pz-target.z)<9.f){
@@ -2573,7 +2578,7 @@ struct Game {
                 walkOfficer(gx,gz);
                 if(std::hypot(ox-gx,oz-gz)<.85f){
                     // Keep the case until the door has closed.
-                    c.stage=7;startPatrolTransfer(k,true);route=WalkRoute{};
+                    if(startPatrolTransfer(k,true)){c.stage=7;route=WalkRoute{};}
                 }
             }
         }
