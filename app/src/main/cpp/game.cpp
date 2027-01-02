@@ -2264,6 +2264,9 @@ struct Game {
             if(id<3)city.cars[id].yielding=true;else trafficYield[id-3]=true;
             return;
         }
+        // Keep officers assigned to an active player case.
+        if(r==Responder::City && cityPlayerCase)return;
+        if(r==Responder::Street && playerResponder==Responder::Street && policeState!=0)return;
         if(npcCases[k].subject>=0)return;
         npcCases[k]={id,1,0,0};npcOfficerPath[k]=WalkRoute{};
         if(id<3)city.cars[id].yielding=true;else trafficYield[id-3]=true;
