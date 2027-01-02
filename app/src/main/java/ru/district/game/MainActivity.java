@@ -711,7 +711,7 @@ public final class MainActivity extends Activity {
             }
             float speed=dt>0?(float)Math.hypot(x-cityPersonLastX[i],z-cityPersonLastZ[i])/dt:0;
             cityPersonLastX[i]=x;cityPersonLastZ[i]=z;
-            int frame=visible==1&&ActorMotion.moving(speed)?cityGait(gameState[k+4]%8f,ActorMotion.running(speed)):8;
+            int frame=!show?-1:visible==1&&ActorMotion.moving(speed)?cityGait(gameState[k+4]%8f,ActorMotion.running(speed)):8;
             if(cityFrameShown[i]!=frame){
                 int previous=cityFrameShown[i];cityFrameShown[i]=frame;
                 for(int j=0;j<33;j++)if(cityFrames[i][j]!=0&&(previous<0||j==previous||j==frame)){
@@ -775,6 +775,7 @@ public final class MainActivity extends Activity {
             float exitSpeed=dt>0?(float)Math.hypot(x-exitLastX[i],z-exitLastZ[i])/dt:0;
             exitLastX[i]=x;exitLastZ[i]=z;
             int exitFrame=mode==1&&ActorMotion.moving(exitSpeed)?cityGait(gameState[k+4]%8f,ActorMotion.running(exitSpeed)):8;
+            if(mode==0)exitFrame=-1;
             if(exitFrameShown[i]!=exitFrame){
                 for(int j=0;j<33;j++)if(exitFrames[i][j]!=0&&ActorMotion.refreshFrame(exitFrameShown[i],exitFrame,j)){
                     Matrix.setIdentityM(tempMatrix,0);
