@@ -1946,9 +1946,9 @@ for label in vehicle_prefixes:
     placed.setdefault('children',[]).append(node(label+'_Contact',contact_mesh))
 from vehicle_variants import reshape
 # Estate and crossover silhouettes share the existing articulated vehicle hierarchy.
-for label,shape in (('CityCar1',(.10,.16,.015)),('TrafficCar2',(.10,.16,.015)),
-                    ('SpawnCar0',(.10,.16,.015)),('CityCar2',(.23,.07,.045)),
-                    ('SpawnCar1',(.23,.07,.045))):
+for label,shape in (('CityCar1',(.10,.16,.015)),('SpawnCar0',(.10,.16,.015)),
+                    ('CityCar2',(.23,.07,.045)),('SpawnCar1',(.23,.07,.045)),
+                    ('TrafficCar2','van'),('SpawnCar3','van')):
     roof=reshape(g,label,shape,array_values,accessor)
     if roof:
         top,zc,span=roof;length=max(.55,min(1.35,span*.72))

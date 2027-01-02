@@ -47,4 +47,6 @@ jobs:
           javac -d /tmp/sun-check app/src/main/java/ru/district/game/SunCycle.java tools/SunCycleChecks.java
           java -cp /tmp/sun-check ru.district.game.SunCycleChecks
       - name: Inspect vehicle geometry
-        run: python3 tools/inspect_vehicle.py
+        run: |
+          g++ -std=c++20 -O2 tools/test_vehicle_catalog.cpp -o /tmp/test-catalog && /tmp/test-catalog
+          python3 tools/render_vehicle_preview.py

@@ -30,6 +30,7 @@
 #include "city_life.hpp"
 #include "district_walkers.hpp"
 #include "vehicle_proximity.hpp"
+#include "vehicle_catalog.hpp"
 #include "taxi.hpp"
 #include "patrol_dispatch.hpp"
 #include "vehicle_people.hpp"
@@ -3796,9 +3797,11 @@ extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeC
         return true;
     }
     if(action==3){
-        if(g.interior||g.inCar||value<0||value>=6)return false;
-        int slot=-1;
-        for(int i=0;i<5;i++)if(!g.spawned[i].exists){slot=i;break;}
+        if(g.interior||g.inCar||value<0||value>=24)return false;
+        int model=value/6,paint=value%6;
+        std::array<bool,5> used{};
+        for(int i=0;i<5;i++)used[i]=g.spawned[i].exists;
+        int slot=district::availableSpawnSlot(model,used);
         if(slot<0)return false;
         float a=g.yaw;
         for(float distance:{6.f,8.f,10.f,12.f})for(float angle:{0.f,.5f,-.5f,1.f,-1.f,1.57f,-1.57f}){
@@ -3813,7 +3816,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeC
             for(const auto &q:g.trafficPose)if(std::hypot(x-q.x,z-q.z)<5.4f)clear=false;
             for(int j=0;j<4;j++)if(std::hypot(x-g.npcPositions[j*2],z-g.npcPositions[j*2+1])<3.f)clear=false;
             if(!clear)continue;
-            return g.createSpawnedCar(slot,value,x,z,a);
+            return g.createSpawnedCar(slot,paint,x,z,a);
         }
     }
     return false;
