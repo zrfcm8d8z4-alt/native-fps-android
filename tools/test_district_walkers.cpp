@@ -31,6 +31,19 @@ int main(){
         }
     }
     assert(moved);
+    // The diagnostic goal follows the active direction and crossing target.
+    DistrictWalkers diagnostics;
+    auto &subject=diagnostics.people[0];subject.wait=0;
+    auto goal=DistrictWalkers::goal(subject);
+    assert(std::abs(goal[0]-(subject.cx+subject.dx*60.f-subject.dz*subject.sideTarget))<.001f);
+    diagnostics.step(.05f,[](float,float,int){return false;});
+    assert(subject.stopReason==DistrictWalkers::Obstacle && subject.noProgress>0);
+    subject.wait=0;
+    for(int i=0;i<30;i++)diagnostics.step(.05f,[](float,float,int){return false;});
+    assert(subject.attempts>0 && subject.noProgress>1);
+    subject.crossing=true;subject.crossTarget=-subject.homeLateral;
+    goal=DistrictWalkers::goal(subject);
+    assert(std::abs(goal[1]-(subject.cz+subject.dz*subject.progress+subject.dx*subject.crossTarget))<.001f);
     // A narrow obstacle on the centre of a sidewalk can be passed laterally.
     DistrictWalkers detour;auto start=detour.people[0];bool sidestepped=false;
     for(int tick=0;tick<300;tick++){

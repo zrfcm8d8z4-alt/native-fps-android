@@ -86,6 +86,10 @@
       "kind": "cpp",
       "source": "tools/test_walk_grid.cpp"
     },
+    "world_debug": {
+      "kind": "cpp",
+      "source": "tools/test_world_debug.cpp"
+    },
     "district_walk": {
       "kind": "cpp",
       "source": "tools/test_district_walkers.cpp"
@@ -185,6 +189,10 @@
     }
   },
   "groups": [
+    {
+      "paths": ["*world_debug*", "*WorldDebug*", "*MainActivity*"],
+      "checks": ["world_debug"]
+    },
     {
       "paths": [
         "app/src/main/cpp/*taxi*",

@@ -90,6 +90,21 @@ inline float responseArrival(float targetDistance,float footSpeed,bool hasCar,
     return std::min(walk,drive);
 }
 
+// Compare the foot approach with the directed road route and its final
+// walking leg. A missing road route must never make a responder look closer.
+inline float responseRouteArrival(float direct,float footSpeed,bool hasCar,bool onFoot,
+                                  float toCar,float roadMetres,float roadAccess,float fromRoad){
+    if(!std::isfinite(direct) || direct<0 || !std::isfinite(footSpeed) || footSpeed<=0)
+        return INFINITY;
+    float walk=direct/footSpeed+(hasCar&&!onFoot?1.5f:0.f);
+    if(!hasCar || !std::isfinite(toCar) || !std::isfinite(roadMetres) ||
+       !std::isfinite(roadAccess) || !std::isfinite(fromRoad) ||
+       toCar<0 || roadMetres<0 || roadAccess<0 || fromRoad<0)return walk;
+    float drive=(onFoot?toCar/2.8f+1.5f:0.f)+2.5f+
+        (roadMetres+roadAccess)/5.2f+fromRoad/footSpeed;
+    return std::min(walk,drive);
+}
+
 // Measure progress over time, including detours. A slow approach is not a stall.
 struct ResponseRecovery {
     float elapsed=0, best=0, checkpoint=0, stalled=0, retry=0, unavailable=0;

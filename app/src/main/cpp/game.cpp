@@ -2515,8 +2515,20 @@ struct Game {
             bool onFoot=i==0?officerVisible():i==1?city.officerVisible:true;
             float carX0=i==0?policeX:city.policePos.x,carZ0=i==0?policeZ:city.policePos.z;
             float toCar=mobile?std::hypot(ux[i]-carX0,uz[i]-carZ0):0.f;
-            float s=district::responseArrival(std::hypot(tx-ux[i],tz-uz[i]),
-                i==2?3.5f:3.8f,mobile,onFoot,toCar);
+            float direct=std::hypot(tx-ux[i],tz-uz[i]);
+            float roadMetres=INFINITY,roadAccess=0,fromRoad=0;
+            if(mobile){
+                // This runs only when a stalled response requests a replacement.
+                // The taxi network contains the inter-district road connectors.
+                const auto &road=taxi.road;
+                float a=road.nearest({carX0,carZ0}),b=road.nearest({tx,tz});
+                auto entry=road.at(a),exit=road.at(b);
+                roadAccess=std::hypot(entry.x-carX0,entry.z-carZ0);
+                fromRoad=std::hypot(exit.x-tx,exit.z-tz);
+                if(roadAccess<20.f && fromRoad<30.f)roadMetres=road.route(a,b).total();
+            }
+            float s=district::responseRouteArrival(direct,i==2?3.5f:3.8f,mobile,onFoot,
+                toCar,roadMetres,roadAccess,fromRoad);
             if(s<score){score=s;best=i;}
         }
         return best;
@@ -3638,9 +3650,9 @@ extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeWorld
     district::DebugFrame f(data.data());
     for(int i=0;i<g.districtWalkers.count;i++){
         const auto &p=g.districtWalkers.people[i];
-        float route[]={p.x,p.z,p.cx+p.dx*10-p.dz*p.sideTarget,p.cz+p.dz*10+p.dx*p.sideTarget,
-                       p.cx+p.dx*60-p.dz*p.sideTarget,p.cz+p.dz*60+p.dx*p.sideTarget};
-        f.actor(100+i,0,p.x,p.z,p.yaw,p.speed,p.mode,-1,route[p.direction>0?4:2],route[p.direction>0?5:3],p.blocked,0,route,3);
+        auto goal=district::DistrictWalkers::goal(p);
+        float route[]={p.x,p.z,goal[0],goal[1]};
+        f.actor(100+i,0,p.x,p.z,p.yaw,p.speed,p.mode,-1,goal[0],goal[1],p.noProgress,p.attempts,route,2,p.stopReason);
     }
     if(g.npcReady)for(int i=0;i<4;i++){
         float x=g.npcPositions[2*i],z=g.npcPositions[2*i+1];

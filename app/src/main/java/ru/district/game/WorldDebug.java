@@ -10,20 +10,22 @@ import org.json.JSONException;
 
 /** Bounded, sampled diagnostics. All positions come from the simulation. */
 final class WorldDebug {
-    static final int ACTORS=64, STRIDE=22, BOX_START=ACTORS*STRIDE+1, LENGTH=BOX_START+1+256*8;
+    static final int ACTORS=64, STRIDE=23, BOX_START=ACTORS*STRIDE+1, LENGTH=BOX_START+1+256*8;
     final float[] frame=new float[LENGTH];
-    final boolean[] options={false,true,true,true,true,true,false,true,true,true,true,false};
+    final boolean[] options={false,true,true,true,true,true,false,true,true,true,true,false,true,true,true,true,true};
     // enabled, IDs, states, police, taxi, cars, routes, collisions, stops, stalls, log, background
     float distance=35;
     boolean recording;
     private final ArrayDeque<String> events=new ArrayDeque<>(), samples=new ArrayDeque<>();
     private final Map<Integer,Integer> states=new HashMap<>();
+    private final Map<Integer,Integer> reasons=new HashMap<>();
+    private final Set<Integer> blocked=new HashSet<>();
     private final Map<Integer,float[]> positions=new HashMap<>();
     private long started, lastSample;
     private String latest="";
     private Set<Integer> visible=new HashSet<>();
     private void event(JSONObject e){events.addLast(e.toString());while(events.size()>512)events.removeFirst();}
-    void clear(){events.clear();samples.clear();states.clear();positions.clear();visible.clear();latest="";started=lastSample=0;}
+    void clear(){events.clear();samples.clear();states.clear();reasons.clear();blocked.clear();positions.clear();visible.clear();latest="";started=lastSample=0;}
     void sample(long now,int fps){
         if(started==0)started=now;
         if(lastSample!=0 && now-lastSample<250)return;
@@ -48,6 +50,16 @@ final class WorldDebug {
                     e.put("from",old);e.put("state",state);e.put("type",(int)frame[k+1]);
                     event(e);
                 }
+                int reason=(int)frame[k+22];
+                Integer previousReason=reasons.put(id,reason);
+                boolean stuck=reason==2 && frame[k+10]>=3;
+                if(stuck && blocked.add(id) || !stuck && blocked.remove(id)){
+                    JSONObject e=new JSONObject();e.put("elapsed_ms",now-started);e.put("id",id);
+                    e.put("type",(int)frame[k+1]);e.put("event",stuck?"blocked":"unblocked");event(e);
+                }else if(previousReason!=null && previousReason!=reason && reason!=0){
+                    JSONObject e=new JSONObject();e.put("elapsed_ms",now-started);e.put("id",id);
+                    e.put("type",(int)frame[k+1]);e.put("event","stop_reason");e.put("reason",reason);event(e);
+                }
                 float[] previous=positions.put(id,new float[]{frame[k+2],frame[k+3],now});
                 if(previous!=null && now>previous[2]){
                     frame[k+5]=(float)(Math.hypot(frame[k+2]-previous[0],frame[k+3]-previous[1])*1000/(now-previous[2]));
@@ -57,11 +69,12 @@ final class WorldDebug {
                 for(int j=0;j<keys.length;j++)a.put(keys[j],(double)frame[k+j]);
                 org.json.JSONArray route=new org.json.JSONArray();
                 for(int j=0;j<(int)frame[k+12] && j<4;j++)route.put(new org.json.JSONArray().put((double)frame[k+13+2*j]).put((double)frame[k+14+2*j]));
-                a.put("route",route);a.put("driver", (int)frame[k+21]);actors.put(a);
+                a.put("route",route);a.put("driver", (int)frame[k+21]);
+                a.put("stop_reason",(int)frame[k+22]);actors.put(a);
             }
             for(int id:visible)if(!current.contains(id)){
                 JSONObject e=new JSONObject();e.put("elapsed_ms",now-started);e.put("id",id);
-                e.put("event","not_visible");event(e);states.remove(id);positions.remove(id);
+                e.put("event","not_visible");event(e);states.remove(id);positions.remove(id);reasons.remove(id);blocked.remove(id);
             }
             visible=current;
             snapshot.put("actors",actors);
@@ -85,8 +98,9 @@ final class WorldDebug {
         StringBuilder b=new StringBuilder();
         for(String event:events)try{
             JSONObject e=new JSONObject(event);int n=e.getInt("id");
-            int t=e.optInt("type",-1);int category=t==1||t==2?2:t==3||t==4||t==5?3:1;
-            if((type==0||type==category)&&(id.isEmpty()||id.equals(Integer.toString(n))))b.append(event).append('\n');
+            int t=e.optInt("type",-1);int category=t==1||t==2||t==5?2:t==3?3:t==4?4:1;
+            boolean match=type==0 || type==category || type==5 && (e.optString("event").equals("blocked") || e.optString("event").equals("unblocked"));
+            if(match&&(id.isEmpty()||id.equals(Integer.toString(n))))b.append(event).append('\n');
         }catch(JSONException ignored){}
         return b.toString();
     }

@@ -10,6 +10,9 @@ int main(){
     district::DebugFrame vehicles(data.data());
     vehicles.vehicle(99,5,1,2,0,3,0,27,1,2,0,0,nullptr,0,2);
     assert(data[1+21]==2 && data[1+7]==27);
+    district::DebugFrame walker(data.data());
+    walker.actor(100,0,1,2,0,0,0,-1,3,4,5,2,route,2,2);
+    assert(data[1+22]==2 && data[1+10]==5 && data[1+11]==2);
     for(int i=0;i<300;i++)f.box(1,2,3,4,.5f,1,2,3);
     assert(data[district::DebugFrame::boxStart]==256);
     int k=district::DebugFrame::boxStart+1;

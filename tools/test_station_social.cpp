@@ -26,6 +26,13 @@ int main(){
     float distantCar=responseArrival(90,3.8f,true,false,0);
     assert(nearPost<distantCar && distantCar<farPost);
     assert(responseArrival(90,3.8f,true,true,50)>distantCar);
+    // A long one-way detour must not beat an available nearby foot unit.
+    float shortRoad=responseRouteArrival(90,3.8f,true,false,0,90,0,2);
+    float longRoad=responseRouteArrival(90,3.8f,true,false,0,900,0,2);
+    assert(shortRoad<90.f/3.8f && longRoad>shortRoad);
+    assert(std::abs(longRoad-(90.f/3.8f+1.5f))<.001f);
+    assert(responseRouteArrival(90,3.8f,true,true,50,INFINITY,0,0)==90.f/3.8f);
+    assert(!std::isfinite(responseRouteArrival(-1,3.8f,true,false,0,1,0,0)));
     ResponseRecovery recovery;
     bool stalled=false;
     for(int i=0;i<160;i++)stalled|=recovery.tick(.1f,20,true);
