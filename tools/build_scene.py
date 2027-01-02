@@ -993,7 +993,7 @@ def mesh(name,gm):
 # Separate animated trunk lids, smoke and cargo for vehicle poses.
 smokeGrey=mat('Engine smoke grey',(.48,.49,.50),1)
 smokeDark=mat('Engine smoke dark',(.12,.13,.14),1)
-for i in list(range(15))+list(range(24,28)):
+for i in list(range(18))+list(range(24,28)):
     box('TrunkLid'+str(i),steel,0,0,.48,1.68,.065,.96)
     ellipsoid('SmokeGrey'+str(i),smokeGrey,0,0,0,.24,.22,.24,10,6)
     ellipsoid('SmokeDark'+str(i),smokeDark,0,0,0,.24,.22,.24,10,6)

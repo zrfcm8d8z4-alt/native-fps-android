@@ -719,6 +719,7 @@ struct Game {
         district::RoadAvoidance avoid;
         district::TaxiProgress motion;
         district::TaxiRecovery recovery;
+        district::TaxiRiderProgress serviceRider,jobRider;
         district::StopHold stop;
     } taxi;
     void taxiNotice(int event){taxi.event=event;++taxi.notice;}
@@ -1167,7 +1168,7 @@ struct Game {
     int nearestCar() const {
         if(interior || inCar)return -1;
         int best=-1;float distance=1.36f;
-        for(int i=0;i<27;i++){
+        for(int i:district::interactionVehicleSlots()){
             if(!vehicleExists(i))continue;
             if(i>=24&&i<27 && !city.canTake(i-24) &&
                (city.cars[i-24].mode!=district::CityLife::Drive || std::abs(city.cars[i-24].speed)>1.2f))continue;
@@ -2071,7 +2072,7 @@ struct Game {
                     if(taxi.rejoining){taxi.rejoining=false;taxi.avoid={};}
                     taxi.speed=0;taxi.arrived=true;
                     if(taxi.stage==S::Idle){taxi.arrived=false;}
-                    else if(taxi.stage==S::Pickup){taxi.stage=S::Waiting;taxi.wait=0; if(!taxi.npcOrder)taxiNotice(4);}
+                    else if(taxi.stage==S::Pickup){taxi.stage=S::Waiting;taxi.wait=0;taxi.serviceRider.reset();if(!taxi.npcOrder)taxiNotice(4);}
                     else {taxi.stage=S::Drop;if(!taxi.npcOrder)taxiNotice(5);}
                 }
             }else {taxi.speed=0;vehicleSignal[taxiCar()]=0;}
@@ -2092,6 +2093,12 @@ struct Game {
                 if(taxi.npcOrder){
                     taxiRiderStep(5,trafficPose[taxi.slot].x,trafficPose[taxi.slot].z,trafficPose[taxi.slot].yaw,true,false,dt);
                     if(exitActors[5].phase==7){taxi.stage=S::Ride;taxi.arrived=false;taxi.recovery.reset();taxiPlan(taxi.drop);}
+                    else if(exitActors[5].phase==5){
+                        auto p=trafficPose[taxi.slot];auto door=district::taxiDoor({p.x,p.z},p.yaw,exitActors[5].seat);
+                        if(taxi.serviceRider.tick(dt,std::hypot(exitActors[5].x-door.x,exitActors[5].z-door.z))){
+                            release(5,p.x,p.z);taxi.npcOrder=false;taxiRejoinTraffic();
+                        }
+                    }
                 }else if(inCar&&activeCar==taxiCar()&&playerSeat!=0){
                     taxi.stage=S::Ride;taxi.arrived=false;taxi.rideMetres=0;taxi.recovery.reset();taxiPlan(taxi.drop);taxiNotice(6);
                 }else if(taxi.wait>60.f){taxiRejoinTraffic();taxiNotice(2);}
@@ -2135,14 +2142,22 @@ struct Game {
         }
         if(taxi.jobCar>=0){
             float cx,cz,a;vehiclePose(taxi.jobCar,cx,cz,a);
-            if(taxi.job==J::Pickup && playerTaxi() && distanceTo(taxi.jobPickup,cx,cz)<4.f && std::abs(carVelocity)<.55f)
-                taxi.job=J::Boarding;
+            if(taxi.job==J::Pickup && playerTaxi() && distanceTo(taxi.jobPickup,cx,cz)<4.f && std::abs(carVelocity)<.55f){
+                taxi.job=J::Boarding;taxi.jobRider.reset();
+            }
             if(taxi.job==J::Boarding){
                 if(!playerTaxi() || distanceTo(taxi.jobPickup,cx,cz)>6.f){
-                    release(4,cx,cz);taxi.job=J::Off;
+                    if(exitActors[4].phase==5){release(4,cx,cz);taxi.job=J::Off;}
+                    else {taxi.finish=false;taxi.job=J::Drop;}
                 }else{
                     taxiRiderStep(4,cx,cz,a,true,false,dt);
                     if(exitActors[4].phase==7){taxi.job=J::Ride;taxi.lastX=cx;taxi.lastZ=cz;taxiNotice(9);}
+                    else if(exitActors[4].phase==5){
+                        auto door=district::taxiDoor({cx,cz},a,exitActors[4].seat);
+                        if(taxi.jobRider.tick(dt,std::hypot(exitActors[4].x-door.x,exitActors[4].z-door.z))){
+                            release(4,cx,cz);taxi.job=J::Off;taxi.jobWait=0;taxiNotice(13);
+                        }
+                    }
                 }
             }
             if(taxi.job==J::Ride){

@@ -106,6 +106,14 @@
       "kind": "cpp",
       "source": "tools/test_vehicle_catalog.cpp"
     },
+    "slots": {
+      "kind": "java",
+      "sources": [
+        "app/src/main/java/ru/district/game/VehicleSlots.java",
+        "tools/VehicleSlotsChecks.java"
+      ],
+      "main": "ru.district.game.VehicleSlotsChecks"
+    },
     "spatial": {
       "kind": "cpp",
       "source": "tools/test_spatial_rects.cpp"
@@ -219,6 +227,7 @@
         "city",
         "proximity",
         "catalog",
+        "slots",
         "plates",
         "people",
         "collision",

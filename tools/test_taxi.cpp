@@ -62,6 +62,16 @@ int main(){
     assert(recovery.failed()==1);
     recovery.alternateTried=true;recovery.reset();
     assert(recovery.failures==0 && !recovery.alternateTried);
+    TaxiRiderProgress rider;
+    assert(!rider.tick(1.f,10.f));
+    for(int i=0;i<40;i++)assert(!rider.tick(1.f,10.f));
+    // A real approach resets the wait; oscillating without getting closer
+    // does not, and eventually releases the unreachable passenger.
+    assert(!rider.tick(1.f,9.5f));
+    for(int i=0;i<44;i++)assert(!rider.tick(1.f,i%2?9.6f:10.f));
+    assert(rider.tick(1.f,9.6f));
+    rider.reset();assert(!rider.tick(1.f,10.f));
+    assert(!rider.tick(-1.f,10.f) && !rider.tick(1.f,INFINITY));
     for(float a=0;a<network.total();a+=network.total()/12)for(float b=0;b<network.total();b+=network.total()/12){
         auto path=network.route(a,b);
         assert(std::isfinite(path.total()));

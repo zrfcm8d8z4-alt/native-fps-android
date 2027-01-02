@@ -223,6 +223,19 @@ struct TaxiRecovery {
     }
     int failed(){movedSinceFailure=0;return ++failures;}
 };
+// Replanning happens in the pedestrian navigator. If none of those attempts
+// brings the rider nearer to the door for a long time, release the order so
+// the taxi or the player's shift cannot wait forever.
+struct TaxiRiderProgress {
+    float best=INFINITY,stalled=0;
+    void reset(){*this=TaxiRiderProgress{};}
+    bool tick(float dt,float distance){
+        if(!std::isfinite(dt) || !std::isfinite(distance) || dt<=0 || distance<0)return false;
+        if(distance+0.35f<best){best=distance;stalled=0;}
+        else stalled+=dt;
+        return stalled>=45.f;
+    }
+};
 // Approximation includes a short start and approach allowance.
 inline int taxiEtaSeconds(float metres){
     if(!std::isfinite(metres) || metres<0)return -1;

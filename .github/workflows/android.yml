@@ -53,6 +53,11 @@ jobs:
         run: g++ -std=c++20 -O2 -Wall -Wextra tools/test_extension.cpp -o /tmp/test-extension && /tmp/test-extension
       - name: Verify vehicle catalog
         run: g++ -std=c++20 -O2 -Wall -Wextra tools/test_vehicle_catalog.cpp -o /tmp/test-catalog && /tmp/test-catalog
+      - name: Verify vehicle effect slots
+        run: |
+          mkdir -p /tmp/vehicle-slots-check
+          javac -d /tmp/vehicle-slots-check app/src/main/java/ru/district/game/VehicleSlots.java tools/VehicleSlotsChecks.java
+          java -cp /tmp/vehicle-slots-check ru.district.game.VehicleSlotsChecks
       - name: Verify vehicle proximity queries
         run: g++ -std=c++20 -O2 -Wall -Wextra tools/test_vehicle_proximity.cpp -o /tmp/test-proximity && /tmp/test-proximity
       - name: Verify district pedestrians
