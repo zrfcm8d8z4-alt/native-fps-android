@@ -2574,7 +2574,7 @@ struct Game {
         }
         if(policeState==4){
             float d=std::hypot(tx-city.officer.x,tz-city.officer.z);
-            if(d<4.f){policeState=2;cityOfficerPath=WalkRoute{};chaseFootTime=0;return;}
+            if(!inCar || d<4.f){policeState=2;cityOfficerPath=WalkRoute{};chaseFootTime=0;return;}
             auto door=district::driverDoorOffset(city.policeYaw);
             float xx=city.policePos.x+door.x,zz=city.policePos.z+door.z;
             bool visible=city.officerVisible;city.officerVisible=false;
@@ -2586,7 +2586,7 @@ struct Game {
         if(policeState==2){
             float d=std::hypot(tx-city.officer.x,tz-city.officer.z);
             chaseFootTime+=dt;
-            if(district::returnToPatrol(chaseFootTime,d,
+            if(inCar && district::returnToPatrol(chaseFootTime,d,
                 std::hypot(city.officer.x-city.policePos.x,city.officer.z-city.policePos.z),
                 std::hypot(tx-city.policePos.x,tz-city.policePos.z),inCar,carVelocity)){
                 policeState=4;cityOfficerPath=WalkRoute{};chaseFootTime=stopTimer=0;return;
@@ -3055,7 +3055,7 @@ struct Game {
         if(policeState==3 || npcFall[4]>0)return;
         if(policeState==4){
             float d=std::hypot((inCar?carX:x)-officerX,(inCar?carZ:z)-officerZ);
-            if(d<4.f){policeState=2;officerPath=WalkRoute{};chaseFootTime=0;return;}
+            if(!inCar || d<4.f){policeState=2;officerPath=WalkRoute{};chaseFootTime=0;return;}
             auto door=district::driverDoorOffset(policeYaw);
             float tx=policeX+door.x,tz=policeZ+door.z;
             if(std::hypot(tx-officerX,tz-officerZ)<.85f){startPatrolTransfer(0,true);return;}
@@ -3066,7 +3066,7 @@ struct Game {
         if(policeState==2){
             float targetDistance=std::hypot((inCar?carX:x)-officerX,(inCar?carZ:z)-officerZ);
             chaseFootTime+=dt;
-            if(district::returnToPatrol(chaseFootTime,targetDistance,
+            if(inCar && district::returnToPatrol(chaseFootTime,targetDistance,
                 std::hypot(officerX-policeX,officerZ-policeZ),
                 std::hypot((inCar?carX:x)-policeX,(inCar?carZ:z)-policeZ),inCar,carVelocity)){
                 policeState=4;officerPath=WalkRoute{};stopTimer=chaseFootTime=0;return;
