@@ -300,7 +300,7 @@ struct Game {
     bool districtStopBlocked(district::DistrictStop stop,const district::StopHold &hold,int id,float x0,float z0) {
         if(stop.tile<0 || stop.distance>=5.f)return false;
         if(districtJunctionOccupied(stop.tile,id) || junctionGates.blocked(stop.tile,id))return true;
-        return hold.passed && !junctionGates.acquire(stop.tile,id,x0,z0);
+        return hold.tile==stop.tile && hold.passed && !junctionGates.acquire(stop.tile,id,x0,z0);
     }
     void updateJunctionGates(float dt) {
         junctionGates.update(dt,[&](int id,float &xx,float &zz){
