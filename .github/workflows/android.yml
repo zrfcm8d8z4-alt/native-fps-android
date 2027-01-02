@@ -27,6 +27,8 @@ jobs:
           gradle-version: '8.7'
       - name: Verify station checks and driver reactions
         run: g++ -std=c++20 -O2 tools/test_station_social.cpp -o /tmp/test-social && /tmp/test-social
+      - name: Verify pedestrian injury and traffic footprints
+        run: g++ -std=c++20 -O2 -Wall -Wextra -Werror tools/test_pedestrian_impact.cpp -o /tmp/test-impact && /tmp/test-impact
       - name: Verify pedestrian collisions
         run: g++ -std=c++20 -O2 tools/test_person_collision.cpp -o /tmp/test-person && /tmp/test-person
       - name: Verify door transfers

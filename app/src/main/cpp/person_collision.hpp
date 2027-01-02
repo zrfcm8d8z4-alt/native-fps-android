@@ -59,4 +59,20 @@ inline float vehiclePersonTravel(float x,float z,float yaw,float dx,float dz,flo
     if(!slab(ax,vx,hw)||!slab(az,vz,hl)||leave<0||enter>1)return 1.f;
     return std::clamp(enter-.001f,0.f,1.f);
 }
+// Static overlap tests for traffic planning, including zero displacement.
+inline bool vehicleFootprintsOverlap(float x,float z,float a,float bx,float bz,float b){
+    float c=std::cos(a),s=std::sin(a),bc=std::cos(b),bs=std::sin(b);
+    for(auto axis : {std::pair<float,float>{c,s},{s,-c},{bc,bs},{bs,-bc}}){
+        float u=axis.first,v=axis.second;
+        float r=1.05f*std::abs(c*u+s*v)+2.35f*std::abs(s*u-c*v)
+               +1.08f*std::abs(bc*u+bs*v)+2.42f*std::abs(bs*u-bc*v);
+        if(std::abs((x-bx)*u+(z-bz)*v)>r)return false;
+    }
+    return true;
+}
+inline bool vehicleContainsPerson(float x,float z,float a,float px,float pz){
+    float c=std::cos(a),s=std::sin(a),dx=px-x,dz=pz-z;
+    return std::abs(dx*c+dz*s)<=1.37f && std::abs(-dx*s+dz*c)<=2.74f;
+}
+
 }

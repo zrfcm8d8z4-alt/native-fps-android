@@ -180,7 +180,7 @@ struct CityLife {
         float bend=2.f;int slot=0,dest=0;Mode mode=ToCar;bool offender=false,damaged=false,bag=false,passenger=false,taken=false,yielding=false,external=false,retreat=false;double fuel=35;
         std::vector<CityPoint> foot;int footNext=0;RoadAvoidance avoidance;
         std::vector<CityPoint> companionRoute;int companionNext=0;bool companionActive=false;};
-    struct Person {CityPoint pos;float yaw=0,phase=0,blend=0;int visible=1,seat=0;}; // 4 is crossing the door
+    struct Person {CityPoint pos;float yaw=0,phase=0,blend=0;int visible=1,seat=0;bool injured=false;}; // 4 is crossing the door
     CityRoad road;
     std::array<CityPoint,Slots> slots={CityPoint{9.5f,5}, {9.5f,24},{9.5f,44},
                                       {-9.5f,5},{-9.5f,20},{-9.5f,34},{30,45}};
@@ -312,6 +312,7 @@ struct CityLife {
     }
     void placeCompanion(int i){
         auto &a=people[2*i];auto &b=people[2*i+1];int seat=b.seat;
+        if(b.injured)return;
         if(!cars[i].passenger){b.visible=0;return;}
         if(cars[i].companionActive || cars[i].mode==Board || cars[i].mode==Unboard)return;
         b=a;b.seat=seat;
@@ -374,7 +375,7 @@ struct CityLife {
         clock+=dt;reportCooldown=std::max(0.f,reportCooldown-dt);
         for(int i=0;i<N;i++){
             auto &c=cars[i];auto &p=people[2*i];
-            if(c.external)continue;
+            if(c.external || p.injured)continue;
             if(c.taken){
                 if(c.mode==ToShop){
                     p.visible=1;

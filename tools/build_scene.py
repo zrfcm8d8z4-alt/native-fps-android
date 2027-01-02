@@ -1968,6 +1968,15 @@ bake_kinemiq(g, blob, accessor, array_values, base/'tools/assets/kinemiq.zip')
 # Independent sidewalk actors reuse the baked meshes and materials.
 from district_pedestrians import add_district_pedestrians
 add_district_pedestrians(g, node, clone_officer_pose, contact_ped)
+# Independent ambient vehicles and seated drivers share the original meshes.
+for i in range(6):
+    source='PoliceCar' if i%3==2 else 'TrafficCar2'
+    root=next(j for j,n in enumerate(g['nodes']) if n.get('name')==source)
+    g['scenes'][0]['nodes'].append(clone_officer_pose(root,source,'AmbientCar'+str(i)))
+    driver_name='SeatedOfficer' if i%3==2 else 'CitySeat0'
+    driver=next(j for j,n in enumerate(g['nodes']) if n.get('name')==driver_name)
+    g['scenes'][0]['nodes'].append(clone_officer_pose(driver,driver_name,'AmbientDriver'+str(i)))
+
 
 from material_detail import apply_details
 apply_details(g,tex)

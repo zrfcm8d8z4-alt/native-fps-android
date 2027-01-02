@@ -225,10 +225,13 @@ assert 'NightWindows' in names
 assert any(m.get('name')=='Warm occupied room' and 'emissiveFactor' in m for m in j['materials'])
 print('Night window lighting verified.')
 
-for i in range(18):
+for i in range(36):
     root=byname['DistrictPed'+str(i)]
     for suffix in ['Idle']+['Walk'+str(j) for j in range(8)]:
         frame=byname[f'DistrictPed{i}_{suffix}']
         assert parents[frame]==root
     assert 'mesh' in j['nodes'][byname['ContactDistrict'+str(i)]]
 print('Independent district pedestrian poses and contacts verified.')
+
+assert all(f'AmbientCar{i}' in names and f'AmbientDriver{i}' in names for i in range(6))
+print('Ambient traffic and additional pedestrian poses verified.')
