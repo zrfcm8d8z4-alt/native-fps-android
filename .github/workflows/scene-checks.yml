@@ -49,4 +49,4 @@ jobs:
       - name: Inspect vehicle geometry
         run: |
           g++ -std=c++20 -O2 tools/test_vehicle_catalog.cpp -o /tmp/test-catalog && /tmp/test-catalog
-          python3 tools/render_vehicle_preview.py
+          g++ -std=c++20 -O2 -Wall -Wextra tools/test_traffic.cpp -o /tmp/test-traffic && /tmp/test-traffic

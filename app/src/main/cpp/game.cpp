@@ -287,6 +287,16 @@ struct Game {
         for(int i=0;i<3;i++)f(24+i,city.cars[i].pos.x,city.cars[i].pos.z,city.cars[i].yaw);
         f(27,city.policePos.x,city.policePos.z,city.policeYaw);
     }
+    bool districtJunctionOccupied(int tile,int ignore)const{
+        if(tile<1||tile>=int(district::worldTiles.size()))return false;
+        auto t=district::worldTiles[tile];float cx=t.x*140.f,cz=t.z*140.f-14.f;
+        bool occupied=false;
+        eachVehicle([&](int id,float x0,float z0,float){
+            if(id!=ignore&&std::abs(x0-cx)<7.f&&std::abs(z0-cz)<7.f)occupied=true;
+        });
+        if(inCar&&activeCar!=ignore&&std::abs(carX-cx)<7.f&&std::abs(carZ-cz)<7.f)occupied=true;
+        return occupied;
+    }
     bool junctionBlocked(float px,float pz,float a,int ignore=-1)const{
         auto approach=district::stopApproach(px,pz,a);
         if(!std::isfinite(approach.distance) || approach.distance>12.f)return false;
@@ -530,7 +540,7 @@ struct Game {
             for(float d=lead+1;d<path.total();d+=1)joined.add(path.at(d));
             joined.add(path.at(path.total()));
         }else joined.add(t.road.at(target));
-        t.trip=std::move(joined);t.progress=0;t.target=t.road.wrap(target);t.avoid={};t.motion.reset();
+        t.trip=std::move(joined);t.progress=0;t.target=t.road.wrap(target);t.avoid={};t.motion.reset();t.stop.reset();
     }
     bool taxiQuotePoints(float tx,float tz,float &pickup,float &drop,float &distance)const{
         if(!std::isfinite(tx)||!std::isfinite(tz))return false;
@@ -690,6 +700,7 @@ struct Game {
         float jobPickup=0,jobDrop=0,rideMetres=0,jobMetres=0,idle=0,wait=0,jobWait=0,lastX=0,lastZ=0;
         district::RoadAvoidance avoid;
         district::TaxiProgress motion;
+        district::StopHold stop;
     } taxi;
     void taxiNotice(int event){taxi.event=event;++taxi.notice;}
     BodyID grabBody(int id) const {
@@ -1758,6 +1769,7 @@ struct Game {
     bool trafficYield[3]{},trafficRunRed[3]{},trafficRedSeen[3]{};
     TrafficPoint trafficPose[3]{};
     district::RoadAvoidance trafficAvoid[3]{};
+    district::StopHold trafficStop[3]{};
     int trafficRoute[3]{};
     const TrafficPath &trafficPath()const{static const TrafficPath path;return path;}
     const TrafficPath &trafficPathFor(int)const{
@@ -1847,6 +1859,9 @@ struct Game {
                 trafficRedSeen[i]=true;trafficRunRed[i]=city.random()<.20f;
             }
             if(trafficYield[i])speed=0;
+            auto districtStop=district::districtStop(base.x,base.z,base.yaw);
+            bool occupied=districtStop.distance<5.f && districtJunctionOccupied(districtStop.tile,15+i);
+            speed=std::min(speed,trafficStop[i].limit(dt,districtStop,trafficVelocity[i],occupied));
             if(((red&&!trafficRunRed[i]) || junctionBlocked(base.x,base.z,base.yaw,15+i)) && std::isfinite(stop.distance)){
                 speed=std::min(speed,std::sqrt(2.f*3.5f*stop.distance));
                 if(dt>0)speed=std::min(speed,stop.distance/dt);
@@ -1960,6 +1975,9 @@ struct Game {
                    && (!planned || stop.distance<=remaining))
                     speed=std::min(speed,std::sqrt(std::max(0.f,7.f*stop.distance)));
                 if(trafficYield[taxi.slot])speed=0;
+                auto districtStop=district::districtStop(p.x,p.z,planned?district::cityYaw(taxi.trip.tangent(cursor)):district::cityYaw(road.tangent(cursor)));
+                bool occupied=districtStop.distance<5.f && districtJunctionOccupied(districtStop.tile,taxiCar());
+                speed=std::min(speed,taxi.stop.limit(dt,districtStop,taxi.speed,occupied));
                 speed=taxi.avoid.safeSpeed(path,clear,cursor,speed,dt,planned?remaining:INFINITY);
                 taxi.speed+=std::clamp(speed-taxi.speed,-5.f*dt,2.f*dt);
                 float d=std::max(0.f,taxi.speed)*dt;

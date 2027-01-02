@@ -164,6 +164,9 @@ class Mesh:
                               ('Cool room',[.19,.25,.29,1],[.34,.49,.59])]:
             materials.append({'name':name,'pbrMetallicRoughness':{'baseColorFactor':col,'roughnessFactor':.35},
                               'emissiveFactor':emit})
+        materials.extend([
+            {'name':'Stop sign red','pbrMetallicRoughness':{'baseColorFactor':[.55,.025,.018,1],'roughnessFactor':.55}},
+            {'name':'Reflective white','pbrMetallicRoughness':{'baseColorFactor':[.85,.85,.77,1],'roughnessFactor':.6}}])
         doc={'asset':{'version':'2.0','generator':'District'},'scene':0,'scenes':[{'nodes':list(range(len(nodes)))}],
          'nodes':nodes,'meshes':meshes,'materials':materials,'images':imgs,
          'textures':[{'source':i,'sampler':0} for i in range(len(imgs))],
@@ -171,6 +174,33 @@ class Mesh:
          'buffers':[{'byteLength':len(blob)}],'bufferViews':views,'accessors':access}
         js=json.dumps(doc,separators=(',',':')).encode();js+=b' '*((-len(js))%4);blob+=b'\0'*((-len(blob))%4)
         path.write_bytes(struct.pack('<III',0x46546c67,2,28+len(js)+len(blob))+struct.pack('<II',len(js),0x4e4f534a)+js+struct.pack('<II',len(blob),0x004e4942)+blob)
+def stop_sign(m,cx,cz,dx,dz):
+    # Face the approaching lane, outside the sidewalk.
+    px=cx+dx*14+dz*7.3;pz=cz+dz*14-dx*7.3
+    m.box(7,px,1.06,pz,.10,2.12,.10,1,True)
+    normal=(dx,0,dz);right=(dz,0,-dx);height=2.32
+    def point(u,v,depth):
+        return (px+right[0]*u+dx*depth,height+v,pz+right[2]*u+dz*depth)
+    def disk(material,r,depth,back=False):
+        for k in range(8):
+            a=2*math.pi*(k+.5)/8;b=2*math.pi*(k+1.5)/8
+            tri=[point(0,0,depth),point(r*math.cos(a),r*math.sin(a),depth),
+                 point(r*math.cos(b),r*math.sin(b),depth)]
+            if back:tri.reverse()
+            n=tuple(-v for v in normal) if back else normal
+            for p in tri:m.vertex(material,p,n,(0,0))
+    disk(7,.47,-.025,True);disk(15,.47,.03);disk(14,.415,.035)
+    glyphs={'S':('111','100','111','001','111'),'T':('111','010','010','010','010'),
+            'O':('111','101','101','101','111'),'P':('111','101','111','100','100')}
+    cell=.037
+    for letter,ch in enumerate('STOP'):
+        for row,line in enumerate(glyphs[ch]):
+            for col,bit in enumerate(line):
+                if bit!='1':continue
+                u=(letter*4+col-7)*cell;v=(2-row)*cell
+                m.quad(15,point(u,v,.04),point(u+cell,v,.04),
+                       point(u+cell,v+cell,.04),point(u,v+cell,.04),(1,1))
+
 def build(i):
     gx,gz,_=TILES[i];x,z=gx*140,gz*140-14;m=Mesh();b=m.box;r=random.Random(i*891)
     if i==0:
@@ -182,6 +212,7 @@ def build(i):
     m.wet=Mesh();m.night=Mesh();wet_rng=random.Random(6001+i)
     for j in links:
         xx,zz,_=TILES[j];dx=xx-gx;dz=zz-gz
+        stop_sign(m,x,z,dx,dz)
         # Zebra crossings connect both sidewalks at each junction approach.
         for stripe in range(-4,5):
             if dx:b(5,x+dx*10,.016,z+stripe*.95,2.1,.012,.44,1)
