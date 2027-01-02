@@ -184,7 +184,7 @@ struct Game {
         if(previous==district::Responder::Station || stationSupport)stationReturning=true;
         supportWatch.reset();stationSupport=false;stationSupportNpc=-1;
         if(previous==district::Responder::Street){
-            policeState=officerVisible()?4:0;
+            streetReturning=officerVisible();policeState=0;
         }
         if(insidePoliceYard())yardReported=true;
         guardChasing=false;guardReturnStage=0;guardGoalX=district::guardHomeX;guardGoalZ=district::guardHomeZ;officerPath=WalkRoute{};guardPath=WalkRoute{};hiddenFromPolice=0;
@@ -2395,6 +2395,7 @@ struct Game {
     bool startPatrolTransfer(int k,bool entering){
         if(patrolTransfer[k].active)return false;
         if(entering && sinceExit[k]<3.f)return false;
+        if(entering && playerResponder==(k==0?Responder::Street:Responder::City) && policeState!=0 && (policeState!=4 || !inCar))return false;
         if(entering){
             auto door=district::driverDoorOffset(k==0?policeYaw:city.policeYaw);
             float dx=(k==0?policeX:city.policePos.x)+door.x;
@@ -2732,7 +2733,7 @@ struct Game {
         for(int slot=0;slot<7;slot++){
             bool player=slot==6;int owner=-1,npc=player?-1:slot;
             if(player){
-                if(!interior&&policeState>0&&policeState<3)owner=static_cast<int>(playerResponder);
+                if(!interior&&(policeState==1||policeState==2||policeState==4))owner=static_cast<int>(playerResponder);
             }else{
                 if(stationNpc==npc)owner=3;
                 else for(int k=0;k<3;k++)if(npcCases[k].subject==npc &&
