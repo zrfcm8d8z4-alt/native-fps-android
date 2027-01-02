@@ -3855,13 +3855,22 @@ extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeWorld
         if(n>1 && car<0 && path.goalX<900 && path.goalZ<900){gx=path.goalX;gz=path.goalZ;}
         f.actor(id,type,x,z,yaw,0,state(mode),car,gx,gz,stalled,0,route,n>1?n:0);
     };
-    D street=g.policeState==3?D::Check:g.policeState==4?D::Return:
-             g.policeState>0?D::Respond:g.officerVisible()?D::Guard:D::Patrol;
+    auto patrolDebugMode=[&](int k,D idle){
+        if(g.patrolTransfer[k].active)return g.patrolTransfer[k].entering?D::Boarding:D::Drop;
+        if(k==0?g.streetReturning:g.cityReturning)return D::Return;
+        if(g.playerResponder==(k==0?district::Responder::Street:district::Responder::City)){
+            if(g.policeState==3)return D::Check;
+            if(g.policeState==4)return D::Return;
+            if(g.policeState>0)return D::Respond;
+        }
+        return idle;
+    };
+    D street=patrolDebugMode(0,g.officerVisible()?D::Guard:D::Patrol);
     if(g.officerVisible() || (!g.streetPatrolDetached && !(g.inCar && g.activeCar==6)))
     officer(300,1,g.officerVisible()?g.officerX:g.policeX,g.officerVisible()?g.officerZ:g.policeZ,
             g.officerVisible()?g.officerYaw:g.policeYaw,street,g.officerVisible()?-1:6,g.officerPath,0);
-    D cityPolice=g.city.policeMode==district::CityLife::ReturnPatrol?D::Return:
-        g.city.policeMode==district::CityLife::Patrol?D::Patrol:D::Respond;
+    D cityPolice=patrolDebugMode(1,g.city.policeMode==district::CityLife::ReturnPatrol?D::Return:
+        g.city.policeMode==district::CityLife::Patrol?D::Patrol:D::Respond);
     if(g.city.officerVisible || (!g.cityPatrolDetached && !(g.inCar && g.activeCar==27)))
     officer(301,1,g.city.officerVisible?g.city.officer.x:g.city.policePos.x,
             g.city.officerVisible?g.city.officer.z:g.city.policePos.z,
