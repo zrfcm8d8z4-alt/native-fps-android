@@ -84,4 +84,23 @@ int main(){
     assert(hold.limit(.02f,atLine,0,true)==0);
     assert(std::isinf(hold.limit(.02f,{},0,false)) && !hold.passed);
 
+    // Conflicting approaches cannot enter together, and stalled owners yield.
+    JunctionGates gates;
+    assert(gates.acquire(1,15,-120,-11.65f));
+    assert(gates.blocked(1,16) && !gates.acquire(1,16,-140,5));
+    float xx=-120,zz=-11.65f;
+    auto lookup=[&](int id,float &x,float &z){if(id!=15)return false;x=xx;z=zz;return true;};
+    gates.update(1,lookup);
+    xx=-140;zz=-14;gates.update(1,lookup);
+    xx=-154;gates.update(1,lookup);
+    assert(!gates.blocked(1,16) && gates.acquire(1,16,-140,5));
+    gates.update(1,lookup); // owner no longer exists
+    assert(!gates.blocked(1,15));
+    assert(gates.acquire(1,15,-120,-11.65f));
+    xx=-120;zz=-11.65f;
+    gates.update(16,lookup);
+    assert(gates.blocked(1,15) && gates.acquire(1,16,-140,5));
+    gates.update(5,lookup);
+    assert(!gates.blocked(1,15));
+
 }
