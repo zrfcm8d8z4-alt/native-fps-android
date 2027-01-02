@@ -59,7 +59,7 @@ struct DistrictWalkers {
         }
     }
     bool blocks(float x,float z,int except=-1)const{
-        for(int i=0;i<active;i++)if(i!=except && !people[i].injury.down()){
+        for(int i=0;i<count && i<active;i++)if(i!=except && !people[i].injury.down()){
             const auto &p=people[i];
             float dx=x-p.x,dz=z-p.z;
             if(std::abs(dx)<.64f && std::abs(dz)<.64f && dx*dx+dz*dz<.64f*.64f)return true;
@@ -69,7 +69,7 @@ struct DistrictWalkers {
     template<class Clear> void step(float dt,Clear clear,float focusX,float focusZ){
         dt=std::clamp(dt,0.f,.05f);
         if(dt<=0)return;
-        for(int i=0;i<active;i++){
+        for(int i=0;i<count && i<active;i++){
             auto &p=people[i];p.speed=0;p.noProgress+=dt;p.stopReason=Unknown;
             bool hidden=std::hypot(p.x-focusX,p.z-focusZ)>115.f;
             if(p.injury.tick(dt,hidden)){
@@ -155,7 +155,7 @@ struct DistrictWalkers {
         }
     }
     void hit(int i,float speed){
-        if(i<0||i>=active)return;
+        if(i<0||i>=count||i>=active)return;
         auto &p=people[i];if(!p.injury.hit(speed))return;
         p.mode=2;p.speed=0;p.direction=-p.direction;p.blocked=0;
     }
