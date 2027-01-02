@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.District" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:colorAccent">#E2B957</item>
+        <item name="android:colorPrimary">#263535</item>
+        <item name="android:colorPrimaryDark">#182222</item>
+        <item name="android:windowBackground">#182222</item>
+        <item name="android:alertDialogTheme">@style/Theme.District.Dialog</item>
+    </style>
+    <style name="Theme.District.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#E2B957</item>
+        <item name="android:colorPrimary">#263535</item>
+        <item name="android:colorBackground">#263535</item>
+    </style>
+</resources>

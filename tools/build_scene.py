@@ -990,6 +990,42 @@ for i in list(range(15))+list(range(24,28)):
     box('CargoFood'+str(i),workRed,0,0,0,.32,.28,.30)
     box('CargoKeys'+str(i),chrome,0,0,0,.16,.025,.10)
     box('CargoUniform'+str(i),police_blue,0,0,0,.50,.10,.35)
+# Small irregular repairs follow the road surface; rain films are switched at runtime.
+repair=copy.deepcopy(g['materials'][asphalt])
+repair['name']='Asphalt repairs'
+repair['pbrMetallicRoughness']['baseColorFactor']=[.64,.65,.65,1]
+g['materials'].append(repair);repair_id=len(g['materials'])-1
+wet=copy.deepcopy(g['materials'][asphalt])
+wet['name']='Rain film on asphalt'
+wet['pbrMetallicRoughness']['baseColorFactor']=[.70,.73,.75,1]
+wet['pbrMetallicRoughness']['roughnessFactor']=.24
+g['materials'].append(wet);wet_id=len(g['materials'])-1
+crack=mat('Asphalt fissure',(.055,.058,.056),.96)
+road_rng=random.Random(92173)
+def road_patch(group,material,x,z,rx,rz,y):
+    # Triangulated, opaque surface with world-space UVs.
+    pts=[]
+    for j in range(12):
+        t=2*math.pi*j/12;r=road_rng.uniform(.76,1.08)
+        pts.append((x+rx*r*math.cos(t),y,z+rz*r*math.sin(t)))
+    c=(x,y,z)
+    for j in range(12):
+        a,b=pts[(j+1)%12],pts[j]
+        tri(group,material,[c,a,b],[(c[0]/5,c[2]/5),(a[0]/5,a[2]/5),(b[0]/5,b[2]/5)],(0,1,0))
+for z in (-31,-25,-3,9,16,24,33,43):
+    x=road_rng.choice((-3.1,-1.7,1.6,3.0))
+    road_patch('Road repairs',repair_id,x,z,.52,1.25,.0365)
+    for branch in range(2):
+        px=x+road_rng.uniform(-.3,.3);pz=z+road_rng.uniform(-.7,.7)
+        for k in range(4):
+            qx=px+road_rng.uniform(-.17,.17);qz=pz+road_rng.uniform(.13,.29)
+            w=.009*(1-k/5)
+            tri('Road repairs',crack,[(px-w,.037,pz),(qx-w,.037,qz),(qx+w,.037,qz)],normal=(0,1,0))
+            tri('Road repairs',crack,[(px-w,.037,pz),(qx+w,.037,qz),(px+w,.037,pz)],normal=(0,1,0))
+            px,pz=qx,qz
+    road_patch('WetPatches',wet_id,-x,z+.6,.63,1.45,.0405)
+for x in (-58,-43,-29,18,34,51):
+    road_patch('WetPatches',wet_id,x,-14+road_rng.choice((-2.5,2.5)),1.6,.64,.0415)
 for name,gm in groups.items():
     if name not in ('PoliceLivery','BeaconRedMesh','BeaconBlueMesh','IndicatorLeft','IndicatorRight','LocalHeadlamp','LocalTail') and not name.startswith(('HeadlampGlow','BrakeGlow','TailGlow')):node(name,mesh(name,gm),scene=True)
 # First-person meshes use separate sleeves and skin for the civilian and DPS outfits.
@@ -1872,6 +1908,8 @@ if args.download:
     except Exception as e:print('Optional sky unavailable:',str(e)[:160])
 from kinemiq_bake import bake as bake_kinemiq
 bake_kinemiq(g, blob, accessor, array_values, base/'tools/assets/kinemiq.zip')
+from material_detail import apply_details
+apply_details(g,tex)
 credits.append('KinemIQ / Quaternius Universal Animation Library — CC0 1.0: https://kinemiq.app/free-game-animations/')
 # Write binary glTF and native collision data.
 while len(blob)%4:blob.append(0)

@@ -1,0 +1,28 @@
+name: Scene and runtime checks
+on:
+  push:
+    branches: ["validation/**"]
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Scene and animation tests
+        run: |
+          python3 -m pip install --break-system-packages pillow numpy
+          export OPENBLAS_NUM_THREADS=1
+          python3 tools/prepare_environment.py
+          python3 tools/build_extension.py
+          python3 tools/build_scene.py
+          python3 tools/check_scene.py
+          python3 -m unittest discover -s tools -p 'test_*.py'
+      - name: Solar lighting checks
+        run: |
+          mkdir -p /tmp/sun-check
+          javac -d /tmp/sun-check app/src/main/java/ru/district/game/SunCycle.java tools/SunCycleChecks.java
+          java -cp /tmp/sun-check ru.district.game.SunCycleChecks
