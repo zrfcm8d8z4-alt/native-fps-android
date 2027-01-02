@@ -3765,6 +3765,17 @@ extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeWorld
         }
         f.actor(200+i,0,x,z,yaw,0,state(mode),car,gx,gz,stalled,attempts,route,n,reason);
     }
+    // Include existing vehicle exit actors and taxi riders in diagnostics.
+    for(int i=0;i<8;i++){
+        const auto &e=g.exitActors[i];
+        if(!e.phase)continue;
+        bool seated=(e.phase==1||e.phase==4||e.phase==6||e.phase==7||e.phase==8)&&!e.transfer.onFoot();
+        D mode=seated?(e.seat==0?D::Driver:D::Passenger):
+            (e.phase==4||e.phase==6)?D::Boarding:e.phase==5?D::TaxiWait:D::Walk;
+        float route[]={e.x,e.z,e.goalX,e.goalZ};
+        f.actor(700+i,e.officer?1:0,e.x,e.z,e.yaw,0,state(mode),e.car,
+                e.goalSet?e.goalX:0,e.goalSet?e.goalZ:0,e.stuckTime,e.goalAttempts,route,e.goalSet?2:0,e.stuckTime>0?2:0);
+    }
     auto officer=[&](int id,int type,float x,float z,float yaw,D mode,int car,const Game::WalkRoute &path,float stalled){
         if(x<-900 || z<-900)return;
         float route[8]={x,z};int n=1;
