@@ -29,6 +29,7 @@
 #include "traffic_path.hpp"
 #include "city_life.hpp"
 #include "district_walkers.hpp"
+#include "vehicle_proximity.hpp"
 #include "taxi.hpp"
 #include "patrol_dispatch.hpp"
 #include "vehicle_people.hpp"
@@ -1599,7 +1600,7 @@ struct Game {
         if(obstacleIndex.any(px,pz,.27f,.27f,[&](const auto &b){
             return std::abs(px-b[0])<b[2]+.27f && std::abs(pz-b[1])<b[3]+.27f;
         }))return false;
-        auto blocked=[&](float cx,float cz,float yaw){float dx=px-cx,dz=pz-cz;return std::abs(dx*std::cos(yaw)+dz*std::sin(yaw))<1.25f && std::abs(dx*std::sin(yaw)-dz*std::cos(yaw))<2.50f;};
+        auto blocked=[&](float cx,float cz,float yaw){return district::vehicleContains(px,pz,cx,cz,yaw,1.25f,2.50f);};
         for(int i=0;i<carCount;i++)if(!(inCar&&i==activeCar)&&blocked(cars[i].x,cars[i].z,cars[i].yaw))return false;
         for(int i=0;i<2;i++)if(!(inCar&&activeCar==7+i)&&blocked(yardCars[i].x,yardCars[i].z,yardCars[i].yaw))return false;
         for(int i=0;i<6;i++)if(spawned[i].exists&&!(inCar&&activeCar==9+i)&&blocked(spawned[i].x,spawned[i].z,spawned[i].yaw))return false;
@@ -1628,14 +1629,9 @@ struct Game {
         if(includeCity && city.overlap({xx,zz},false,0,-2))return false;
         if(!district::worldInside(xx,zz,.5f) || !pedestrianClear(xx,zz))return false;
         if(!inCar && !interior && std::hypot(xx-x,zz-z)<.62f)return false;
-        float dx=xx-policeX,dz=zz-policeZ;
-        if(std::abs(dx*std::cos(policeYaw)+dz*std::sin(policeYaw))<1.25f &&
-           std::abs(dx*std::sin(policeYaw)-dz*std::cos(policeYaw))<2.50f)return false;
-        for(const auto &q:trafficPose){
-            dx=xx-q.x;dz=zz-q.z;
-            if(std::abs(dx*std::cos(q.yaw)+dz*std::sin(q.yaw))<1.4f &&
-               std::abs(dx*std::sin(q.yaw)-dz*std::cos(q.yaw))<2.74f)return false;
-        }
+        if(district::vehicleContains(xx,zz,policeX,policeZ,policeYaw,1.25f,2.50f))return false;
+        for(const auto &q:trafficPose)
+            if(district::vehicleContains(xx,zz,q.x,q.z,q.yaw,1.4f,2.74f))return false;
         if(npcReady)for(int i=0;i<4;i++)if(npcFall[i]<=0&&std::hypot(xx-npcPositions[i*2],zz-npcPositions[i*2+1])<.64f)return false;
         return true;
     }

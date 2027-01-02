@@ -20,6 +20,12 @@ jobs:
           SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
           "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "ndk;26.3.11579264" "cmake;3.22.1"
           gradle --no-daemon :app:compileDebugJavaWithJavac :app:externalNativeBuildDebug --stacktrace
+      - name: Frame timing and proximity checks
+        run: |
+          g++ -std=c++20 -O2 -Wall -Wextra tools/test_vehicle_proximity.cpp -o /tmp/test-proximity && /tmp/test-proximity
+          mkdir -p /tmp/frame-timing-check
+          javac -d /tmp/frame-timing-check app/src/main/java/ru/district/game/FrameTiming.java tools/FrameTimingChecks.java
+          java -cp /tmp/frame-timing-check ru.district.game.FrameTimingChecks
       - name: District routes and terrain checks
         run: |
           g++ -std=c++20 -O2 -Wall -Wextra tools/test_district_walkers.cpp -o /tmp/test-district && /tmp/test-district
