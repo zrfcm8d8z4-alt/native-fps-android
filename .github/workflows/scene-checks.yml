@@ -46,3 +46,5 @@ jobs:
           mkdir -p /tmp/sun-check
           javac -d /tmp/sun-check app/src/main/java/ru/district/game/SunCycle.java tools/SunCycleChecks.java
           java -cp /tmp/sun-check ru.district.game.SunCycleChecks
+      - name: Inspect vehicle geometry
+        run: python3 tools/inspect_vehicle.py
