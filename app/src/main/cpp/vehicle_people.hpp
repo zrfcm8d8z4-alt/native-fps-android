@@ -41,9 +41,9 @@ struct DoorTransfer {
 // The wider release radius prevents alternating between walking and stopping.
 struct ApproachHold {
     bool held=false;
-    bool stop(float distance){
+    bool stop(float distance,float enter=.82f){
         if(held && distance>1.3f)held=false;
-        if(!held && distance<=.82f)held=true;
+        if(!held && distance<=enter)held=true;
         return held;
     }
     void reset(){held=false;}

@@ -111,6 +111,23 @@ struct ResponseRecovery {
     float sinceTransfer=0;
     unsigned attempted=0;
     bool initialized=false;
+    float motionTime=0,officerX=0,officerZ=0,targetX=0,targetZ=0;
+    bool motionSample=false;
+    // A moving target can keep the distance above an old minimum even while
+    // the officer is making progress. Rebase only after actual displacement.
+    bool tickMoving(float dt,float distance,float ox,float oz,float tx,float tz){
+        if(!std::isfinite(ox)||!std::isfinite(oz)||!std::isfinite(tx)||!std::isfinite(tz))
+            return tick(dt,distance,true);
+        if(!motionSample){officerX=ox;officerZ=oz;targetX=tx;targetZ=tz;motionSample=true;}
+        motionTime+=std::max(0.f,dt);
+        if(motionTime>=5.f){
+            if(std::hypot(tx-targetX,tz-targetZ)>=2.f && std::hypot(ox-officerX,oz-officerZ)>=1.5f){
+                initialized=true;best=checkpoint=distance;elapsed=stalled=0;
+            }
+            officerX=ox;officerZ=oz;targetX=tx;targetZ=tz;motionTime=0;
+        }
+        return tick(dt,distance,true);
+    }
     bool tick(float dt,float distance,bool active){
         if(!active || !std::isfinite(distance)){reset();return false;}
         dt=std::max(0.f,dt);sinceTransfer+=dt;

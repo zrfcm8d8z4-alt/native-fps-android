@@ -34,6 +34,7 @@
 #include "taxi.hpp"
 #include "patrol_dispatch.hpp"
 #include "vehicle_people.hpp"
+#include "police_approach.hpp"
 #include "station_social.hpp"
 #include "vehicle_surface.hpp"
 #include "person_collision.hpp"
@@ -1410,6 +1411,8 @@ struct Game {
     district::DriveRecovery cityDriveRecovery;
     district::GoalProgressWatch cityGoalWatch;
     float cityRecoveryLeft=0,cityRecoveryX=0,cityRecoveryZ=0;
+    district::PatrolStopPlan pursuitParking[2];
+    float pursuitSpeed[2]{};
     bool parkingApproach=false;
     float patrolWatchTime=0,patrolWatchDistance=-1,patrolPause=0,parkingWatch=0,parkingBest=1e9f;
     float patrolSampleTime=0,patrolNearest=0;
@@ -1692,6 +1695,9 @@ struct Game {
         std::vector<std::pair<float,float>> points;
         size_t next=0;
         float retry=0,goalX=999,goalZ=999;
+        district::ApproachPoint detour;
+        bool detouring=false;
+        int detourSide=0,sideRepeats=0;
     };
     // At most this many expensive path searches run in a simulation frame.
     // Direct, unobstructed walks do not consume the budget.
@@ -1704,13 +1710,13 @@ struct Game {
 
     std::array<NpcCase,3> npcCases{};
     district::BeaconTiming streetBeacon,cityBeacon;
-    bool walkClear(float xx,float zz,bool includeCity=true,bool skipStation=false,int skipWalker=-1) const {
+    bool walkClear(float xx,float zz,bool includeCity=true,bool skipStation=false,int skipWalker=-1,int ignorePatrol=-1) const {
         if(districtWalkers.blocks(xx,zz,skipWalker))return false;
         if(!skipStation && stationFall<=0 && grabbed!=43 && std::hypot(xx-stationX,zz-stationZ)<.64f)return false;
-        if(includeCity && city.overlap({xx,zz},false,0,-2))return false;
+        if(includeCity && city.overlap({xx,zz},false,0,ignorePatrol==1?-1:-2))return false;
         if(!district::worldInside(xx,zz,.5f) || !pedestrianClear(xx,zz))return false;
         if(!inCar && !interior && std::hypot(xx-x,zz-z)<.62f)return false;
-        if(district::vehicleContains(xx,zz,policeX,policeZ,policeYaw,1.25f,2.50f))return false;
+        if(ignorePatrol!=0 && district::vehicleContains(xx,zz,policeX,policeZ,policeYaw,1.25f,2.50f))return false;
         for(const auto &q:trafficPose)
             if(district::vehicleContains(xx,zz,q.x,q.z,q.yaw,1.4f,2.74f))return false;
         if(npcReady)for(int i=0;i<4;i++)if(npcFall[i]<=0&&std::hypot(xx-npcPositions[i*2],zz-npcPositions[i*2+1])<.64f)return false;
@@ -1786,6 +1792,16 @@ struct Game {
             if(d>.001f){float k=std::min(step,d)/d;yaw=0;xx+=(ex-xx)*k;zz+=(ez-zz)*k;yaw=std::atan2(ex-xx,-(ez-zz));route=WalkRoute{};}
             return;
         }
+        if(route.detouring){
+            float dx=route.detour.x-xx,dz=route.detour.z-zz,d=std::hypot(dx,dz);
+            if(d>.12f){
+                float scale=std::min(step,d)/d,nx=xx+dx*scale,nz=zz+dz*scale;
+                if(walkSegment(xx,zz,nx,nz,skipStation)){
+                    xx=nx;zz=nz;yaw=std::atan2(dx,-dz);return;
+                }
+            }
+            route.detouring=false;route.retry=0;
+        }
         route.retry-=dt;
         if(route.retry<=0 && (std::hypot(tx-route.goalX,tz-route.goalZ)>1.5f ||
            route.next>=route.points.size()))
@@ -1797,14 +1813,21 @@ struct Game {
             float k=std::min(step,d)/d,nx=xx+dx*k,nz=zz+dz*k;
             if(walkSegment(xx,zz,nx,nz,skipStation)){xx=nx;zz=nz;yaw=std::atan2(dx,-dz);}
             else {
-                // A moving obstacle can invalidate a previously planned segment.
-                // Try a short lateral step before requesting a fresh route.
-                bool moved=false;
-                for(float angle:{.785398f,-.785398f,1.570796f,-1.570796f}){
-                    float a=std::atan2(dx,-dz)+angle;
-                    float bx=xx+std::sin(a)*step,bz=zz-std::cos(a)*step;
-                    if(walkSegment(xx,zz,bx,bz,skipStation)){
-                        xx=bx;zz=bz;yaw=a;moved=true;break;
+                // Keep a checked detour for several frames so an inspector
+                // does not alternate sides against the same obstacle.
+                if(&route==&officerPath || &route==&cityOfficerPath){
+                    auto detour=district::chooseWalkDetour({xx,zz},{tx,tz},route.detourSide,route.sideRepeats,
+                        [&](float x,float z){return walkSegment(xx,zz,x,z,skipStation);});
+                    if(detour.side){
+                        route.sideRepeats=detour.side==route.detourSide?route.sideRepeats+1:1;
+                        route.detourSide=detour.side;route.detour=detour.point;route.detouring=true;
+                    }
+                }else{
+                    // Other walking actors retain their existing short-step recovery.
+                    for(float angle:{.785398f,-.785398f,1.570796f,-1.570796f}){
+                        float a=std::atan2(dx,-dz)+angle;
+                        float bx=xx+std::sin(a)*step,bz=zz-std::cos(a)*step;
+                        if(walkSegment(xx,zz,bx,bz,skipStation)){xx=bx;zz=bz;yaw=a;break;}
                     }
                 }
                 route.points.clear();route.next=0;route.retry=.35f;
@@ -2231,7 +2254,7 @@ struct Game {
         }
     }
     // A second patrol uses the same collision checks as the street patrol.
-    void driveCityTo(float tx,float tz,float dt){
+    void driveCityTo(float tx,float tz,float dt,float requestedPace=4.5f){
         auto p=city.policePos;float a=city.policeYaw;
         auto advance=[](district::CityPoint p,float a,float curve,float d){
             float b=a+curve*d;
@@ -2245,7 +2268,7 @@ struct Game {
             for(auto t:trafficPose)if(std::hypot(q.x-t.x,q.z-t.z)<4.9f)return false;
             return true;
         };
-        float pace=emergencyPace(p.x,p.z,a,4.5f,cityBeacon,dt);
+        float pace=emergencyPace(p.x,p.z,a,requestedPace,cityBeacon,dt);
         if(pace<=0){city.policeSpeed=0;cityDriveRecovery.reset();cityGoalWatch.reset();cityRecoveryLeft=0;return;}
         cityDriveRecovery.update(p.x,p.z,dt);
         auto progress=cityGoalWatch.tick(p.x,p.z,tx,tz,dt);
@@ -2263,25 +2286,70 @@ struct Game {
         bool reversing=cityDriveRecovery.reverse>0;
         for(float dir:{1.f,-1.f})for(float curve:{0.f,.12f,-.12f,.25f,-.25f,.36f,-.36f}){
             if(reversing && dir>0)continue;
+            for(float horizon:{2.f,.65f}){
             bool ok=true;TrafficPoint end{};
             for(int j=1;j<=8;j++){
-                end=advance(p,a,curve,dir*2.f*j/8);
+                end=advance(p,a,curve,dir*horizon*j/8);
                 if(!clear(end)){ok=false;break;}
             }
             if(!ok)continue;
             float aim=std::atan2(tx-end.x,-(tz-end.z));
             float preferred=(cityDriveRecovery.attempts%2?1.f:-1.f)*.25f;
             float score=std::hypot(tx-end.x,tz-end.z)+.9f*std::abs(std::remainder(aim-end.yaw,6.2831853f))
-                +(dir<0&&!reversing?1.6f:0.f)
+                +(dir<0&&!reversing?1.6f:0.f)+(horizon<1.f?1.f:0.f)
                 +(reversing?std::abs(curve-preferred)*3.f:0.f);
             if(score<best){best=score;chosen=advance(p,a,curve,dir*pace*dt);moved=true;}
+            }
         }
         if(moved&&clear(chosen)){
-            city.policePos={chosen.x,chosen.z};city.policeYaw=chosen.yaw;city.policeSpeed=4.5f;
+            city.policePos={chosen.x,chosen.z};city.policeYaw=chosen.yaw;city.policeSpeed=pace;
         }else city.policeSpeed=0;
+    }
+    bool patrolExitClear(int k,float cx,float cz,float yaw) const {
+        auto door=district::driverDoorOffset(yaw);
+        return policeClear(cx,cz,yaw,k==0?6:27) &&
+            walkClear(cx+door.x,cz+door.z,true,false,-1,k);
+    }
+    // Both patrols use the same stopping and exit rules. Replan a blocked
+    // parking pose instead of opening the door in traffic or against a wall.
+    void pursuitDrive(int k,float tx,float tz,float targetYaw,float dt){
+        auto &plan=pursuitParking[k];auto &speed=pursuitSpeed[k];
+        float cx=k==0?policeX:city.policePos.x,cz=k==0?policeZ:city.policePos.z;
+        float yaw=k==0?policeYaw:city.policeYaw;
+        if(plan.needsPlan(dt,{tx,tz})){
+            auto avoid=plan.blocked>=2.f?plan.stop:district::PatrolStop{};
+            auto stop=district::choosePatrolStop({cx,cz},yaw,{tx,tz},targetYaw,
+                [&](float x,float z,float a){return patrolExitClear(k,x,z,a);},avoid);
+            plan.set(stop,{tx,tz});
+        }
+        auto halt=[&](){if(k==1)city.policeSpeed=0;};
+        if(!plan.stop.valid){speed=0;halt();return;}
+        float distance=std::hypot(plan.stop.x-cx,plan.stop.z-cz);
+        if(distance<=1.4f){
+            speed=std::max(0.f,speed-4.5f*dt);halt();
+            if((inCar && std::abs(carVelocity)>1.8f) || !patrolExitClear(k,cx,cz,yaw)){
+                plan.wait(dt);plan.settled=0;return;
+            }
+            plan.observe(dt,{cx,cz},false);
+            if(speed<=.55f)plan.settled+=dt;
+            if(plan.settled>=.35f){
+                policeState=2;startPatrolTransfer(k,false);chaseFootTime=stopTimer=0;
+            }
+            return;
+        }
+        float desired=std::min(k==0?13.f:4.5f,std::sqrt(9.f*std::max(0.f,distance-1.f)));
+        speed+=std::clamp(desired-speed,-4.5f*dt,2.5f*dt);
+        if(k==0)policeDriveTo(plan.stop.x,plan.stop.z,speed,dt);
+        else driveCityTo(plan.stop.x,plan.stop.z,dt,speed);
+        plan.observe(dt,{k==0?policeX:city.policePos.x,k==0?policeZ:city.policePos.z},true);
+    }
+    district::ConversationPoint accessiblePlayerDoor(float ox,float oz) const {
+        return district::accessibleDriverPoint(ox,oz,carX,carZ,carYaw,
+            [&](float x,float z){return walkClear(x,z);});
     }
     void startPatrolTransfer(int k,bool entering){
         patrolTransfer[k].start(entering);
+        pursuitParking[k].reset();pursuitSpeed[k]=0;
         if(k==0)officerPath=WalkRoute{};else cityOfficerPath=WalkRoute{};
         if(playerResponder==(k==0?Responder::Street:Responder::City))playerApproach.reset();
     }
@@ -2311,11 +2379,12 @@ struct Game {
                     if(t.entering){
                         if(k==0){officerX=-1000;parkedPost=-2;streetReturning=false;
                             if(npcCases[k].stage==5)npcCases[k].stage=2;
-                            else if(policeState==4)policeState=(wanted>0||pendingFine>0)?1:0;
+                            else if(policeState==4)policeState=playerResponder==Responder::Street?1:0;
                         }else{
                             city.officerVisible=false;city.policeDoor=0;
                             if(npcCases[k].stage==5)npcCases[k].stage=2;
                             if(cityReturning){cityReturning=false;city.playerControl=false;}
+                            else if(cityPlayerCase && policeState==4)policeState=1;
                         }
                         if(npcCases[k].stage==7){
                             npcCases[k]=NpcCase{};npcOfficerPath[k]=WalkRoute{};
@@ -2338,9 +2407,9 @@ struct Game {
         }
     }
     float inspectWalk(district::ApproachHold &hold,WalkRoute &route,float &x,float &z,float &yaw,
-                      float tx,float tz,float faceX,float faceZ,float speed,float dt){
+                      float tx,float tz,float faceX,float faceZ,float speed,float dt,float enter=.82f){
         float distance=std::hypot(tx-x,tz-z);
-        if(!hold.stop(distance))walkToward(route,x,z,yaw,tx,tz,speed*dt,dt);
+        if(!hold.stop(distance,enter))walkToward(route,x,z,yaw,tx,tz,speed*dt,dt);
         else{
             float target=std::atan2(faceX-x,-(faceZ-z));
             yaw+=std::remainder(target-yaw,6.2831853f)*std::min(1.f,dt*8.f);
@@ -2463,18 +2532,29 @@ struct Game {
         if(interior){endCityPlayerCase();return;}
         if(policeState==3)return;
         float tx=inCar?carX:x,tz=inCar?carZ:z;
-        float d=std::hypot(tx-city.policePos.x,tz-city.policePos.z);
-        if(policeState==1 && !city.officerVisible && d>7.f){
-            driveCityTo(tx,tz,dt);
-        }else if(policeState==1){
-            float a=city.policeYaw;
-            auto door=district::driverDoorOffset(a);
-            if(city.officerVisible){policeState=2;cityOfficerPath=WalkRoute{};}
-            else if(walkClear(city.policePos.x+door.x,city.policePos.z+door.z)){
-                policeState=2;city.policeSpeed=0;startPatrolTransfer(1,false);chaseFootTime=0;return;
-            }
+        if(policeState==1){
+            if(city.officerVisible){policeState=2;cityOfficerPath=WalkRoute{};chaseFootTime=0;}
+            else {pursuitDrive(1,tx,tz,inCar?carYaw:0.f,dt);return;}
+        }
+        if(policeState==4){
+            float d=std::hypot(tx-city.officer.x,tz-city.officer.z);
+            if(d<4.f){policeState=2;cityOfficerPath=WalkRoute{};chaseFootTime=0;return;}
+            auto door=district::driverDoorOffset(city.policeYaw);
+            float xx=city.policePos.x+door.x,zz=city.policePos.z+door.z;
+            bool visible=city.officerVisible;city.officerVisible=false;
+            walkToward(cityOfficerPath,city.officer.x,city.officer.z,city.officerYaw,xx,zz,2.8f*dt,dt);
+            city.officerVisible=visible;
+            if(std::hypot(xx-city.officer.x,zz-city.officer.z)<.85f)startPatrolTransfer(1,true);
+            return;
         }
         if(policeState==2){
+            float d=std::hypot(tx-city.officer.x,tz-city.officer.z);
+            chaseFootTime+=dt;
+            if(district::returnToPatrol(chaseFootTime,d,
+                std::hypot(city.officer.x-city.policePos.x,city.officer.z-city.policePos.z),
+                std::hypot(tx-city.policePos.x,tz-city.policePos.z),inCar,carVelocity)){
+                policeState=4;cityOfficerPath=WalkRoute{};chaseFootTime=stopTimer=0;return;
+            }
             if(!inCar){
                 bool visible=city.officerVisible;city.officerVisible=false;
                 auto before=city.officer;
@@ -2482,20 +2562,16 @@ struct Game {
                 city.officerPhase+=district::cityLength(city.officer-before)*5.f;
                 city.officerVisible=visible;return;
             }
-            float xx=tx,zz=tz;
-            if(inCar){
-                auto point=vehicleInspectionPoint(city.officer.x,city.officer.z,carX,carZ,carYaw);
-                xx=point.x;zz=point.z;
-            }
             bool visible=city.officerVisible;city.officerVisible=false;
+            auto point=accessiblePlayerDoor(city.officer.x,city.officer.z);
             auto before=city.officer;
-            inspectWalk(playerApproach,cityOfficerPath,city.officer.x,city.officer.z,city.officerYaw,xx,zz,tx,tz,3.8f,dt);
+            inspectWalk(playerApproach,cityOfficerPath,city.officer.x,city.officer.z,city.officerYaw,
+                point.x,point.z,tx,tz,3.8f,dt,.55f);
             city.officerPhase+=district::cityLength(city.officer-before)*5.f;
             city.officerVisible=visible;
-            float dist=std::hypot(xx-city.officer.x,zz-city.officer.z);
-            if(inCar&&inspectionLockReady(dt,dist)){
-                policeState=3;footVX=footVZ=0;lockForceTime=0;
-            }
+            auto door=district::driverDoorOffset(carYaw);
+            float dist=std::hypot(carX+door.x-city.officer.x,carZ+door.z-city.officer.z);
+            if(inspectionLockReady(dt,dist)){policeState=3;footVX=footVZ=0;lockForceTime=0;}
         }
     }
     bool npcCarSpeedStopped(int id)const{
@@ -2580,11 +2656,12 @@ struct Game {
         supportNotice(2);
     }
     void recoverResponses(float dt){
-        auto distanceTo=[&](int owner,float x,float z){
-            if(owner==0)return std::hypot(x-(officerVisible()?officerX:policeX),z-(officerVisible()?officerZ:policeZ));
-            if(owner==1)return std::hypot(x-(city.officerVisible?city.officer.x:city.policePos.x),z-(city.officerVisible?city.officer.z:city.policePos.z));
-            if(owner==2)return std::hypot(x-guardX,z-guardZ);
-            return std::hypot(x-stationX,z-stationZ);
+        auto positionOf=[&](int owner)->district::ApproachPoint{
+            if(owner==0)return {officerVisible()?officerX:policeX,officerVisible()?officerZ:policeZ};
+            if(owner==1)return {city.officerVisible?city.officer.x:city.policePos.x,
+                                city.officerVisible?city.officer.z:city.policePos.z};
+            if(owner==2)return {guardX,guardZ};
+            return {stationX,stationZ};
         };
         for(int slot=0;slot<7;slot++){
             bool player=slot==6;int owner=-1,npc=player?-1:slot;
@@ -2607,9 +2684,11 @@ struct Game {
             float tz=player?(inCar?carZ:z):npcCarPos(npc).z;
             float targetYaw=player?carYaw:npcCarYaw(npc);
             if(!player||inCar){auto door=district::driverDoorOffset(targetYaw);tx+=door.x;tz+=door.z;}
-            float distance=distanceTo(owner,tx,tz);
+            auto pos=positionOf(owner);
+            float distance=std::hypot(tx-pos.x,tz-pos.z);
             if(distance<1.15f){watch.reset();continue;}
-            if(!watch.tick(dt,distance,true))continue;
+            bool stalled=player?watch.tickMoving(dt,distance,pos.x,pos.z,tx,tz):watch.tick(dt,distance,true);
+            if(!stalled)continue;
             // The incident keeps its owner while the route is retried. Never
             // dispatch a second officer merely because the owner walked a detour.
             if(owner==0)officerPath=WalkRoute{};
@@ -2888,6 +2967,9 @@ struct Game {
         }
     }
     void policeStep(float dt) {
+        if(policeState!=1 || (playerResponder!=Responder::Street && playerResponder!=Responder::City)){
+            for(int k=0;k<2;k++){pursuitParking[k].reset();pursuitSpeed[k]=0;}
+        }
         if((playerResponder==Responder::Street&&policeState!=0) ||
            (playerResponder==Responder::None&&policeState!=0) || (inCar&&activeCar==6) || npcCases[0].subject>=0){
             patrolJoined=false;primaryPatrolAvoidance={};policeRouteDistance=-1;
@@ -2936,6 +3018,8 @@ struct Game {
         if(evasion>0){evasion=std::max(0.f,evasion-dt);if(evasion==0)clearCase();return;}
         if(policeState==3 || npcFall[4]>0)return;
         if(policeState==4){
+            float d=std::hypot((inCar?carX:x)-officerX,(inCar?carZ:z)-officerZ);
+            if(d<4.f){policeState=2;officerPath=WalkRoute{};chaseFootTime=0;return;}
             auto door=district::driverDoorOffset(policeYaw);
             float tx=policeX+door.x,tz=policeZ+door.z;
             if(std::hypot(tx-officerX,tz-officerZ)<.85f){startPatrolTransfer(0,true);return;}
@@ -2944,30 +3028,28 @@ struct Game {
         }
         if(interior)return;
         if(policeState==2){
+            float targetDistance=std::hypot((inCar?carX:x)-officerX,(inCar?carZ:z)-officerZ);
+            chaseFootTime+=dt;
+            if(district::returnToPatrol(chaseFootTime,targetDistance,
+                std::hypot(officerX-policeX,officerZ-policeZ),
+                std::hypot((inCar?carX:x)-policeX,(inCar?carZ:z)-policeZ),inCar,carVelocity)){
+                policeState=4;officerPath=WalkRoute{};stopTimer=chaseFootTime=0;return;
+            }
             if(!inCar){
                 approachPlayerOnFoot(officerPath,officerX,officerZ,officerYaw,3.8f,dt);
                 lockForceTime=0;return;
             }
             float tx=x,tz=z;
             if(inCar){
-                auto point=vehicleInspectionPoint(officerX,officerZ,carX,carZ,carYaw);
+                auto point=accessiblePlayerDoor(officerX,officerZ);
                 tx=point.x;tz=point.z;
             }
-            float d=std::hypot(tx-officerX,tz-officerZ);
             inspectWalk(playerApproach,officerPath,officerX,officerZ,officerYaw,tx,tz,
-                inCar?carX:x,inCar?carZ:z,3.8f,dt);
-            d=std::hypot(tx-officerX,tz-officerZ);
-            chaseFootTime+=dt;
-            // Keep following slow vehicles on foot. Return to the patrol car
-            // only after the player has actually pulled away.
-            if(inCar && chaseFootTime>3.f && (d>30.f || (d>12.f&&std::abs(carVelocity)>4.f))){
-                policeState=4;stopTimer=0;chaseFootTime=0;return;
-            }
-            if(inCar){
-                // Inspection begins only after the car stops and the driver lock is unlocked.
-                if(inspectionLockReady(dt,d)){
-                    policeState=3;footVX=footVZ=0;stopTimer=0;lockForceTime=0;
-                }
+                inCar?carX:x,inCar?carZ:z,3.8f,dt,.55f);
+            auto door=district::driverDoorOffset(carYaw);
+            float d=std::hypot(carX+door.x-officerX,carZ+door.z-officerZ);
+            if(inspectionLockReady(dt,d)){
+                policeState=3;footVX=footVZ=0;stopTimer=0;lockForceTime=0;
             }
             return;
         }
@@ -2989,26 +3071,7 @@ struct Game {
             }
             policeState=4;return;
         }
-        float dist=std::hypot(tx-policeX,tz-policeZ);
-        if(dist>6.f){
-            policeDriveTo(tx,tz,std::min(13.f,4.f+dist*.45f),dt);
-            if(driveFailures>=2){
-                auto door=district::driverDoorOffset(policeYaw);
-                if(walkClear(policeX+door.x,policeZ+door.z)){
-                    policeState=2;startPatrolTransfer(0,false);chaseFootTime=stopTimer=0;
-                    driveFailures=0;driveAnchorValid=false;reverseLeft=0;return;
-                }
-            }
-        }
-        else if(!inCar || std::abs(carVelocity)<1.8f){
-            stopTimer+=dt;
-            if(stopTimer>.55f){
-                auto door=district::driverDoorOffset(policeYaw);
-                if(walkClear(policeX+door.x,policeZ+door.z)){
-                    policeState=2;startPatrolTransfer(0,false);chaseFootTime=stopTimer=0;
-                }
-            }
-        }else stopTimer=0;
+        pursuitDrive(0,tx,tz,inCar?carYaw:0.f,dt);
     }
     float steering=0, motionYaw=0, bodyRoll=0, bodyPitch=0;
     float footVX=0,footVZ=0;

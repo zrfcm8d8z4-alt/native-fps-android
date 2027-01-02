@@ -62,6 +62,10 @@
       "kind": "cpp",
       "source": "tools/test_taxi.cpp"
     },
+    "police_approach": {
+      "kind": "cpp",
+      "source": "tools/test_police_approach.cpp"
+    },
     "police": {
       "kind": "cpp",
       "source": "tools/test_patrol_dispatch.cpp"
@@ -246,6 +250,7 @@
         "*person_collision*"
       ],
       "checks": [
+        "police_approach",
         "police",
         "station",
         "collision",
