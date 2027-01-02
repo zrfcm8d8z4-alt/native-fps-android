@@ -1243,6 +1243,9 @@ struct Game {
             activeCar=index;playerSeat=seat;requestedSeat=-1;
             if(index==27){
                 carX=city.policePos.x;carZ=city.policePos.z;carYaw=city.policeYaw;preciseFuel=cityPoliceFuel;
+                // This patrol uses simulated poses, not the last parked Jolt
+                // body. Never leave a stale body marked as removed on exit.
+                parkedBody=BodyID();
                 city.playerControl=true;cityReturning=false;
             }else if(index>=24){
                 auto &c=city.cars[index-24];
