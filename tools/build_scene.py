@@ -1906,6 +1906,12 @@ if args.download:
         credits.append('CC0 HDRI: https://polyhaven.com/a/'+sky_asset+' — Greg Zaal, Jarod Guest')
         print('Downloaded photographic sky')
     except Exception as e:print('Optional sky unavailable:',str(e)[:160])
+from vehicle_variants import reshape
+# Estate and crossover silhouettes share the existing articulated vehicle hierarchy.
+for label,shape in (('CityCar1',(.10,.16,.015)),('TrafficCar2',(.10,.16,.015)),
+                    ('SpawnCar0',(.10,.16,.015)),('CityCar2',(.23,.07,.045)),
+                    ('SpawnCar1',(.23,.07,.045))):
+    reshape(g,label,shape,array_values,accessor)
 from kinemiq_bake import bake as bake_kinemiq
 bake_kinemiq(g, blob, accessor, array_values, base/'tools/assets/kinemiq.zip')
 from material_detail import apply_details

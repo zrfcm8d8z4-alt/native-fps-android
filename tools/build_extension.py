@@ -3,6 +3,7 @@
 import json, math, random, struct, zlib
 from pathlib import Path
 from array import array
+from functools import lru_cache
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'app/src/main/assets'
 TILES=[(0,0,-1),(-1,0,0),(-2,0,1),(-2,-1,2),(-2,-2,3),(-1,-2,4),(0,-2,5),(0,-3,6),(-1,-1,3),(0,-1,8)]
@@ -15,6 +16,7 @@ def png(w,h,pixels):
     def chunk(t,b):return struct.pack('>I',len(b))+t+b+struct.pack('>I',zlib.crc32(t+b)&0xffffffff)
     raw=b''.join(b'\0'+bytes(pixels[y*w*3:(y+1)*w*3]) for y in range(h))
     return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',w,h,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(raw,7))+chunk(b'IEND',b'')
+@lru_cache(maxsize=5)
 def texture(kind):
     r=random.Random(822+kind);n=128;pix=[]
     base=[(62,65,66),(154,149,137),(132,77,58),(90,104,67),(74,77,77)][kind]
@@ -28,6 +30,33 @@ def texture(kind):
             if kind==0 and (x*7+y*13)%173==0:noise-=24
             pix.extend(max(0,min(255,c+noise)) for c in base)
     return png(n,n,pix)
+@lru_cache(maxsize=5)
+def surface_detail(kind):
+    # Wrap the height field when deriving tangent normals so tile edges match.
+    n=128;r=random.Random(921+kind);height=[]
+    for y in range(n):
+        row=[]
+        for x in range(n):
+            grain=r.uniform(-.12,.12)
+            broad=.055*math.sin(2*math.pi*x/32)*math.cos(2*math.pi*y/32)
+            if kind==2:
+                joint=y%16<2 or (x+(16 if (y//16)%2 else 0))%32<2
+                h=(-.55 if joint else .20)+grain*.5
+            else:
+                h=grain*(1.3 if kind==0 else .7)+broad
+            row.append(h)
+        height.append(row)
+    normal=[];arm=[]
+    for y in range(n):
+        for x in range(n):
+            dx=(height[y][(x+1)%n]-height[y][(x-1)%n])*.5
+            dy=(height[(y+1)%n][x]-height[(y-1)%n][x])*.5
+            scale=2.0 if kind==2 else 1.1
+            v=(-dx*scale,dy*scale,1);length=math.sqrt(sum(q*q for q in v))
+            normal.extend(round(127.5*(q/length+1)) for q in v)
+            rough=max(.5,min(1.,(.82,.92,.89,.98,.89)[kind]+height[y][x]*.08))
+            arm.extend((255,round(rough*255),255))
+    return png(n,n,normal),png(n,n,arm)
 class Mesh:
     def __init__(self):
         self.parts={};self.boxes=[];self.wet=None
@@ -109,19 +138,28 @@ class Mesh:
             meshes.append({'primitives':primitives(self.wet.parts)})
             nodes.append({'name':'WetDistrict','mesh':1})
         imgs=[{'bufferView':view(texture(i)),'mimeType':'image/png'} for i in range(5)]
+        for i in range(5):
+            normal,arm=surface_detail(i)
+            imgs.extend(({'bufferView':view(normal),'mimeType':'image/png'},
+                         {'bufferView':view(arm),'mimeType':'image/png'}))
         materials=[]
         for i in range(5):
             materials.append({'name':['Asphalt','Concrete','Brick','Ground','Roof'][i],
               'pbrMetallicRoughness':{'baseColorTexture':{'index':i},'metallicFactor':0,'roughnessFactor':[.72,.88,.86,1,.85][i]}})
+        for i in range(5):
+            materials[i]['normalTexture']={'index':5+2*i,'scale':.68}
+            pbr=materials[i]['pbrMetallicRoughness']
+            pbr['metallicRoughnessTexture']={'index':6+2*i};pbr['roughnessFactor']=1.
         for name,col,rough,metal in [('Paint',[.75,.71,.55,1],.8,0),('Glass',[.11,.18,.23,1],.22,.3),('Metal',[.19,.21,.21,1],.48,.65),('Leaf',[.16,.27,.075,1],.95,0),('Wood',[.25,.14,.065,1],.9,0),('Window light',[.5,.34,.15,1],.4,0)]:
             materials.append({'name':name,'pbrMetallicRoughness':{'baseColorFactor':col,'roughnessFactor':rough,'metallicFactor':metal}})
         materials[-1]['emissiveFactor']=[.11,.067,.025]
         materials.append({'name':'Wet asphalt','pbrMetallicRoughness':{
             'baseColorTexture':{'index':0},'baseColorFactor':[.72,.74,.76,1],
             'metallicFactor':0,'roughnessFactor':.22}})
+        materials[-1]['normalTexture']={'index':5,'scale':.42}
         doc={'asset':{'version':'2.0','generator':'District'},'scene':0,'scenes':[{'nodes':list(range(len(nodes)))}],
          'nodes':nodes,'meshes':meshes,'materials':materials,'images':imgs,
-         'textures':[{'source':i,'sampler':0} for i in range(5)],
+         'textures':[{'source':i,'sampler':0} for i in range(len(imgs))],
          'samplers':[{'magFilter':9729,'minFilter':9987,'wrapS':10497,'wrapT':10497}],
          'buffers':[{'byteLength':len(blob)}],'bufferViews':views,'accessors':access}
         js=json.dumps(doc,separators=(',',':')).encode();js+=b' '*((-len(js))%4);blob+=b'\0'*((-len(blob))%4)

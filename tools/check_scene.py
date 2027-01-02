@@ -64,7 +64,17 @@ assert all('NumberPlate'+str(i) in names for i in range(6))
 assert any(abs(b[0]-192.35)<.02 and abs(b[2]-3.75)<.01 and b[3]>=1.4 for b in boxes)
 print('15 independent lamp nodes, duty officer and service-window collision verified.')
 
-assert 'WetPatches' not in names, 'Rectangular wet overlays must remain removed'
+# Rain films use irregular triangulated outlines and share the asphalt material.
+wet_node=next(node for node in j['nodes'] if node.get('name')=='WetPatches')
+wet_primitives=j['meshes'][wet_node['mesh']]['primitives']
+assert wet_primitives
+assert any(m.get('name')=='Asphalt repairs' for m in j['materials'])
+for primitive in wet_primitives:
+    material=j['materials'][primitive['material']]
+    assert material['pbrMetallicRoughness']['roughnessFactor']<.35
+    assert j['accessors'][primitive['attributes']['POSITION']]['count']>=36
+assert any('KHR_materials_clearcoat' in m.get('extensions',{}) for m in j['materials'])
+print('Irregular rain films, asphalt repairs and vehicle clearcoat verified.')
 
 # Every source node must survive partitioning exactly once.
 from collections import Counter
