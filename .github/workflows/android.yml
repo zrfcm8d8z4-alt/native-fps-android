@@ -55,6 +55,11 @@ jobs:
         run: g++ -std=c++20 -O2 -Wall -Wextra tools/test_vehicle_proximity.cpp -o /tmp/test-proximity && /tmp/test-proximity
       - name: Verify district pedestrians
         run: g++ -std=c++20 -O2 -Wall -Wextra tools/test_district_walkers.cpp -o /tmp/test-district-walkers && /tmp/test-district-walkers
+      - name: Verify taxi menu states
+        run: |
+          mkdir -p /tmp/taxi-menu-check
+          javac -d /tmp/taxi-menu-check app/src/main/java/ru/district/game/TaxiMenuState.java tools/TaxiMenuChecks.java
+          java -cp /tmp/taxi-menu-check ru.district.game.TaxiMenuChecks
       - name: Verify frame pacing and terrain queries
         run: |
           mkdir -p /tmp/game-java-check
