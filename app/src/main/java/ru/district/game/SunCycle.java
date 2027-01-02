@@ -21,4 +21,14 @@ final class SunCycle {
     static float warmth(float day,int mode) {
         return 1f-smooth(.06f,.68f,(float)Math.sin(angle(day,mode)));
     }
+    // Keep silhouettes and unlit surfaces readable at night, including in bad weather.
+    static float outdoorAmbient(float daylight,float cloud) {
+        return 3000f+20500f*Math.max(0f,Math.min(1f,daylight))*Math.max(0f,Math.min(1f,cloud));
+    }
+    static float aperture(float daylight) {
+        return 7.1f+3.9f*Math.max(0f,Math.min(1f,daylight*3f));
+    }
+    static float shutterDenominator(float daylight) {
+        return 65f+60f*Math.max(0f,Math.min(1f,daylight*3f));
+    }
 }

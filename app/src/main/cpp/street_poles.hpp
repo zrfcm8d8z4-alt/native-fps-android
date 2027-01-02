@@ -53,4 +53,15 @@ inline float poleLowPoint(const Pole& p,int index){
     for(float x:{hx-w,hx+w})for(float z:{hz-d,hz+d})corner(x,bottom,z);
     return low;
 }
+// Match the static Jolt body. During the fall it is temporarily removed from
+// the playable area, and must not be shown at the original upright position.
+struct PoleBounds { float x,z,hx,hz,yaw,y,hy; };
+inline bool poleCollisionBounds(const Pole& p,int index,float floor,PoleBounds& b){
+    if(!p.falling){b={p.x,p.z,.09f,.09f,0,p.height*.5f,p.height*.5f};return true;}
+    if(p.angle<1.5707963f)return false;
+    float half=p.height*.5f;
+    b={p.x+p.dx*half,p.z+p.dz*half,.09f,half,std::atan2(-p.dx,p.dz),
+       floor+std::max(0.f,-poleLowPoint(p,index)),.09f};
+    return true;
+}
 }

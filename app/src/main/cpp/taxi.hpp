@@ -192,6 +192,21 @@ struct TaxiRoad : CityRoad {
 inline float taxiReturnTarget(const TaxiRoad &road,CityPoint position){
     return road.wrap(road.nearest(position)+12.f);
 }
+// Rejoin the connected road network near the actual patrol position. Choose
+// an entry aligned with the car, then follow the network toward the incident.
+inline CityPoint patrolRecoveryWaypoint(const TaxiRoad &road,CityPoint position,float yaw,
+                                       CityPoint target,int attempt){
+    float nearest=road.nearest(position),entry=nearest,best=INFINITY;
+    auto forward=cityForward(yaw);
+    for(float offset:{-8.f,-4.f,0.f,4.f,8.f}){
+        float s=road.wrap(nearest+offset);auto p=road.at(s),dir=road.tangent(s);
+        float distance=cityLength(p-position);
+        float score=distance+3.f*(1.f-forward.x*dir.x-forward.z*dir.z);
+        if(score<best){best=score;entry=s;}
+    }
+    auto path=road.route(entry,road.nearest(target));
+    return path.at(std::min(path.total(),6.f+std::clamp(attempt,1,4)*2.f));
+}
 // A red light or an assigned police stop must not count as a failed trip.
 // Measure advancement along the route, rather than wheel animation or speed.
 struct TaxiProgress {

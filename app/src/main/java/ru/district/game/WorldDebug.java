@@ -23,9 +23,14 @@ final class WorldDebug {
     private final Map<Integer,Integer> states=new HashMap<>();
     private final Map<Integer,Integer> reasons=new HashMap<>();
     private final Set<Integer> blocked=new HashSet<>();
-    private final Map<Integer,float[]> positions=new HashMap<>();
+    private static final class Position {
+        final float x,z;final long time;
+        Position(float x,float z,long time){this.x=x;this.z=z;this.time=time;}
+    }
+    private final Map<Integer,Position> positions=new HashMap<>();
     private long started, lastSample;
     private String latest="";
+    int nearbyWalkers,nearbyMoving,nearbyVehicles,nearbyDriving;
     private Set<Integer> visible=new HashSet<>();
     private void event(JSONObject e){
         String line=e.toString();events.addLast(line);while(events.size()>512)events.removeFirst();
@@ -37,7 +42,7 @@ final class WorldDebug {
     void stopRecording(){recording=false;}
     void clearBackground(){background.clear();}
     void clearEvents(){events.clear();}
-    void sample(long now,int fps){
+    void sample(long now,int fps,float focusX,float focusZ){
         if(started==0)started=now;
         if(lastSample!=0 && now-lastSample<250)return;
         lastSample=now;
@@ -63,7 +68,7 @@ final class WorldDebug {
                 }
                 int reason=(int)frame[k+22];
                 Integer previousReason=reasons.put(id,reason);
-                boolean stuck=reason==2 && frame[k+10]>=3;
+                boolean stuck=reason>=2 && reason!=3 && frame[k+10]>=3;
                 if(stuck && blocked.add(id) || !stuck && blocked.remove(id)){
                     JSONObject e=new JSONObject();e.put("elapsed_ms",now-started);e.put("id",id);
                     e.put("type",(int)frame[k+1]);e.put("event",stuck?"blocked":"unblocked");event(e);
@@ -71,15 +76,18 @@ final class WorldDebug {
                     JSONObject e=new JSONObject();e.put("elapsed_ms",now-started);e.put("id",id);
                     e.put("type",(int)frame[k+1]);e.put("event","stop_reason");e.put("reason",reason);event(e);
                 }
-                float[] previous=positions.put(id,new float[]{frame[k+2],frame[k+3],now});
-                if(previous!=null && now>previous[2]){
-                    frame[k+5]=(float)(Math.hypot(frame[k+2]-previous[0],frame[k+3]-previous[1])*1000/(now-previous[2]));
+                Position previous=positions.put(id,new Position(frame[k+2],frame[k+3],now));
+                if(previous!=null && now>previous.time){
+                    frame[k+5]=(float)(Math.hypot(frame[k+2]-previous.x,frame[k+3]-previous.z)*1000/(now-previous.time));
                 }
                 JSONObject a=new JSONObject();
                 String[] keys={"id","type","x","z","yaw","speed_mps","state","car","goal_x","goal_z","stalled_s","attempts"};
                 for(int j=0;j<keys.length;j++)a.put(keys[j],(double)frame[k+j]);
                 org.json.JSONArray route=new org.json.JSONArray();
                 for(int j=0;j<(int)frame[k+12] && j<4;j++)route.put(new org.json.JSONArray().put((double)frame[k+13+2*j]).put((double)frame[k+14+2*j]));
+                boolean hasGoal=frame[k+12]>=2;
+                a.put("has_goal",hasGoal);
+                if(!hasGoal){a.put("goal_x",JSONObject.NULL);a.put("goal_z",JSONObject.NULL);}
                 a.put("route",route);a.put("driver", (int)frame[k+21]);
                 a.put("stop_reason",(int)frame[k+22]);actors.put(a);
             }
@@ -90,13 +98,19 @@ final class WorldDebug {
             visible=current;
             snapshot.put("actors",actors);
             int walkers=0,moving=0,vehicles=0,driving=0;
+            nearbyWalkers=nearbyMoving=nearbyVehicles=nearbyDriving=0;
             for(int i=0;i<(int)frame[0];i++){
-                int k=1+i*STRIDE,t=(int)frame[k+1];
-                if(t==0){walkers++;if(frame[k+5]>.1f)moving++;}
-                if(t==3||t==4||t==5){vehicles++;if(frame[k+5]>.5f)driving++;}
+                int k=1+i*STRIDE,t=(int)frame[k+1],state=(int)frame[k+6];
+                boolean near=Math.hypot(frame[k+2]-focusX,frame[k+3]-focusZ)<=distance;
+                if(WorldDebugLabels.pedestrian(t,state)){walkers++;if(near)nearbyWalkers++;
+                    if(frame[k+5]>.1f){moving++;if(near)nearbyMoving++;}}
+                if(WorldDebugLabels.vehicle(t)){vehicles++;if(near)nearbyVehicles++;
+                    if(frame[k+5]>.5f){driving++;if(near)nearbyDriving++;}}
             }
             snapshot.put("pedestrians",walkers);snapshot.put("moving_pedestrians",moving);
             snapshot.put("vehicles",vehicles);snapshot.put("moving_vehicles",driving);
+            snapshot.put("nearby_pedestrians",nearbyWalkers);snapshot.put("nearby_moving_pedestrians",nearbyMoving);
+            snapshot.put("nearby_vehicles",nearbyVehicles);snapshot.put("nearby_moving_vehicles",nearbyDriving);
             latest=snapshot.toString();
             if(options[11])background.add(now-started,latest);
             if(recording && !recordingSamples.add(now-started,latest)){

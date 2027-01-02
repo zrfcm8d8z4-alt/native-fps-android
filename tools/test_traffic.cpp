@@ -15,6 +15,12 @@ static bool overlap(CityPoint p,float a,CityPoint q,float b){
     return true;
 }
 int main(){
+    // Passing is available on actual district links, away from junctions.
+    assert(passingAllowed({-70.f,-11.65f},{1,0}));
+    assert(passingAllowed({-282.35f,-84.f},{0,-1}));
+    assert(!passingAllowed({-140.f,-11.65f},{1,0}));
+    assert(!passingAllowed({-70.f,-7.f},{1,0}));
+    assert(!passingAllowed({-210.f,-84.f},{0,-1}));
     TrafficPath main,cross(true);CityRoad city;
     for(auto path:{&main,&cross}){
         for(float s=0;s<path->total();s+=.5f){

@@ -194,12 +194,35 @@
         "tools/EngineAudioChecks.java"
       ],
       "main": "ru.district.game.EngineAudioChecks"
+    },
+    "pedestrian_recovery": {
+      "kind": "java",
+      "sources": [
+        "app/src/main/java/ru/district/game/PedestrianRecovery.java",
+        "app/src/main/java/ru/district/game/VehicleFootprint.java",
+        "app/src/main/java/ru/district/game/WorldDebugLabels.java",
+        "tools/PedestrianRecoveryChecks.java"
+      ],
+      "main": "ru.district.game.PedestrianRecoveryChecks"
+    },
+    "snow_banks": {
+      "kind": "python",
+      "source": "tools/test_snow_banks.py"
     }
   },
   "groups": [
     {
-      "paths": ["*world_debug*", "*WorldDebug*", "*DiagnosticHistory*", "*MainActivity*"],
-      "checks": ["world_debug", "diagnostic_history"]
+      "paths": [
+        "*world_debug*",
+        "*WorldDebug*",
+        "*DiagnosticHistory*",
+        "*MainActivity*"
+      ],
+      "checks": [
+        "world_debug",
+        "diagnostic_history",
+        "pedestrian_recovery"
+      ]
     },
     {
       "paths": [
@@ -335,6 +358,30 @@
         "frame",
         "runtime",
         "audio"
+      ]
+    },
+    {
+      "paths": [
+        "*PedestrianRecovery*",
+        "*WorldDebugLabels*"
+      ],
+      "checks": [
+        "pedestrian_recovery",
+        "district_walk",
+        "collision",
+        "world_debug"
+      ]
+    },
+    {
+      "paths": [
+        "*snow_banks*",
+        "tools/build_scene.py"
+      ],
+      "checks": [
+        "snow_banks",
+        "materials",
+        "trees",
+        "assets"
       ]
     }
   ]

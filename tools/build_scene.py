@@ -480,7 +480,8 @@ for xx in (41.9,52.1):
 for i in range(20):
     name='Footprint'+str(i)
     box(name,shoe,0,0,0,.105,.004,.26)
-# Thin irregular snow banks along the pavement, shown during snowfall.
+# Snow banks follow the outer pavement edge and taper into its surface.
+from snow_banks import bank_triangles
 snow=mat('Packed snow',(.76,.80,.81),.94,texture=grains((215,223,225),'concrete'))
 for side in (-1,1):
     for zz in range(-43,44,5):
@@ -490,7 +491,14 @@ for side in (-1,1):
         for k in range(10):
             ang=2*math.pi*k/10
             pts.append((xx+math.cos(ang)*random.uniform(.32,.68),.16,zz+math.sin(ang)*random.uniform(1.7,2.4)))
-        for k in range(10):tri('SnowBanks',snow,[(xx,.20,zz),pts[(k+1)%10],pts[k]],normal=(0,1,0))
+        if zz < -33 or any(abs(zz-crossing)<3.5 for crossing in (-20.5,-8,2)):continue
+        center=side*6.92
+        outline=[(center+(x-xx)*.52,zz+(z-zz)*.68) for x,y,z in pts]
+        for vertices in bank_triangles(center,zz,outline,.127,.10+abs(math.sin(zz*1.7))*.045):
+            positions=[v[0] for v in vertices]
+            normals=tuple(v[1] for v in vertices)
+            uv=[(p[0]*1.3,p[2]*1.3) for p in positions]
+            tri('SnowBanks',snow,positions,uv,normals)
 # Parked traffic police vehicle, original generic livery.
 colliders.append((-9.4,.68,6,2.05,1.36,4.55))
 police_blue=mat('Police blue stripe',(.025,.12,.55),.32)

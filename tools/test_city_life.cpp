@@ -4,6 +4,40 @@
 #include <cmath>
 using namespace district;
 int main(){
+    // A blocked parking manoeuvre backs out along the same path and selects another slot.
+    CityLife parking;
+    for(auto &c:parking.cars)c.mode=CityLife::Processing;
+    auto &parkingCar=parking.cars[0];
+    parkingCar.mode=CityLife::Park;parkingCar.progress=.3f;parkingCar.retreat=false;
+    int oldDest=parkingCar.dest;
+    float roadStart=parking.road.wrap(parking.slotRoad(oldDest)-8.f);
+    parkingCar.pos=parking.spur(oldDest,roadStart,parkingCar.progress,false);
+    auto roadPoint=parking.road.at(roadStart);
+    float initial=cityLength(parkingCar.pos-roadPoint);
+    bool retreated=false,rerouted=false;
+    for(int tick=0;tick<600;tick++){
+        auto previous=parkingCar.pos;
+        parking.step(.05f,[&](CityPoint p,int,bool,float){return cityLength(p-roadPoint)<=initial+.001f;},
+            [](CityPoint,float){return INFINITY;},[](CityPoint){return false;});
+        retreated|=parkingCar.retreat;
+        assert(cityLength(parkingCar.pos-previous)<.5f);
+        if(parkingCar.mode==CityLife::Drive){rerouted=parkingCar.dest!=oldDest;break;}
+    }
+    assert(retreated && rerouted);
+    // A long wall must not make a pedestrian alternate sides while moving.
+    CityLife walkers;
+    walkers.people[0].pos={-4,0};
+    walkers.cars[0].foot={{4,0}};walkers.cars[0].footNext=0;
+    bool arrived=false;
+    for(int tick=0;tick<2000;tick++){
+        arrived=walkers.footStep(0,.05f,[](CityPoint p,int,bool,float){
+            return !(std::abs(p.x)<1.f && std::abs(p.z)<4.f);
+        });
+        auto p=walkers.people[0].pos;
+        assert(!(std::abs(p.x)<1.f && std::abs(p.z)<4.f));
+        if(arrived)break;
+    }
+    assert(arrived);
     CityLife city;
     assert(city.road.total()>280);
     for(float s=0;s<city.road.total();s+=.5f){

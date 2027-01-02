@@ -31,6 +31,12 @@ int main(){
     assert(taxiTurnSignal(rightTurn,0)==2 && taxiTurnSignal(leftTurn,0)==1);
     TaxiRoad network;
     assert(!network.links.empty());
+    // A recovering patrol in an outer district must stay on that district's
+    // connected road, with a waypoint taken from the actual route.
+    auto outer=network.at(network.nearest({140.f,-14.f}));
+    auto recoveryPoint=patrolRecoveryWaypoint(network,outer,cityYaw(network.tangent(network.nearest(outer))),{-25,-14},2);
+    assert(cityLength(recoveryPoint-network.at(network.nearest(recoveryPoint)))<.02f);
+    assert(cityLength(recoveryPoint-outer)<14.f);
     for(CityPoint p:std::vector<CityPoint>{{-46,55},{47,-26},{30,38},{25,4.5f},{-25,58}}){
         auto q=network.at(network.nearest(p));
         assert(cityLength(p-q)<20);

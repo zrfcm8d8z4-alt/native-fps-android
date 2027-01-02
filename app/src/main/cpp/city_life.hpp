@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <type_traits>
 #include "patrol_dispatch.hpp"
+#include "world_layout.hpp"
 
 namespace district {
 struct CityPoint { float x=0,z=0; };
@@ -59,10 +60,22 @@ struct CityRoad {
 inline bool passingAllowed(CityPoint p,CityPoint forward){
     if(std::abs(p.x)<15 && std::abs(p.z+14)<9)return false;
     if(std::hypot(p.x,p.z+45)<17 || std::abs(p.z-51)<8)return false;
-    bool main=std::abs(p.x)<3.2f && std::abs(forward.z)>.98f;
-    bool cross=std::abs(p.z+14)<3.2f && std::abs(forward.x)>.98f;
-    bool south=std::abs(p.z-51)<3.2f && std::abs(forward.x)>.98f;
-    return main||cross||south;
+ bool main=std::abs(p.x)<3.2f && p.z>-33.5f && p.z<48.65f && std::abs(forward.z)>.98f;
+ bool cross=std::abs(p.z+14)<3.2f && std::abs(p.x)<48.f && std::abs(forward.x)>.98f;
+ bool south=std::abs(p.z-51)<3.2f && std::abs(p.x)<48.f && std::abs(forward.x)>.98f;
+ if(main||cross||south)return true;
+ // Only use the opposing lane on a connected, straight district road.
+ // Leave the junction approaches clear and never pass through an unbuilt edge.
+ for(int i=0;i<int(worldTiles.size());i++)for(int j=i+1;j<int(worldTiles.size());j++){
+     auto a=worldTiles[i],b=worldTiles[j];
+     if(std::abs(a.x-b.x)+std::abs(a.z-b.z)!=1 || (i==0 && j!=1))continue;
+     float ux=float(b.x-a.x),uz=float(b.z-a.z);
+     if(std::abs(forward.x*ux+forward.z*uz)<.98f)continue;
+     float dx=p.x-a.x*140.f,dz=p.z-(a.z*140.f-14.f);
+     float along=dx*ux+dz*uz,side=-dx*uz+dz*ux;
+     if(along>18.f && along<122.f && std::abs(side)<3.2f)return true;
+ }
+ return false;
 }
 struct RoadAvoidance {
     float offset=0,side=0,clearTime=0,blockedTime=0,scanTimer=0,planTimer=0,speedCap=100;
@@ -161,7 +174,8 @@ struct CityLife {
     enum Mode {ToCar,Board,Merge,Drive,Park,Unboard,ToShop,Shop,FromShop,StopWait,Escort,InPatrol,StationWalk,Processing,ReturnWalk,TowWait,Towed,Impound,NpcHeld};
     enum PoliceMode {Patrol,Chase,Approach,EscortBack,Transport,Station,ReturnPatrol};
     struct Car {CityPoint pos;float yaw=0,s=0,speed=0,progress=0,phase=0,timer=0,join=0,exit=0,blocked=0;
-        float bend=2.f;int slot=0,dest=0;Mode mode=ToCar;bool offender=false,damaged=false,bag=false,passenger=false,taken=false,yielding=false,external=false;double fuel=35;
+        float driveStalled=0,footImmobile=0;int driveAttempts=0,driveStopReason=0,footSide=0,footAttempts=0;
+        float bend=2.f;int slot=0,dest=0;Mode mode=ToCar;bool offender=false,damaged=false,bag=false,passenger=false,taken=false,yielding=false,external=false,retreat=false;double fuel=35;
         std::vector<CityPoint> foot;int footNext=0;RoadAvoidance avoidance;
         std::vector<CityPoint> companionRoute;int companionNext=0;bool companionActive=false;};
     struct Person {CityPoint pos;float yaw=0,phase=0,blend=0;int visible=1,seat=0;}; // 4 is crossing the door
@@ -249,9 +263,9 @@ struct CityLife {
         for(int i=0;i<N;i++)if(i!=except&&(cars[i].slot==slot||cars[i].dest==slot))return false;
         return true;
     }
-    int chooseSlot(int i){
+    int chooseSlot(int i,int excluded=-1){
         int best=-1;float score=1e9f;
-        for(int s=0;s<6;s++)if(s!=cars[i].slot&&freeSlot(s,i)){
+        for(int s=0;s<6;s++)if(s!=cars[i].slot&&s!=excluded&&freeSlot(s,i)){
             float d=road.ahead(cars[i].s,slotRoad(s)-8);
             float v=d+random()*30;if(v<score){score=v;best=s;}
         }return best;
@@ -265,18 +279,24 @@ struct CityLife {
         Person &p=people[2*i];CityPoint dest=c.foot[c.footNext],q=p.pos;float a=p.yaw;
         bool done=move(q,dest,dt*1.55f,a);
         if(clear(q,i,false,a)){
-            p.pos=q;p.yaw=a;p.phase+=dt*8;c.blocked=0;if(done)c.footNext++;
+            float moved=cityLength(q-p.pos);
+            p.pos=q;p.yaw=a;p.phase+=moved*5.2f;c.blocked=0;c.footImmobile=0;c.footSide=0;if(done)c.footNext++;
         }else if(cityLength(dest-p.pos)<.30f){c.footNext++;c.blocked=0;}
         else {
             c.blocked+=dt;
             CityPoint d=cityUnit(dest-p.pos);
-            int side=((i%2)?-1:1)*((int(c.blocked/3)%2)?-1:1);
+            if(c.footSide==0)c.footSide=i%2?-1:1;
+            bool moved=false;
             for(float angle:{.785398f,1.570796f,2.35619f}){
-                float co=std::cos(angle),si=std::sin(angle)*side;
+                float co=std::cos(angle),si=std::sin(angle)*c.footSide;
                 CityPoint v={d.x*co-d.z*si,d.x*si+d.z*co};
                 CityPoint trial=p.pos+v*(dt*1.35f);float heading=cityYaw(v);
-                if(clear(trial,i,false,heading)){p.pos=trial;p.yaw=heading;p.phase+=dt*7;break;}
+                if(clear(trial,i,false,heading)){p.pos=trial;p.yaw=heading;p.phase+=dt*7;moved=true;break;}
             }
+            // Keep the chosen side while walking along a wall. Switch only
+            // when the side itself cannot be traversed.
+            if(moved)c.footImmobile=0;
+            else if((c.footImmobile+=dt)>=.8f){c.footSide=-c.footSide;c.footImmobile=0;++c.footAttempts;}
         }
         return c.footNext>=int(c.foot.size());
     }
@@ -385,15 +405,32 @@ struct CityLife {
             case Merge:case Park:{
                 bool leave=c.mode==Merge;float t=std::min(1.f,c.progress+dt/2.5f);
                 float rs=leave?c.join:road.wrap(slotRoad(c.dest)-8.f);
+                if(c.retreat){
+                    float back=std::max(0.f,c.progress-dt/2.5f);
+                    auto q=spur(leave?c.slot:c.dest,rs,back,leave,leave?c.bend:2.f);
+                    auto next=spur(leave?c.slot:c.dest,rs,std::min(1.f,back+.001f),leave,leave?c.bend:2.f);
+                    float heading=cityYaw(next-q);
+                    if(clear(q,i,true,heading)){c.pos=q;c.yaw=heading;c.progress=back;c.blocked=0;c.speed=0;}
+                    p.visible=3;
+                    if(c.progress<=0){
+                        if(leave){c.mode=Board;c.timer=.85f;c.retreat=false;}
+                        else {
+                            int alt=chooseSlot(i,c.dest);
+                            if(alt>=0){c.dest=alt;c.s=rs;c.mode=Drive;c.retreat=false;c.avoidance=RoadAvoidance{};}
+                        }
+                    }
+                    break;
+                }
                 CityPoint q=spur(leave?c.slot:c.dest,rs,t,leave,leave?c.bend:2.f);
                 CityPoint ahead=spur(leave?c.slot:c.dest,rs,std::min(1.f,t+.01f),leave,leave?c.bend:2.f);
                 float heading=cityYaw(ahead-c.pos);
                 if(!leave&&t>=1)heading=slotYaw(c.dest);
                 if(clear(q,i,true,heading)){c.yaw=heading;c.pos=q;c.progress=t;c.speed=2.5f;c.blocked=0;}
                 else {c.speed=0;c.blocked+=dt;
+                    if(c.blocked>6.f && c.progress>0){c.retreat=true;break;}
                     if(c.blocked>4.f && leave && c.progress==0){c.mode=Board;c.timer=.85f;c.blocked=0;}
                     if(c.blocked>6.f && !leave && c.progress==0){
-                        int alt=chooseSlot(i);if(alt>=0&&alt!=c.dest){c.dest=alt;c.mode=Drive;c.blocked=0;}
+                        int alt=chooseSlot(i,c.dest);if(alt>=0){c.dest=alt;c.mode=Drive;c.blocked=0;}
                     }
                 }
                 p.visible=3;
@@ -428,7 +465,16 @@ struct CityLife {
                 float moved=c.avoidance.advance(path,free,c.s,d,dt,c.pos,c.yaw);
                 c.s=road.wrap(c.s+moved);
                 if(moved+0.00001f<d)c.speed=0;
-                if(remain<.03f){c.mode=Park;c.progress=0;c.speed=0;c.blocked=0;}
+                bool intentional=c.yielding || (!c.offender && std::isfinite(stop) && stop<1.f);
+                c.driveStopReason=moved>.00001f?0:intentional?1:2;
+                if(moved>.00001f || intentional)c.driveStalled=0;
+                else c.driveStalled+=dt;
+                if(remain<.03f){c.mode=Park;c.progress=0;c.speed=0;c.blocked=0;c.driveStalled=0;}
+                else if(c.driveStalled>=8.f){
+                    int alt=chooseSlot(i,c.dest);
+                    if(alt>=0){c.dest=alt;c.avoidance=RoadAvoidance{};}
+                    ++c.driveAttempts;c.driveStalled=0;
+                }
                 break;}
             case NpcHeld:
                 p.visible=3;c.speed=0;break;

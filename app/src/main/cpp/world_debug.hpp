@@ -2,6 +2,12 @@
 #include <algorithm>
 #include <cmath>
 namespace district {
+enum class DebugState : int {
+    Unknown=0, Walk=1, Wait=2, Fallen=3, Drive=4, Passenger=5, Parking=6,
+    Shop=7, Patrol=8, Respond=9, Return=10, Check=11, Pickup=12,
+    TaxiWait=13, Ride=14, Drop=15, Parked=16, Boarding=17, Guard=18, Driver=19
+};
+inline constexpr int debugState(DebugState state){return static_cast<int>(state);}
 struct DebugFrame {
     static constexpr int actors=64, stride=23, boxes=256;
     static constexpr int boxStart=actors*stride+1, length=boxStart+1+boxes*8;
@@ -18,9 +24,9 @@ struct DebugFrame {
         out[0]=count;
     }
     void vehicle(int id,int type,float x,float z,float yaw,float speed,int state,int car,
-                 float gx,float gz,float stalled,int attempts,const float *route,int points,int driver){
+                 float gx,float gz,float stalled,int attempts,const float *route,int points,int driver,int reason=0){
         int index=count;
-        actor(id,type,x,z,yaw,speed,state,car,gx,gz,stalled,attempts,route,points);
+        actor(id,type,x,z,yaw,speed,state,car,gx,gz,stalled,attempts,route,points,reason);
         if(count>index)out[1+index*stride+21]=driver;
     }
     void box(float x,float z,float hx,float hz,float yaw=0,int type=0,float y=0,float hy=1){
