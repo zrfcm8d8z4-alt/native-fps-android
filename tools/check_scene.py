@@ -207,3 +207,14 @@ for car in ('SpawnCar5', 'TrafficCar0', 'CityCar0'):
         lens = j['nodes'][byname[car+'_headlamp_lens_'+side]]
         assert lens.get('translation'), (car, side)
 print('Polo taxi signs, articulated doors, cabin, lights and boot verified.')
+
+# Contact decals stay attached to the matching vehicle and are independently
+# positioned for each pedestrian.
+for i in range(11):
+    n=j['nodes'][byname['ContactActor'+str(i)]]
+    assert 'mesh' in n and n.get('translation',[0,0,0])[1]<-90
+for car in cars:
+    assert parents[byname[car+'_Contact']]==j['nodes'][byname[car]]['children'][0],car
+contact=next(m for m in j['materials'] if m.get('name')=='Vehicle contact occlusion')
+assert contact['alphaMode']=='BLEND' and 'KHR_materials_unlit' in contact['extensions']
+print('Vehicle and pedestrian contact shadows verified.')

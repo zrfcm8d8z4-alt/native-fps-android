@@ -990,6 +990,26 @@ for i in list(range(15))+list(range(24,28)):
     box('CargoFood'+str(i),workRed,0,0,0,.32,.28,.30)
     box('CargoKeys'+str(i),chrome,0,0,0,.16,.025,.10)
     box('CargoUniform'+str(i),police_blue,0,0,0,.50,.10,.35)
+# Soft contact occlusion remains visible under vehicles in low sunlight.
+shadow_image=Image.new('RGBA',(128,128))
+shadow_pixels=shadow_image.load()
+for sy in range(128):
+    for sx in range(128):
+        u=(sx+ .5)/64-1;v=(sy+ .5)/64-1
+        radius=(abs(u)**4+abs(v)**4)**.25
+        alpha=max(0.,min(1.,(1-radius)/.38))
+        alpha=alpha*alpha*(3-2*alpha)
+        shadow_pixels[sx,sy]=(255,255,255,round(100*alpha))
+shadow_data=io.BytesIO();shadow_image.save(shadow_data,format='PNG')
+contact=mat('Vehicle contact occlusion',(.012,.014,.014),1.,texture=tex(shadow_data.getvalue(),'image/png'))
+g['materials'][contact]['alphaMode']='BLEND'
+g['materials'][contact]['doubleSided']=True
+g['materials'][contact]['extensions']={'KHR_materials_unlit':{}}
+if 'KHR_materials_unlit' not in g.setdefault('extensionsUsed',[]):g['extensionsUsed'].append('KHR_materials_unlit')
+quad('ContactVehicle',contact,(-1.06,.058,2.38),(1.06,.058,2.38),
+     (1.06,.058,-2.38),(-1.06,.058,-2.38),norm=(0,1,0))
+quad('ContactPed',contact,(-.34,.012,.27),(.34,.012,.27),
+     (.34,.012,-.27),(-.34,.012,-.27),norm=(0,1,0))
 # Small irregular repairs follow the road surface; rain films are switched at runtime.
 repair=copy.deepcopy(g['materials'][asphalt])
 repair['name']='Asphalt repairs'
@@ -1027,7 +1047,7 @@ for z in (-31,-25,-3,9,16,24,33,43):
 for x in (-58,-43,-29,18,34,51):
     road_patch('WetPatches',wet_id,x,-14+road_rng.choice((-2.5,2.5)),1.6,.64,.0415)
 for name,gm in groups.items():
-    if name not in ('PoliceLivery','BeaconRedMesh','BeaconBlueMesh','IndicatorLeft','IndicatorRight','LocalHeadlamp','LocalTail') and not name.startswith(('HeadlampGlow','BrakeGlow','TailGlow')):node(name,mesh(name,gm),scene=True)
+    if name not in ('ContactVehicle','ContactPed','PoliceLivery','BeaconRedMesh','BeaconBlueMesh','IndicatorLeft','IndicatorRight','LocalHeadlamp','LocalTail') and not name.startswith(('HeadlampGlow','BrakeGlow','TailGlow')):node(name,mesh(name,gm),scene=True)
 # First-person meshes use separate sleeves and skin for the civilian and DPS outfits.
 fpSkin=mat('View hands skin',(.55,.35,.235),.72)
 fpCivil=mat('View civilian sleeve',(.26,.28,.31),.94)
@@ -1906,6 +1926,13 @@ if args.download:
         credits.append('CC0 HDRI: https://polyhaven.com/a/'+sky_asset+' — Greg Zaal, Jarod Guest')
         print('Downloaded photographic sky')
     except Exception as e:print('Optional sky unavailable:',str(e)[:160])
+contact_ped=mesh('ContactPed',groups['ContactPed'])
+for i in range(11):node('ContactActor'+str(i),contact_ped,translation=(0,-100,0),scene=True)
+contact_mesh=mesh('ContactVehicle',groups['ContactVehicle'])
+for label in vehicle_prefixes:
+    root=next(n for n in g['nodes'] if n.get('name')==label)
+    placed=g['nodes'][root['children'][0]]
+    placed.setdefault('children',[]).append(node(label+'_Contact',contact_mesh))
 from vehicle_variants import reshape
 # Estate and crossover silhouettes share the existing articulated vehicle hierarchy.
 for label,shape in (('CityCar1',(.10,.16,.015)),('TrafficCar2',(.10,.16,.015)),

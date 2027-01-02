@@ -150,7 +150,14 @@ public final class MainActivity extends Activity {
     private float jumpMotionTime=-1f;
     private int actor, legLeft, legRight, armLeft, armRight;
     private final int[][] animatedFrames=new int[6][9];
-    private final int[] npcRoots=new int[4];
+    private final int[] npcRoots=new int[4],actorContacts=new int[11];
+    private void actorContact(TransformManager tm,int index,float x,float y,float z,float heading,boolean visible){
+        int e=actorContacts[index];if(e==0)return;
+        Matrix.setIdentityM(tempMatrix,0);
+        Matrix.translateM(tempMatrix,0,x,visible?y:-100f,z);
+        Matrix.rotateM(tempMatrix,0,-(float)Math.toDegrees(heading),0,1,0);
+        tm.setTransform(tm.getInstance(e),tempMatrix);
+    }
     private final float[] npcFallPose=new float[6];
     private final float[] npcX={-6.2f,6.2f,-6.2f,6.2f},npcZ={22,-25,-30,37};
     private final int[] npcDirection={1,-1,1,-1};
@@ -576,6 +583,7 @@ public final class MainActivity extends Activity {
             int k=285+i*6,visible=(int)gameState[k+3];
             boolean show=visible==1||(visible==2&&(gameState[48]==3||gameState[48]==5));
             int root=cityPeople[i];float x=gameState[k],z=gameState[k+1],a=gameState[k+2];
+            actorContact(tm,5+i,x,actorGround(x,z,24),z,a,show);
             if(root!=0){
                 Matrix.setIdentityM(tempMatrix,0);
                 Matrix.translateM(tempMatrix,0,x,show?actorGround(x,z,24):-100,z);
@@ -830,6 +838,7 @@ public final class MainActivity extends Activity {
             int npcFrame=moved>.0005f&&gameState[186+i]<=0?gaitFrame(npcGait[i],npcFear>0?9:0,npcFear>0?48:40):8;
             setFrame(tm,i+1,npcFrame);
             int e=npcRoots[i];if(e==0)continue;
+            actorContact(tm,1+i,npcX[i],actorGround(npcX[i],npcZ[i],18+i),npcZ[i],(float)Math.toRadians(npcVisualYaw[i]),true);
             Matrix.setIdentityM(tempMatrix,0);
             Matrix.translateM(tempMatrix,0,npcX[i],actorGround(npcX[i],npcZ[i],18+i),npcZ[i]);
             int partner=i==talkA?talkB:i==talkB?talkA:-1;
@@ -1293,6 +1302,7 @@ public final class MainActivity extends Activity {
         try{
             actor=findSceneEntity("PlayerRoot");
             disguiseActor=findSceneEntity("PlayerDisguise");
+            for(int i=0;i<actorContacts.length;i++)actorContacts[i]=findSceneEntity("ContactActor"+i);
             String[] motionActors={"PlayerRoot","NPC0","NPC1","NPC2","NPC3","OfficerWalk"};
             for(int i=0;i<motionActors.length;i++)
                 for(int j=0;j<64;j++){
@@ -2419,6 +2429,7 @@ public final class MainActivity extends Activity {
             thirdFlashPose(tempMatrix,actorX,actorY,actorZ,actorHeading);
             tm.setTransform(tm.getInstance(grip),tempMatrix);
         }
+        actorContact(tm,0,actorX,actorY,actorZ,actorHeading,(hud.third||freeCam)&&!hud.carMode&&!boarding);
         updateWheels(tm,dt);
         updateTaxiPanels(tm);
         updateTrafficPoloWheels(tm,dt);
