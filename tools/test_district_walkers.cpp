@@ -1,0 +1,43 @@
+#include "../app/src/main/cpp/district_walkers.hpp"
+#include <cassert>
+#include <cmath>
+#include <iostream>
+using district::DistrictWalkers;
+int main(){
+    DistrictWalkers w;
+    for(const auto &p:w.people){
+        assert(std::abs(p.dx)+std::abs(p.dz)==1);
+        assert(std::abs(std::abs(p.lateral)-5.7f)<.001f);
+        assert(p.progress>=10 && p.progress<=60);
+        assert(district::worldInside(p.x,p.z,.5f));
+    }
+    auto before=w.people;
+    w.step(0,[](float,float,int){return true;});
+    for(int i=0;i<w.count;i++)assert(w.people[i].direction==before[i].direction);
+    for(int i=0;i<200;i++)w.step(.02f,[](float,float,int){return false;});
+    for(int i=0;i<w.count;i++){
+        assert(w.people[i].x==before[i].x && w.people[i].z==before[i].z);
+        assert(w.people[i].mode==0);
+    }
+    bool moved=false;
+    for(int t=0;t<5000;t++){
+        w.step(.02f,[](float x,float z,int){return district::worldInside(x,z,.5f);});
+        for(int i=0;i<w.count;i++){
+            const auto &p=w.people[i];
+            assert(p.progress>=10 && p.progress<=60);
+            assert(std::isfinite(p.yaw) && p.phase>=0 && p.phase<1);
+            assert(district::worldInside(p.x,p.z,.5f));
+            moved|=std::hypot(p.x-before[i].x,p.z-before[i].z)>1;
+        }
+    }
+    assert(moved);
+    w.stagger(0,2);assert(w.people[0].mode==2);
+    auto fallen=w.people[0];w.step(.05f,[](float,float,int){return true;});
+    assert(w.people[0].x==fallen.x&&w.people[0].z==fallen.z);
+    for(int i=0;i<50;i++)w.step(.05f,[](float,float,int){return true;});
+    assert(w.people[0].fall==0);
+    w.stagger(-1,1);w.stagger(w.count,1);
+    float state[1024]{};w.write(state);
+    for(int i=0;i<w.count;i++)assert(state[896+6*i]==w.people[i].x);
+    std::cout<<"District sidewalk routes, blockage and recovery passed\n";
+}

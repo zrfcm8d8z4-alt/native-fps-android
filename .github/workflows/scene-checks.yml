@@ -19,7 +19,13 @@ jobs:
         run: |
           SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
           "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "ndk;26.3.11579264" "cmake;3.22.1"
-          gradle --no-daemon :app:compileDebugJavaWithJavac --stacktrace
+          gradle --no-daemon :app:compileDebugJavaWithJavac :app:externalNativeBuildDebug --stacktrace
+      - name: District routes and terrain checks
+        run: |
+          g++ -std=c++20 -O2 -Wall -Wextra tools/test_district_walkers.cpp -o /tmp/test-district && /tmp/test-district
+          mkdir -p /tmp/game-java-check
+          javac -d /tmp/game-java-check app/src/main/java/ru/district/game/FramePacer.java app/src/main/java/ru/district/game/TerrainQueries.java app/src/main/java/ru/district/game/VehicleFootprint.java tools/RuntimeChecks.java
+          java -cp /tmp/game-java-check ru.district.game.RuntimeChecks
       - name: Scene and animation tests
         run: |
           python3 -m pip install --break-system-packages pillow numpy

@@ -1961,6 +1961,10 @@ for label,shape in (('CityCar1',(.10,.16,.015)),('TrafficCar2',(.10,.16,.015)),
         root.setdefault('children',[]).append(node(rail,mesh(rail,groups[rail])))
 from kinemiq_bake import bake as bake_kinemiq
 bake_kinemiq(g, blob, accessor, array_values, base/'tools/assets/kinemiq.zip')
+# Independent sidewalk actors reuse the baked meshes and materials.
+from district_pedestrians import add_district_pedestrians
+add_district_pedestrians(g, node, clone_officer_pose, contact_ped)
+
 from material_detail import apply_details
 apply_details(g,tex)
 credits.append('KinemIQ / Quaternius Universal Animation Library — CC0 1.0: https://kinemiq.app/free-game-animations/')

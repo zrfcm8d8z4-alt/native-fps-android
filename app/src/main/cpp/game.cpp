@@ -28,6 +28,7 @@
 #include "traffic_rules.hpp"
 #include "traffic_path.hpp"
 #include "city_life.hpp"
+#include "district_walkers.hpp"
 #include "taxi.hpp"
 #include "patrol_dispatch.hpp"
 #include "vehicle_people.hpp"
@@ -53,6 +54,7 @@ struct Against final: ObjectVsBroadPhaseLayerFilter {
 
 struct Game {
     district::CityLife city;
+    district::DistrictWalkers districtWalkers;
     Broad broad;
     Pair pair;
     Against against;
@@ -1038,6 +1040,9 @@ struct Game {
         for(int i=0;i<6;i++)if(city.people[i].visible==1)
             visit(city.people[i].pos.x,city.people[i].pos.z,7+i);
         if(city.officerVisible)visit(city.officer.x,city.officer.z,13);
+        for(int i=0;i<district::DistrictWalkers::count;i++){
+            const auto &p=districtWalkers.people[i];visit(p.x,p.z,50+i);
+        }
         for(int i=0;i<8;i++){
             const auto &e=exitActors[i];
             if(e.phase && e.phase!=7 && !((e.phase==1||e.phase==4||e.phase==6||e.phase==8)&&!e.transfer.onFoot()) && grabbed!=28+i)
@@ -1617,7 +1622,8 @@ struct Game {
 
     std::array<NpcCase,3> npcCases{};
     district::BeaconTiming streetBeacon,cityBeacon;
-    bool walkClear(float xx,float zz,bool includeCity=true,bool skipStation=false) const {
+    bool walkClear(float xx,float zz,bool includeCity=true,bool skipStation=false,int skipWalker=-1) const {
+        if(districtWalkers.blocks(xx,zz,skipWalker))return false;
         if(!skipStation && stationFall<=0 && grabbed!=43 && std::hypot(xx-stationX,zz-stationZ)<.64f)return false;
         if(includeCity && city.overlap({xx,zz},false,0,-2))return false;
         if(!district::worldInside(xx,zz,.5f) || !pedestrianClear(xx,zz))return false;
@@ -2990,6 +2996,7 @@ struct Game {
                 float fall=impact>5.56f?8.f:4.f;
                 if(personContact<6)npcFall[personContact]=fall;
                 else if(personContact==6)stationFall=fall;
+                else if(personContact>=50)districtWalkers.stagger(personContact-50,fall);
             }
             if(impactCooldown<=0)damage[activeCar]=std::min(1.f,damage[activeCar]+std::max(0.f,impact-2.f)*.018f);
             float &end=distance>=0?noseDamage[activeCar]:tailDamage[activeCar];
@@ -3261,6 +3268,7 @@ struct Game {
             return std::hypot(q.x-policeX,q.z-policeZ)<32.f ||
                 std::hypot(q.x-city.policePos.x,q.z-city.policePos.z)<32.f;
         },(flags&134217728)!=0);
+        districtWalkers.step(dt,[&](float xx,float zz,int id){return walkClear(xx,zz,true,false,id);});
         taxiStep(dt);
         if(!cityWasControlled && city.playerControl)city.playerControl=false;
         if(inCar && playerSeat!=0){
@@ -3486,6 +3494,7 @@ struct Game {
             int n=std::clamp(int(std::ceil(d/4.f))+1,2,64);out[760]=float(n);out[890]=d;
             for(int j=0;j<n;j++){auto q=route->at(from+d*j/(n-1));out[761+2*j]=q.x;out[762+2*j]=q.z;}
         }
+        districtWalkers.write(out);
         out[381]=float(playerSeat);out[28]=static_cast<float>(activeCar);out[47]=static_cast<float>(money);
         out[48]=float(interior);out[49]=float(prompt());out[50]=brakeLevel;out[51]=impact;out[52]=health;
         for(int i=0;i<6;i++)out[53+i]=damage[i];
@@ -3509,9 +3518,9 @@ extern "C" JNIEXPORT jlong JNICALL Java_ru_district_game_MainActivity_nativeCrea
     return reinterpret_cast<jlong>(new Game(boxes));
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeStep(JNIEnv* env,jclass,jlong ptr,jfloat dt,jfloat side,jfloat forward,jfloat dx,jfloat dy,jboolean sprint,jboolean third,jboolean enter,jint flags,jfloatArray output){
-    if(!ptr)return;float result[896]{};
+    if(!ptr)return;float result[1024]{};
     reinterpret_cast<Game*>(ptr)->step(dt,side,forward,dx,dy,sprint,third,enter,flags,result);
-    env->SetFloatArrayRegion(output,0,std::min<jsize>(896,env->GetArrayLength(output)),result);
+    env->SetFloatArrayRegion(output,0,std::min<jsize>(1024,env->GetArrayLength(output)),result);
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong ptr){
     delete reinterpret_cast<Game*>(ptr);

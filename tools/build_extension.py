@@ -188,11 +188,11 @@ def build(i):
         if dx:
             b(0,x+dx*35,-.025,z,70,.06,9.4,3)
             for k in range(10,65,6):b(5,x+dx*k,.012,z,2.4,.012,.12,1)
-            for side in (-1,1):b(1,x+dx*39,.035,z+side*5.7,62,.13,1.8,2)
+            for side in (-1,1):b(1,x+dx*39,.035,z+side*5.7,62,.13,1.8,2,True)
         else:
             b(0,x,-.025,z+dz*35,9.4,.06,70,3)
             for k in range(10,65,6):b(5,x,.012,z+dz*k,.12,.012,2.4,1)
-            for side in (-1,1):b(1,x+side*5.7,.035,z+dz*39,1.8,.13,62,2)
+            for side in (-1,1):b(1,x+side*5.7,.035,z+dz*39,1.8,.13,62,2,True)
     b(0,x,-.022,z,12,.06,12,3)
     for sx in (-1,1):
         for sz in (-1,1):
