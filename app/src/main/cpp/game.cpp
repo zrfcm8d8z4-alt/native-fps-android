@@ -3890,11 +3890,22 @@ extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeWorld
                   g.inCar&&g.activeCar==24+i?2:g.city.people[2*i].visible>=3?1:0,
                   c.mode==district::CityLife::Drive?c.driveStopReason:manoeuvre && c.blocked>0?2:0);
     }
+    // Passenger activity takes precedence over a stationary vehicle label.
+    auto taxiOccupantState=[&](int car,D fallback){
+        for(int slot=4;slot<=5;slot++){
+            const auto &e=g.exitActors[slot];
+            if(e.car!=car)continue;
+            if(e.phase==6)return D::Boarding;
+            if(e.phase==7)return D::Ride;
+            if(e.phase==8)return D::Drop;
+        }
+        return fallback;
+    };
     for(int i=0;i<3;i++)if(g.trafficDetached[i]){
         float x,z,a;g.vehiclePose(15+i,x,z,a);
         bool player=g.inCar&&g.activeCar==15+i;
         f.vehicle(400+i,g.taxi.managed&&g.taxi.slot==i?3:4,x,z,a,player?std::abs(g.carVelocity):0,
-                  state(player?D::Drive:D::Parked),15+i,0,0,0,0,nullptr,0,player?2:0);
+                  state(taxiOccupantState(15+i,player?D::Drive:D::Parked)),15+i,0,0,0,0,nullptr,0,player?2:0);
     }
     for(int i=0;i<28;i++)if(g.vehicleExists(i) && !(i>=15&&i<18) && !(i>=24&&i<27)){
         float x,z,a;g.vehiclePose(i,x,z,a);
@@ -3903,7 +3914,7 @@ extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeWorld
         float speed=player?std::abs(g.carVelocity):i==27?g.city.policeSpeed:0;
         bool driver=(i==6&&!g.streetPatrolDetached&&!g.officerVisible())||
                     (i==27&&!g.cityPatrolDetached&&!g.city.officerVisible);
-        f.vehicle(600+i,police?5:4,x,z,a,speed,state(player||driver?D::Drive:D::Parked),
+        f.vehicle(600+i,police?5:4,x,z,a,speed,state(taxiOccupantState(i,player||driver?D::Drive:D::Parked)),
                   i,0,0,0,0,nullptr,0,player?2:driver?1:0);
     }
     if(collisions){
