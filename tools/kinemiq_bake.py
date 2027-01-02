@@ -203,6 +203,44 @@ def smooth(t):
     return t*t*(3-2*t)
 
 
+def hold_arms(rot, dy, goals):
+    """Place the two wrists using the existing inspector/player proportions."""
+    rot = np.array(rot, float).copy()
+    piv = np.array([b[2] for b in BONES], float)
+    names = {b[0]: i for i, b in enumerate(BONES)}
+    for side, sign in [('l', -1), ('r', 1)]:
+        upper, lower, hand = (names[k+'_'+side] for k in ('upperarm', 'lowerarm', 'hand'))
+        shoulder = piv[0]+[0,dy,0]+rot[names['spine_03']]@(piv[upper]-piv[0])
+        goal = np.asarray(goals[side], float)+[0,dy,0]
+        elbow, wrist = solve_chain(shoulder, goal, np.array([sign*.7,-.1,.2]),
+                                  np.linalg.norm(piv[lower]-piv[upper]),
+                                  np.linalg.norm(piv[hand]-piv[lower]))
+        rot[names['clavicle_'+side]] = rot[names['spine_03']]
+        rot[upper] = align(piv[lower]-piv[upper], elbow-shoulder)
+        rot[lower] = align(piv[hand]-piv[lower], wrist-elbow)
+        rot[hand] = rot[lower]
+        rot[names['fingers_'+side]] = rot[hand]
+        rot[names['thumb_'+side]] = rot[hand]
+    return rot
+
+
+def passenger_sit_pose(board):
+    rot, dy = board
+    # Hands rest near the thighs, instead of reaching for the steering wheel.
+    return hold_arms(rot, dy, {'l':(-.21,1.16,-.16), 'r':(.21,1.16,-.16)}), dy
+
+
+def guard_rifle_pose(base):
+    rot, dy = base
+    rot = np.array(rot, float).copy()
+    # Retain leg gait while the torso and both hands hold a stable prop.
+    for i, (name, _, _) in enumerate(BONES):
+        if not name.startswith(('thigh_', 'calf_', 'foot_', 'ball_')):
+            rot[i] = np.eye(3)
+    goals = {'l':(-.001,1.16,-.344), 'r':(.054,1.12,-.228)}
+    return hold_arms(rot, dy, goals), dy
+
+
 def articulate(rot, dy, kind, phase):
     """Retarget legs to bounded foot paths; preserve the source upper-body motion."""
     piv = np.array([b[2] for b in BONES], float)
@@ -599,6 +637,10 @@ def motion_poses(archive):
 def bake(g, blob, accessor, read_values, archive_path):
     with zipfile.ZipFile(archive_path) as archive:
         poses = motion_poses(archive)
+    poses['PassengerSit'] = passenger_sit_pose(poses['Board11'])
+    for frame in range(8):
+        poses['Guard'+str(frame)] = guard_rifle_pose(poses['Walk'+str(frame)])
+    poses['Guard8'] = guard_rifle_pose((np.repeat(np.eye(3)[None,:,:],len(BONES),axis=0),0.))
     pivots = np.array([b[2] for b in BONES])
     parents = [b[1] for b in BONES]
     transforms = {}
@@ -775,5 +817,26 @@ def bake(g, blob, accessor, read_values, archive_path):
         if len(dst) != len(src):
             continue
         for d, s in zip(dst, src):
-            nodes[d]['mesh'] = posed_mesh(nodes[s]['mesh'], 'Board11')
+            pose = 'PassengerSit' if label.startswith('CitySeat') and int(label[len('CitySeat'):])%2 else 'Board11'
+            nodes[d]['mesh'] = posed_mesh(nodes[s]['mesh'], pose)
+    passengers = {'PassengerPlayer':'PlayerRoot', 'PassengerOfficer':'PlayerOfficer'}
+    passengers.update({'ExitPassengerSeat'+str(i):('ExitPerson'+str(i) if i < 6 else 'PlayerOfficer') for i in range(8)})
+    for label, actor in passengers.items():
+        if label not in lookup or actor+'_Idle' not in lookup:
+            continue
+        dst, src = mesh_nodes(lookup[label]), mesh_nodes(lookup[actor+'_Idle'])
+        if len(dst) == len(src):
+            for d, s in zip(dst, src):
+                nodes[d]['mesh'] = posed_mesh(nodes[s]['mesh'], 'PassengerSit')
+    # Station clones were created before the final gait bake. Replace their
+    # meshes from the same inspector skin using the matching two-hand grip.
+    src = mesh_nodes(lookup['OfficerWalk_Idle'])
+    for frame in range(9):
+        label = 'StationOfficerPose'+str(frame)
+        if label not in lookup:
+            continue
+        dst = mesh_nodes(lookup[label])
+        if len(dst) == len(src):
+            for d, s in zip(dst, src):
+                nodes[d]['mesh'] = posed_mesh(nodes[s]['mesh'], 'Guard'+str(frame))
     print('KinemIQ:', len(actors), 'actors,', len(poses), 'baked poses')

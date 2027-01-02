@@ -5,6 +5,15 @@
 #include <limits>
 namespace district {
 enum class Responder : int { None=-1, Street=0, City=1, Booth=2, Station=3 };
+// An officer already on foot near a stopped car can approach directly.
+inline bool nearbyFootOfficer(bool onFoot,float distance){
+    return onFoot && std::isfinite(distance) && distance>=0.f && distance<=12.f;
+}
+// Station security normally stays by its post; explicit contact and backup
+// calls have their own dispatch paths and are not restricted by this radius.
+inline bool stationGuardWitnessRange(float distance){
+    return std::isfinite(distance) && distance>=0.f && distance<=12.f;
+}
 // Only the two staffed patrol cars have a dedicated driver. Yard cars are parked.
 inline Responder patrolCarResponder(int car,bool streetStaffed,bool cityStaffed){
     if(car==6 && streetStaffed)return Responder::Street;
@@ -79,6 +88,25 @@ struct DriveRecovery {
         anchorX=x;anchorZ=z;elapsed=0;
     }
     void reset(){*this=DriveRecovery{};}
+};
+// Measure improvement toward a stable goal. A patrol moving back and forth
+// can cover several metres without getting any closer to its destination.
+struct GoalProgressWatch {
+    enum Result { Pending, Progress, Stalled };
+    float elapsed=0,best=0,checkpoint=0,goalX=0,goalZ=0;
+    bool active=false;
+    void reset(){*this=GoalProgressWatch{};}
+    Result tick(float x,float z,float tx,float tz,float dt){
+        if(!std::isfinite(x)||!std::isfinite(z)||!std::isfinite(tx)||!std::isfinite(tz)||dt<=0)return Pending;
+        float distance=std::hypot(tx-x,tz-z);
+        if(!active || std::hypot(tx-goalX,tz-goalZ)>8.f){
+            active=true;elapsed=0;goalX=tx;goalZ=tz;best=checkpoint=distance;
+        }
+        best=std::min(best,distance);elapsed+=dt;
+        if(elapsed<3.f)return Pending;
+        Result result=checkpoint-best>=1.2f?Progress:Stalled;
+        checkpoint=best;elapsed=0;return result;
+    }
 };
 inline double fuelBurn(double metres,float throttle,float speedRatio,float seconds){
     return std::abs(metres)*(.0030+.0018*std::clamp(throttle,0.f,1.f)

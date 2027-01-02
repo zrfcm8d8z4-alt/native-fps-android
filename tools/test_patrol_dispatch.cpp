@@ -12,6 +12,12 @@ int main(){
     assert(contactedOfficer(4)==Responder::Street && contactedOfficer(13)==Responder::City);
     assert(contactedOfficer(5)==Responder::Booth && contactedOfficer(6)==Responder::Station);
     assert(contactedOfficer(2)==Responder::None);
+    assert(nearbyFootOfficer(true,5.f));
+    assert(!nearbyFootOfficer(false,5.f));
+    assert(!nearbyFootOfficer(true,13.f));
+    assert(!nearbyFootOfficer(true,NAN));
+    assert(stationGuardWitnessRange(8.f) && stationGuardWitnessRange(12.f));
+    assert(!stationGuardWitnessRange(20.f) && !stationGuardWitnessRange(NAN));
     assert(contactDialogueReady(true,true,false,1.4f,false,0));
     assert(!contactDialogueReady(true,false,false,1.f,false,0));
     assert(!contactDialogueReady(true,true,true,1.f,false,0));
@@ -51,6 +57,13 @@ int main(){
     for(int i=0;i<130;i++)recovery.update(0,0,.02f);
     assert(recovery.attempts==1 && recovery.reverse>0);
     recovery.reset();assert(!recovery.anchored && recovery.attempts==0);
+    GoalProgressWatch watch;
+    bool progressed=false,oscillating=false;
+    for(int i=0;i<151;i++)progressed|=watch.tick(i*.02f,0,20,0,.02f)==GoalProgressWatch::Progress;
+    assert(progressed);
+    for(int i=0;i<151;i++)oscillating|=watch.tick(2.f*std::sin(i*.1f),0,20,0,.02f)==GoalProgressWatch::Stalled;
+    assert(oscillating);
+    watch.reset();assert(!watch.active);
     CityLife city;
     assert(city.people[1].seat==2 && city.people[3].seat==1);
     assert(cityLength(city.seatDoor(0,0)-city.seatDoor(0,2))>.7f);

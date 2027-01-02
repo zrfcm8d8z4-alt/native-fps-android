@@ -7,6 +7,10 @@
 int main() {
     using namespace district;
     using Access=TrafficBoarding;
+    assert(!driverExitClear(true,2.f));
+    assert(!driverExitClear(false,.4f));
+    assert(driverExitClear(false,1.f));
+    assert(!driverExitClear(false,std::nanf("")));
     assert(trafficBoarding(0,true,false,0)==Access::Take);
     assert(trafficBoarding(1.2f,true,false,1)==Access::Ride);
     assert(trafficBoarding(1.21f,true,false,0)==Access::Blocked);

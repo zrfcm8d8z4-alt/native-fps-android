@@ -4,6 +4,9 @@
 
 namespace district {
 enum class TrafficBoarding { Blocked, Take, Ride };
+inline bool driverExitClear(bool transferring,float distanceFromDoor){
+    return !transferring && std::isfinite(distanceFromDoor) && distanceFromDoor>.85f;
+}
 inline TrafficBoarding trafficBoarding(float speed,bool hasDriver,bool detached,int seat){
     if(seat<0 || seat>3 || !std::isfinite(speed) || (!detached && std::abs(speed)>1.2f))
         return TrafficBoarding::Blocked;

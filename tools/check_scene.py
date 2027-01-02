@@ -193,6 +193,8 @@ print('Flashlight poses, attached vehicle lenses, brake colors and hinged livery
 # The station officer has a complete gait cycle and the plate is a single
 # attached mesh per vehicle. The obsolete plate label must not return.
 assert all('StationOfficerPose'+str(i) in names for i in range(9))
+assert 'PassengerPlayer' in names and 'PassengerOfficer' in names
+assert all('ExitPassengerSeat'+str(i) in names for i in range(8))
 assert all('NumberPlate'+str(i) in names for i in range(22))
 assert not any(m.get('name')=='Sign ДПС' for m in j['materials'])
 print('Station gait frames and registration plates verified.')

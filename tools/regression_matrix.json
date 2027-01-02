@@ -118,6 +118,14 @@
       "kind": "python",
       "source": "tools/test_actor_frames.py"
     },
+    "motion": {
+      "kind": "java",
+      "sources": [
+        "app/src/main/java/ru/district/game/ActorMotion.java",
+        "tools/ActorMotionChecks.java"
+      ],
+      "main": "ru.district.game.ActorMotionChecks"
+    },
     "deform": {
       "kind": "python",
       "source": "tools/test_deformation.py"
@@ -141,6 +149,14 @@
     "signs": {
       "kind": "python",
       "source": "tools/test_stop_signs.py"
+    },
+    "trees": {
+      "kind": "python",
+      "source": "tools/test_tree_placement.py"
+    },
+    "plates": {
+      "kind": "python",
+      "source": "tools/test_license_plates.py"
     },
     "kinemiq": {
       "kind": "python",
@@ -193,6 +209,7 @@
     {
       "paths": [
         "*traffic*",
+        "*license_plates*",
         "*city_life*",
         "*vehicle*",
         "*Vehicle*"
@@ -202,6 +219,7 @@
         "city",
         "proximity",
         "catalog",
+        "plates",
         "people",
         "collision",
         "assets",
@@ -235,6 +253,7 @@
       "checks": [
         "roads",
         "signs",
+        "trees",
         "district_walk",
         "spatial",
         "signs",
@@ -246,6 +265,7 @@
     {
       "paths": [
         "*kinemiq*",
+        "*ActorMotion*",
         "*actor*",
         "*deform*",
         "*skin*",
@@ -255,6 +275,7 @@
       "checks": [
         "kinemiq",
         "animation",
+        "motion",
         "deform",
         "skin",
         "people"

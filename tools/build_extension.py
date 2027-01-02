@@ -272,7 +272,8 @@ def build(i):
                         for rib in range(3):
                             b(7,bx+3,yy-.73+rib*.11,front-sz*.45,.54,.022,.03,1)
             for t in range(3):
-                tx=x+sx*(11+t*4);tz=z+sz*(12+r.random()*4)
+                # Keep the outer canopy clear of the building footprint.
+                tx=x+sx*(11+t*3);tz=z+sz*(12+r.random()*4)
                 height=2.8+wet_rng.random()*1.25
                 b(9,tx,1.3,tz,.22,2.6,.22,1,True)
                 for branch in range(3):

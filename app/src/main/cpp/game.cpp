@@ -543,17 +543,15 @@ struct Game {
             return std::min(250.f,blocked);
         };
         auto path=avoidBlocked?t.road.routeAvoiding(from,target,penalty):t.road.route(from,target);
-        district::TaxiPath joined;joined.add({p.x,p.z});
-        float lead=std::min(5.f,path.total());
-        if(lead>.01f){
-            auto a=district::CityPoint{p.x,p.z},b=path.at(lead);
-            auto u=district::cityForward(p.yaw),v=path.tangent(lead);
-            float h=district::cityLength(b-a)*.35f;
-            for(int i=1;i<=12;i++)joined.add(district::cityBezier(a,a+u*h,b-v*h,b,i/12.f));
-            for(float d=lead+1;d<path.total();d+=1)joined.add(path.at(d));
-            joined.add(path.at(path.total()));
-        }else joined.add(t.road.at(target));
+        auto joined=district::taxiJoinPath({p.x,p.z},p.yaw,path,t.road.at(target));
         t.trip=std::move(joined);t.progress=0;t.target=t.road.wrap(target);t.avoid={};t.motion.reset();t.stop.reset();
+    }
+    void taxiRejoinTraffic(){
+        auto p=trafficPose[taxi.slot];
+        taxi.s=taxi.road.nearest({p.x,p.z});
+        taxi.stage=district::TaxiStage::Idle;taxi.arrived=false;taxi.rejoining=true;
+        taxi.recovery.reset();
+        taxiPlan(district::taxiReturnTarget(taxi.road,{p.x,p.z}));
     }
     bool taxiQuotePoints(float tx,float tz,float &pickup,float &drop,float &distance)const{
         if(!std::isfinite(tx)||!std::isfinite(tz))return false;
@@ -606,7 +604,7 @@ struct Game {
                 taxi.npcOrder=false;
             }
             taxi.pickup=pickup;taxi.drop=drop;taxi.stage=S::Pickup;taxi.rejoining=false;
-            taxi.rideMetres=0;taxi.wait=0;taxi.arrived=false;taxiPlan(pickup);taxiNotice(1);return true;
+            taxi.rideMetres=0;taxi.wait=0;taxi.arrived=false;taxi.recovery.reset();taxiPlan(pickup);taxiNotice(1);return true;
         }
         if(cmd==1){
             if(taxi.npcOrder || taxi.stage==S::Idle)return false;
@@ -614,8 +612,7 @@ struct Game {
                 taxi.drop=taxi.road.wrap(taxi.road.nearest({trafficPose[taxi.slot].x,trafficPose[taxi.slot].z})+6);
                 taxi.stage=S::Drop;taxi.arrived=false;taxiPlan(taxi.drop);
             }else{
-                taxi.stage=S::Idle;taxi.rejoining=true;
-                taxiPlan(taxi.road.nearest({trafficPose[taxi.slot].x,trafficPose[taxi.slot].z}));
+                taxiRejoinTraffic();
             }
             taxiNotice(2);return true;
         }
@@ -656,7 +653,7 @@ struct Game {
         if(cmd==9 && !taxi.npcOrder && inCar && activeCar==taxiCar() && playerSeat!=0 && (taxi.stage==S::Ride||taxi.stage==S::Drop)){
             float d=taxi.road.nearest({tx,tz});
             if(district::cityLength(taxi.road.at(d)-district::CityPoint{tx,tz})>30.f)return false;
-            taxi.drop=d;taxi.stage=S::Ride;taxi.arrived=false;taxiPlan(d);return true;
+            taxi.drop=d;taxi.stage=S::Ride;taxi.arrived=false;taxi.recovery.reset();taxiPlan(d);return true;
         }
         return false;
     }
@@ -721,6 +718,7 @@ struct Game {
         float jobPickup=0,jobDrop=0,rideMetres=0,jobMetres=0,idle=0,wait=0,jobWait=0,lastX=0,lastZ=0;
         district::RoadAvoidance avoid;
         district::TaxiProgress motion;
+        district::TaxiRecovery recovery;
         district::StopHold stop;
     } taxi;
     void taxiNotice(int event){taxi.event=event;++taxi.notice;}
@@ -1200,6 +1198,41 @@ struct Game {
         return best;
     }
     bool canEnter() const { return nearestCar()>=0; }
+    // Initiate eviction before the player's boarding animation starts. The
+    // occupied vehicle remains where it is while its driver uses the door.
+    int prepareDriverExit(int index){
+        if(inCar || nearestCar()!=index || doorSeat(index)!=0)return -1;
+        if(index>=15&&index<18){
+            int i=index-15;
+            if(!trafficHasDriver[i])return 0;
+            if(district::trafficBoarding(trafficVelocity[i],true,trafficDetached[i],0)==district::TrafficBoarding::Blocked)
+                return -1;
+            auto p=trafficPose[i];
+            if(!ensureTrafficBody(i))return -1;
+            if(startExitActor(index,0,false,p.x,p.z,p.yaw,true,true)<0)return -1;
+            for(auto &e:exitActors)if(e.phase && !e.officer && e.car==index){
+                e.evicted=true;e.goalSet=false;
+                if(e.phase==4){e.phase=2;e.transfer.cancel();}
+            }
+            trafficHasDriver[i]=false;trafficDetached[i]=trafficClaimed[i]=true;trafficVelocity[i]=0;
+            reportViolation(1);return 1;
+        }
+        if(index>=24&&index<27){
+            int i=index-24;
+            if(city.people[2*i].visible<3)return 0;
+            if(!ensureCityBody(i))return -1;
+            if(captureCityPeople(index,2*i,true)<0)return -1;
+            reportViolation(1);return 1;
+        }
+        return 0;
+    }
+    bool driverExitReady(int car) const {
+        for(const auto &e:exitActors)if(e.phase && e.evicted && e.car==car && e.seat==0){
+            auto door=district::taxiDoor({e.originX,e.originZ},e.originYaw,0,1.55f);
+            if(!district::driverExitClear(e.phase==1,std::hypot(e.x-door.x,e.z-door.z)))return false;
+        }
+        return true;
+    }
     void toggleVehicle(bool remoteExit=false){
         auto &bi=physics.GetBodyInterface();
         if(!inCar){
@@ -1356,6 +1389,7 @@ struct Game {
     float driveWatch=0,driveAnchorX=0,driveAnchorZ=0,reverseLeft=0,recoveryLeft=0;
     int driveFailures=0;
     bool driveAnchorValid=false;
+    district::GoalProgressWatch patrolGoalWatch;
     district::DriveRecovery cityDriveRecovery;
     bool parkingApproach=false;
     float patrolWatchTime=0,patrolWatchDistance=-1,patrolPause=0,parkingWatch=0,parkingBest=1e9f;
@@ -1411,7 +1445,7 @@ struct Game {
         float sd=distance(stationX,stationZ);
         bool stationFree=stationFall<=0 && grabbed!=43 && !stationReturning&&!stationSupport&&stationNpc<0&&playerResponder!=Responder::Station
             &&stationCheck.stage==district::CheckStage::Idle;
-        bool stationSeen=!interior && sd<35.f && (sd<3.f ||
+        bool stationSeen=!interior && district::stationGuardWitnessRange(sd) && (sd<3.f ||
             ray(stationX+(tx-stationX)/sd*.4f,1.65f,stationZ+(tz-stationZ)/sd*.4f,
                 tx-stationX-(tx-stationX)/sd*1.1f,0,tz-stationZ-(tz-stationZ)/sd*1.1f)>.98f);
         return district::nearestResponderFor<4>({{{streetFree,primaryWitness(tx,tz),distance(sx,sz)},
@@ -1561,14 +1595,15 @@ struct Game {
         };
         // A three-second displacement window catches both stationary cars and
         // repeated circles. Recovery has a bounded reverse phase.
-        if(!driveAnchorValid){driveAnchorX=policeX;driveAnchorZ=policeZ;driveAnchorValid=true;}
+        if(!driveAnchorValid){driveAnchorX=policeX;driveAnchorZ=policeZ;driveAnchorValid=true;patrolGoalWatch.reset();}
+        auto goalProgress=patrolGoalWatch.tick(policeX,policeZ,tx,tz,dt);
         driveWatch+=dt;
         if(driveWatch>=3.f){
             float displacement=std::hypot(policeX-driveAnchorX,policeZ-driveAnchorZ);
-            if(displacement<2.5f){
+            if(displacement<2.5f || goalProgress==district::GoalProgressWatch::Stalled){
                 driveFailures=std::min(4,driveFailures+1);
                 reverseLeft=2.f;recoveryLeft=5.f;driveStuck=1.f;
-            }else if(displacement>6.f)driveFailures=0;
+            }else if(displacement>6.f && goalProgress==district::GoalProgressWatch::Progress)driveFailures=0;
             driveAnchorX=policeX;driveAnchorZ=policeZ;driveWatch=0;
         }
         // Rejoin a road in its travel direction before resuming pursuit.
@@ -1673,23 +1708,12 @@ struct Game {
         for(int i=1;i<=count;i++){float t=float(i)/count;if(!walkClear(ax+(bx-ax)*t,az+(bz-az)*t,true,skipStation))return false;}
         return true;
     }
-    // A neighbouring car can block the driver's window. In that case the
-    // inspector can speak from another accessible side of the stopped car.
-    district::ConversationPoint vehicleInspectionPoint(float ox,float oz,float cx,float cz,float a,
-                                                       bool skipStation=false)const{
-        const float side[4]={-1.72f,1.72f,0,0},back[4]={.22f,.22f,2.90f,-2.90f};
-        district::ConversationPoint best{cx+std::cos(a)*side[0]-std::sin(a)*back[0],
-                                          cz+std::sin(a)*side[0]+std::cos(a)*back[0]};
-        float score=std::numeric_limits<float>::infinity();
-        for(int i=0;i<4;i++){
-            float tx=cx+std::cos(a)*side[i]-std::sin(a)*back[i];
-            float tz=cz+std::sin(a)*side[i]+std::cos(a)*back[i];
-            if(!walkClear(tx,tz,true,skipStation))continue;
-            if(i==0)return {tx,tz};
-            float d=std::hypot(tx-ox,tz-oz)+(i==1?0.f:.8f);
-            if(d<score){score=d;best={tx,tz};}
-        }
-        return best;
+    // Checks always take place at the driver's door. A blocked door must be
+    // resolved by routing/support, not by inspecting the passenger's window.
+    district::ConversationPoint vehicleInspectionPoint(float,float,float cx,float cz,float a,
+                                                       bool=false)const{
+        auto door=district::driverDoorOffset(a);
+        return {cx+door.x,cz+door.z};
     }
     void planWalk(WalkRoute &route,float x0,float z0,float tx,float tz,bool skipStation=false){
         route.points.clear();route.next=0;route.goalX=tx;route.goalZ=tz;route.retry=.8f;
@@ -1948,6 +1972,7 @@ struct Game {
             float moved=trafficAvoid[i].advance(pathPoint,clear,trafficDistance[i],travel,dt,q,a);
             trafficDistance[i]=std::fmod(trafficDistance[i]+moved,path.total());
             trafficPose[i]={q.x,q.z,a};
+            vehicleSignal[15+i]=district::taxiTurnSignal(pathPoint,trafficDistance[i]);
             if(moved+0.00001f<travel)trafficVelocity[i]=dt>0?moved/dt:0;
         }
     }
@@ -1986,6 +2011,7 @@ struct Game {
             if(moving){
                 auto path=[&](float s){return planned?taxi.trip.extend(s):road.at(s);};
                 float cursor=planned?taxi.progress:taxi.s;
+                vehicleSignal[taxiCar()]=district::taxiTurnSignal(path,cursor);
                 auto clear=[&](district::CityPoint p,float a,float future=0.f){
                     return policeClear(p.x,p.z,a,taxiCar(),true,future);
                 };
@@ -2006,6 +2032,7 @@ struct Game {
                 if(planned)d=std::min(d,remaining);
                 district::CityPoint q{trafficPose[taxi.slot].x,trafficPose[taxi.slot].z};float yaw=trafficPose[taxi.slot].yaw;
                 float moved=taxi.avoid.advance(path,clear,cursor,d,dt,q,yaw);
+                taxi.recovery.moved(moved);
                 if(planned)taxi.progress+=moved;else taxi.s=road.wrap(taxi.s+moved);
                 trafficPose[taxi.slot]={q.x,q.z,yaw};
                 if(moved+.00001f<d)taxi.speed=dt>0?moved/dt:0;
@@ -2015,8 +2042,28 @@ struct Game {
                 bool replan=planned && remaining>1.f &&
                     taxi.motion.tick(dt,taxi.progress,trafficYield[taxi.slot]||waitingForSignal);
                 if(replan){
+                    int attempts=taxi.recovery.failed();
                     float target=taxi.target;
-                    taxiPlan(target,true);
+                    if(taxi.stage==S::Pickup && !taxi.npcOrder && attempts>=2 && !taxi.recovery.alternateTried){
+                        taxi.recovery.alternateTried=true;
+                        for(float offset:{10.f,-10.f,18.f,-18.f}){
+                            float alternate=road.wrap(taxi.pickup+offset);
+                            auto point=road.at(alternate),curb=district::taxiCurb(road,alternate);
+                            float a=district::cityYaw(road.tangent(alternate));
+                            if(std::hypot(curb.x-x,curb.z-z)>32.f || !walkClear(curb.x,curb.z) ||
+                               !policeClear(point.x,point.z,a,taxiCar()))continue;
+                            taxi.pickup=target=alternate;taxiNotice(12);break;
+                        }
+                    }
+                    if(attempts>=4 && taxi.stage==S::Pickup){
+                        bool npc=taxi.npcOrder;
+                        if(npc)release(5,q.x,q.z);
+                        taxi.npcOrder=false;taxiRejoinTraffic();
+                        if(!npc)taxiNotice(3);
+                    }else if(attempts>=4 && (taxi.stage==S::Ride || taxi.stage==S::Drop)){
+                        taxi.drop=road.nearest(q);taxi.stage=S::Drop;taxi.arrived=true;taxi.speed=0;
+                        if(!taxi.npcOrder)taxiNotice(11);
+                    }else taxiPlan(target,true);
                 }else if(planned && remaining-moved<.12f){
                     taxi.s=taxi.target;
                     if(taxi.rejoining){taxi.rejoining=false;taxi.avoid={};}
@@ -2025,7 +2072,7 @@ struct Game {
                     else if(taxi.stage==S::Pickup){taxi.stage=S::Waiting;taxi.wait=0; if(!taxi.npcOrder)taxiNotice(4);}
                     else {taxi.stage=S::Drop;if(!taxi.npcOrder)taxiNotice(5);}
                 }
-            }else taxi.speed=0;
+            }else {taxi.speed=0;vehicleSignal[taxiCar()]=0;}
             trafficVelocity[taxi.slot]=taxi.speed;
             if(taxi.stage==S::Idle && !taxi.npcOrder && !taxi.rejoining){
                 taxi.idle+=dt;
@@ -2033,7 +2080,7 @@ struct Game {
                     float pick=road.wrap(taxi.s+35.f+city.random()*30.f);
                     if(makeTaxiRider(5,taxiCar(),pick)){
                         taxi.npcOrder=true;taxi.pickup=pick;taxi.drop=road.wrap(pick+45.f+city.random()*80.f);
-                        taxi.stage=S::Pickup;taxi.arrived=false;taxi.rideMetres=0;taxiPlan(pick);
+                        taxi.stage=S::Pickup;taxi.arrived=false;taxi.rideMetres=0;taxi.recovery.reset();taxiPlan(pick);
                     }
                     taxi.idle=0;
                 }
@@ -2042,21 +2089,22 @@ struct Game {
                 taxi.wait+=dt;
                 if(taxi.npcOrder){
                     taxiRiderStep(5,trafficPose[taxi.slot].x,trafficPose[taxi.slot].z,trafficPose[taxi.slot].yaw,true,false,dt);
-                    if(exitActors[5].phase==7){taxi.stage=S::Ride;taxi.arrived=false;taxiPlan(taxi.drop);}
+                    if(exitActors[5].phase==7){taxi.stage=S::Ride;taxi.arrived=false;taxi.recovery.reset();taxiPlan(taxi.drop);}
                 }else if(inCar&&activeCar==taxiCar()&&playerSeat!=0){
-                    taxi.stage=S::Ride;taxi.arrived=false;taxi.rideMetres=0;taxiPlan(taxi.drop);taxiNotice(6);
-                }else if(taxi.wait>60.f){taxi.stage=S::Idle;taxiNotice(2);}
+                    taxi.stage=S::Ride;taxi.arrived=false;taxi.rideMetres=0;taxi.recovery.reset();taxiPlan(taxi.drop);taxiNotice(6);
+                }else if(taxi.wait>60.f){taxiRejoinTraffic();taxiNotice(2);}
             }
             if(taxi.npcOrder && (taxi.stage==S::Ride || taxi.stage==S::Drop)){
                 taxiRiderStep(5,trafficPose[taxi.slot].x,trafficPose[taxi.slot].z,trafficPose[taxi.slot].yaw,false,
                               taxi.stage==S::Drop&&taxi.arrived,dt);
-                if(exitActors[5].phase==9){taxi.npcOrder=false;taxi.stage=S::Idle;taxi.arrived=false;}
+                if(exitActors[5].phase==9){taxi.npcOrder=false;taxiRejoinTraffic();}
             }
             if(!taxi.npcOrder && taxi.stage==S::Drop && taxi.arrived && !inCar){
                 money=std::max(0.0,money-district::taxiFare(taxi.rideMetres));
-                taxi.stage=S::Idle;taxi.arrived=false;taxiNotice(7);
+                taxiRejoinTraffic();taxiNotice(7);
             }else if(!taxi.npcOrder && taxi.stage==S::Ride && !(inCar&&activeCar==taxiCar())){
-                taxi.drop=taxi.s;taxi.stage=S::Drop;taxi.arrived=true;
+                auto p=trafficPose[taxi.slot];
+                taxi.drop=taxi.road.nearest({p.x,p.z});taxi.stage=S::Drop;taxi.arrived=true;
             }
         }
         // A rider in a seized taxi can leave once it stops.
@@ -2320,7 +2368,10 @@ struct Game {
                 if(k==1){city.officerVisible=visible;city.officerPhase+=std::hypot(ox-beforeX,oz-beforeZ)*5.f;}
             };
             if(c.stage==1){
-                if(k==1?city.officerVisible:officerVisible()){
+                bool onFoot=k==1?city.officerVisible:officerVisible();
+                if(district::nearbyFootOfficer(onFoot,std::hypot(ox-doorX,oz-doorZ))){
+                    c.stage=3;c.stuck=0;route=WalkRoute{};
+                }else if(onFoot){
                     auto own=district::driverDoorOffset(pa);
                     float gx=px+own.x,gz=pz+own.z;
                     walkOfficer(gx,gz);
@@ -3377,7 +3428,8 @@ struct Game {
         out[8]=eyeX+std::sin(viewYaw)*fc*10;out[9]=eyeY+fy*10;out[10]=eyeZ-std::cos(viewYaw)*fc*10;
         out[11]=static_cast<float>(navPolys);
         out[12]=carX;out[13]=carZ;out[14]=carYaw;out[15]=inCar?1.f:0.f;
-        out[16]=std::abs(carVelocity)*3.6f;out[17]=canEnter()?((nearestCar()>=6&&nearestCar()<9)?2.f:1.f):0.f;out[18]=static_cast<float>(preciseFuel);
+        const int boardingCar=nearestCar();
+        out[16]=std::abs(carVelocity)*3.6f;out[17]=boardingCar>=0?((boardingCar>=6&&boardingCar<9)?2.f:1.f):0.f;out[18]=static_cast<float>(preciseFuel);
         out[19]=static_cast<float>(wanted);out[20]=inCar&&activeCar==6?carX:policeX;out[21]=inCar&&activeCar==6?carZ:policeZ;out[22]=inCar&&activeCar==6?carYaw:policeYaw;
         out[23]=static_cast<float>(policeState);out[24]=jumpY;out[25]=atPump()?1.f:0.f;
         out[26]=crouch&&!inCar?1.f:0.f;out[27]=worldTime;
@@ -3400,7 +3452,8 @@ struct Game {
             out[226+i]=doorLocked[i]?1.f:0.f;
             out[245+i]=float(equipment(i));
         }
-        out[243]=float(inCar?activeCar:nearestCar());
+        out[243]=float(inCar?activeCar:boardingCar);
+        out[710]=float(boardingCar>=0?doorSeat(boardingCar):-1);
         out[241]=inCar&&doorLocked[activeCar]?1.f:0.f;
         out[242]=std::clamp(lockForceTime/2.f,0.f,1.f);
         out[85]=policeState==2?std::min(1.f,stopTimer/.48f):0.f;
@@ -3513,7 +3566,7 @@ struct Game {
         out[746]=float(district::taxiFare(taxi.rideMetres));out[747]=taxi.rideMetres;
         out[748]=trafficPose[taxi.slot].x;out[749]=trafficPose[taxi.slot].z;
         out[750]=taxi.managed && (taxi.stage==TS::Idle || (taxi.npcOrder && exitActors[5].phase==5))?1.f:0.f;
-        out[751]=taxi.stage==TS::Waiting && !taxi.npcOrder && !inCar && nearestCar()==taxiCar() && doorSeat(taxiCar())>0?1.f:0.f;
+        out[751]=taxi.stage==TS::Waiting && !taxi.npcOrder && !inCar && boardingCar==taxiCar() && doorSeat(taxiCar())>0?1.f:0.f;
         auto jobDrop=taxi.road.at(taxi.jobDrop),jobPick=taxi.road.at(taxi.jobPickup);
         out[752]=taxi.job==TJ::Ride && playerTaxi() && std::abs(carVelocity)<.55f &&
             std::hypot(carX-jobDrop.x,carZ-jobDrop.z)<=7.f?1.f:0.f;
@@ -3742,6 +3795,12 @@ extern "C" JNIEXPORT jint JNICALL Java_ru_district_game_MainActivity_nativeTaxiQ
 extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeTaxi(JNIEnv*,jclass,jlong ptr,jint command,jfloat x,jfloat z){
     if(!ptr)return false;
     return reinterpret_cast<Game*>(ptr)->taxiCommand(command,x,z);
+}
+extern "C" JNIEXPORT jint JNICALL Java_ru_district_game_MainActivity_nativePrepareDriverExit(JNIEnv*,jclass,jlong ptr,jint car){
+    return ptr?reinterpret_cast<Game*>(ptr)->prepareDriverExit(car):-1;
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeDriverExitReady(JNIEnv*,jclass,jlong ptr,jint car){
+    return ptr&&reinterpret_cast<Game*>(ptr)->driverExitReady(car);
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_ru_district_game_MainActivity_nativeVehicleService(JNIEnv*,jclass,jlong ptr,jint command){
     if(!ptr)return false;

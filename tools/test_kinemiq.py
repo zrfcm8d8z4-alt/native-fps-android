@@ -6,7 +6,7 @@ import unittest
 import zipfile
 
 import numpy as np
-from kinemiq_bake import BONES, align, solve_chain, bone_weights, motion_poses
+from kinemiq_bake import BONES, align, solve_chain, bone_weights, motion_poses, passenger_sit_pose, guard_rifle_pose
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -44,6 +44,27 @@ class MotionChecks(unittest.TestCase):
                 self.assertGreater(np.linalg.det(rotation), .999, name)
         self.assertGreater(np.linalg.norm(poses['Walk0'][0][10] - poses['Walk4'][0][10]), .1)
 
+    def test_passenger_and_guard_hands_have_distinct_reachable_targets(self):
+        with zipfile.ZipFile(ROOT / 'tools/assets/kinemiq.zip') as archive:
+            poses = motion_poses(archive)
+        pivots = np.array([b[2] for b in BONES])
+        names = {b[0]: i for i, b in enumerate(BONES)}
+        def wrists(pose):
+            rotations, height = pose
+            moved = pivots.copy()
+            moved[0, 1] += height
+            for i in range(1, len(BONES)):
+                parent = BONES[i][1]
+                moved[i] = moved[parent] + rotations[parent] @ (pivots[i] - pivots[parent])
+            return moved[names['hand_l']], moved[names['hand_r']]
+        passenger = wrists(passenger_sit_pose(poses['Board11']))
+        driver = wrists(poses['Board11'])
+        self.assertGreater(np.linalg.norm(passenger[0] - driver[0]), .15)
+        self.assertGreater(np.linalg.norm(passenger[1] - driver[1]), .15)
+        guard = wrists(guard_rifle_pose((np.repeat(np.eye(3)[None,:,:], len(BONES), axis=0), 0.)))
+        np.testing.assert_allclose(guard[0], [-.001, 1.16, -.344], atol=.02)
+        np.testing.assert_allclose(guard[1], [.054, 1.12, -.228], atol=.02)
+
     def test_scene_slots(self):
         path = ROOT / 'app/src/main/assets/district0.glb'
         if not path.exists():
@@ -53,6 +74,26 @@ class MotionChecks(unittest.TestCase):
             size = struct.unpack_from('<I', header, 12)[0]
             scene = json.loads(f.read(size))
         names = {node.get('name') for node in scene['nodes']}
+        self.assertIn('PassengerPlayer', names)
+        self.assertIn('PassengerOfficer', names)
+        for i in range(8):
+            self.assertIn('ExitPassengerSeat'+str(i), names)
+        by_name = {node.get('name'): node for node in scene['nodes']}
+        def position_accessor(label):
+            def first_mesh(node):
+                if 'mesh' in node:
+                    return scene['meshes'][node['mesh']]['primitives'][0]['attributes']['POSITION']
+                for child in node.get('children', []):
+                    found = first_mesh(scene['nodes'][child])
+                    if found is not None:
+                        return found
+                return None
+            return first_mesh(by_name[label])
+        for passenger, driver in [('PassengerPlayer','SeatedPlayer'),
+                                  ('PassengerOfficer','SeatedOfficer'),
+                                  ('ExitPassengerSeat5','ExitSeat5')]:
+            self.assertIsNotNone(position_accessor(passenger))
+            self.assertNotEqual(position_accessor(passenger), position_accessor(driver))
         for actor in ['PlayerRoot', 'PlayerOfficer']:
             for kind, count in [('Run', 8), ('Sprint', 8), ('Jump', 3), ('Board', 12), ('WalkMid',8), ('RunMid',8), ('SprintMid',8)]:
                 for i in range(count):

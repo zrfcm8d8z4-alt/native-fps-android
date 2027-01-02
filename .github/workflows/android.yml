@@ -72,6 +72,11 @@ jobs:
           mkdir -p /tmp/frame-timing-check
           javac -d /tmp/frame-timing-check app/src/main/java/ru/district/game/FrameTiming.java tools/FrameTimingChecks.java
           java -cp /tmp/frame-timing-check ru.district.game.FrameTimingChecks
+      - name: Verify NPC motion states
+        run: |
+          mkdir -p /tmp/actor-motion-check
+          javac -d /tmp/actor-motion-check app/src/main/java/ru/district/game/ActorMotion.java tools/ActorMotionChecks.java
+          java -cp /tmp/actor-motion-check ru.district.game.ActorMotionChecks
       - name: Verify solar lighting
         run: |
           mkdir -p /tmp/sun-check

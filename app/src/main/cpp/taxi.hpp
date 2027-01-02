@@ -28,6 +28,29 @@ struct TaxiPath {
         return at(d);
     }
 };
+// Join a route from the vehicle's actual position, including after an early
+// exit. Starting at a stale road distance would visibly move the taxi.
+inline TaxiPath taxiJoinPath(CityPoint position,float yaw,const TaxiPath &path,CityPoint destination){
+    TaxiPath joined;joined.add(position);
+    float lead=std::min(5.f,path.total());
+    if(lead>.01f){
+        auto b=path.at(lead),u=cityForward(yaw),v=path.tangent(lead);
+        float h=cityLength(b-position)*.35f;
+        for(int i=1;i<=12;i++)joined.add(cityBezier(position,position+u*h,b-v*h,b,i/12.f));
+        for(float d=lead+1;d<path.total();d+=1)joined.add(path.at(d));
+        joined.add(path.at(path.total()));
+    }else joined.add(destination);
+    return joined;
+}
+// Indicate the actual upcoming change of direction, in the same bit layout
+// as the player-controlled left/right indicators.
+template<class Path> inline int taxiTurnSignal(Path path,float cursor){
+    auto now=path(cursor+1.f)-path(cursor);
+    auto ahead=path(cursor+13.f)-path(cursor+12.f);
+    if(cityLength(now)<.01f || cityLength(ahead)<.01f)return 0;
+    float turn=std::remainder(cityYaw(ahead)-cityYaw(now),6.28318530718f);
+    return std::abs(turn)<.28f?0:turn>0?2:1;
+}
 // Follow the district tree in both directions. Each corner follows the
 // right-hand lane and dead ends use a low-speed semicircular turn.
 inline std::vector<CityPoint> districtExcursion(){
@@ -166,6 +189,9 @@ struct TaxiRoad : CityRoad {
         return routeAvoiding(from,to,[](float,float,const TaxiPath*){return 0.f;});
     }
 };
+inline float taxiReturnTarget(const TaxiRoad &road,CityPoint position){
+    return road.wrap(road.nearest(position)+12.f);
+}
 // A red light or an assigned police stop must not count as a failed trip.
 // Measure advancement along the route, rather than wheel animation or speed.
 struct TaxiProgress {
@@ -182,6 +208,20 @@ struct TaxiProgress {
         if(stalled<8.f || retry>0)return false;
         retry=8.f;return true;
     }
+};
+// Replanning alone does not count as progress. Keep failures across replans
+// and clear them only after the car has actually travelled a useful distance.
+struct TaxiRecovery {
+    int failures=0;
+    float movedSinceFailure=0;
+    bool alternateTried=false;
+    void reset(){*this=TaxiRecovery{};}
+    void moved(float metres){
+        if(!std::isfinite(metres) || metres<=0)return;
+        movedSinceFailure+=metres;
+        if(movedSinceFailure>=4.f){failures=0;movedSinceFailure=0;}
+    }
+    int failed(){movedSinceFailure=0;return ++failures;}
 };
 // Approximation includes a short start and approach allowance.
 inline int taxiEtaSeconds(float metres){

@@ -356,7 +356,7 @@ def leaf(group,center,scale,m):
     A=(x-ux*scale,y-uy*scale,z-uz*scale);B=(x+vx*scale*.56,y+vy*scale*.56,z+vz*scale*.56)
     C=(x+ux*scale,y+uy*scale,z+uz*scale);D=(x-vx*scale*.56,y-vy*scale*.56,z-vz*scale*.56);M=(x,y+scale*.23,z)
     tri(group,m,[A,B,M]);tri(group,m,[B,C,M]);tri(group,m,[C,D,M]);tri(group,m,[D,A,M])
-for i,(x,z) in enumerate([(12,31),(-12,33),(12,23),(-12,22),(12,12),(-13,10),(15,-4),(-13,-3),(15,-24),(-15,-27),(13,42),(-13,44),(40,12),(-42,10),(-41,-22),(-13,-42),(13,-42)]):
+for i,(x,z) in enumerate([(12,31),(-12,33),(12,23),(-12,22),(12,12),(-13,10),(15,-4),(-13,-3),(15,-24),(-15,-27),(20,13),(-13,44),(40,12),(-42,10),(-41,-22),(-13,-42),(13,-42)]):
     group='Trees'+str(i//3);ht=random.uniform(4.7,6.6)
     branch(group,(x,0,z),(x+.10,ht*.90,z-.08),.21,.035,12)
     colliders.append((x,1.25,z,.55,2.5,.55))
@@ -1650,7 +1650,9 @@ seatroot=next(i for i,n in enumerate(g['nodes']) if n.get('name')=='CitySeat0')
 for i in range(1,6):
     g['scenes'][0]['nodes'].append(clone_officer_pose(seatroot,'CitySeat0','CitySeat'+str(i)))
 g['scenes'][0]['nodes'].append(clone_officer_pose(seatroot,'CitySeat0','SeatedPlayer'))
+g['scenes'][0]['nodes'].append(clone_officer_pose(seatroot,'CitySeat0','PassengerPlayer'))
 officer_seat=next(i for i,n in enumerate(g['nodes']) if n.get('name')=='SeatedOfficer')
+g['scenes'][0]['nodes'].append(clone_officer_pose(officer_seat,'SeatedOfficer','PassengerOfficer'))
 g['scenes'][0]['nodes'].append(clone_officer_pose(officer_seat,'SeatedOfficer','CityPatrolDriver'))
 for frame in range(9):
     suffix='Idle' if frame==8 else 'Walk'+str(frame)
@@ -1676,6 +1678,10 @@ for i in range(6,8):
         children.append(clone_officer_pose(root,name,'ExitPerson'+str(i)+'_'+suffix))
     node('ExitPerson'+str(i),children=children,scene=True)
     g['scenes'][0]['nodes'].append(clone_officer_pose(officer_seat,'SeatedOfficer','ExitSeat'+str(i)))
+for i in range(8):
+    label='ExitSeat'+str(i)
+    root=next(j for j,n in enumerate(g['nodes']) if n.get('name')==label)
+    g['scenes'][0]['nodes'].append(clone_officer_pose(root,label,'ExitPassengerSeat'+str(i)))
 # Station inspector uses the existing uniform and a purely visual held prop.
 # Three poses share the same source skin and retain its materials.
 for pose,frame in enumerate(range(9)):
@@ -1764,29 +1770,15 @@ for outfit in range(2):
 plate_cars=([f'CarFallback{i}' for i in range(6)]+['PoliceCar']+
             [f'YardPolice{i}' for i in range(2)]+[f'SpawnCar{i}' for i in range(6)]+
             [f'TrafficCar{i}' for i in range(3)]+[f'CityCar{i}' for i in range(3)]+['CityPatrol'])
-def russian_plate(text,region):
-    img=Image.new('RGB',(1024,224),(235,237,230));d=ImageDraw.Draw(img)
-    size=145
-    while True:
-        font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',size)
-        if font.getlength(text)<=730 or size<=90: break
-        size-=2
-    small=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',72)
-    tiny=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',29)
-    d.rounded_rectangle((5,5,1018,218),radius=13,outline=(31,33,32),width=7)
-    d.line((795,12,795,210),fill=(31,33,32),width=5)
-    d.text((25,108),text,font=font,fill=(20,22,22),anchor='lm')
-    d.text((905,71),region,font=small,fill=(20,22,22),anchor='mm')
-    d.text((851,159),'RUS',font=tiny,fill=(20,22,22),anchor='mm')
-    for j,col in enumerate(((245,245,245),(25,65,166),(190,34,40))):
-        d.rectangle((916,139+j*13,990,151+j*13),fill=col)
-    return mat('Registration '+text+' '+region,(1,1,1),.7,texture=tex(jpg(img)))
-letters='АВЕКМНОРСТУХ'
+from license_plates import plate_image, plate_number
+def russian_plate(text,region,police=False):
+    return mat('Registration '+text+' '+region,(1,1,1),.7,texture=tex(jpg(plate_image(text,region,police))))
 import json
 polo_plate=json.loads((base/'tools/assets/polo_plates.json').read_text())
 for k,car in enumerate(plate_cars):
-    code=letters[k%12]+' '+str(120+(k*137)%870).zfill(3)+' '+letters[(k*3+4)%12]+letters[(k*5+7)%12]
-    pm=russian_plate(code,('77','50','97','90')[k%4])
+    police=car in ('PoliceCar','YardPolice0','YardPolice1','CityPatrol')
+    code=plate_number(k,police)
+    pm=russian_plate(code,('77','50','97','90')[k%4],police)
     pg='NumberPlate'+str(k)
     for side in (-1,1):
         if car in polo_cars:
