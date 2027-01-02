@@ -3,8 +3,8 @@
 #include <cmath>
 namespace district {
 struct DebugFrame {
-    static constexpr int actors=64, stride=21, boxes=256;
-    static constexpr int boxStart=actors*stride+1, length=boxStart+1+boxes*6;
+    static constexpr int actors=64, stride=22, boxes=256;
+    static constexpr int boxStart=actors*stride+1, length=boxStart+1+boxes*8;
     float *out; int count=0, boxCount=0;
     explicit DebugFrame(float *p):out(p){out[0]=0;out[boxStart]=0;}
     void actor(int id,int type,float x,float z,float yaw,float speed,int state,int car,
@@ -17,10 +17,16 @@ struct DebugFrame {
         for(int i=0;i<n*2;i++)r[13+i]=route[i];
         out[0]=count;
     }
-    void box(float x,float z,float hx,float hz,float yaw=0,int type=0){
+    void vehicle(int id,int type,float x,float z,float yaw,float speed,int state,int car,
+                 float gx,float gz,float stalled,int attempts,const float *route,int points,int driver){
+        int index=count;
+        actor(id,type,x,z,yaw,speed,state,car,gx,gz,stalled,attempts,route,points);
+        if(count>index)out[1+index*stride+21]=driver;
+    }
+    void box(float x,float z,float hx,float hz,float yaw=0,int type=0,float y=0,float hy=1){
         if(boxCount>=boxes || hx<=0 || hz<=0)return;
-        float *r=out+boxStart+1+6*boxCount++;
-        r[0]=x;r[1]=z;r[2]=hx;r[3]=hz;r[4]=yaw;r[5]=type;out[boxStart]=boxCount;
+        float *r=out+boxStart+1+8*boxCount++;
+        r[0]=x;r[1]=z;r[2]=hx;r[3]=hz;r[4]=yaw;r[5]=type;r[6]=y;r[7]=hy;out[boxStart]=boxCount;
     }
 };
 }

@@ -64,6 +64,8 @@ struct Game {
     PhysicsSystem physics;
     std::vector<BodyID> bodies;
     std::vector<std::array<float,4>> policeObstacles;
+    // Original static collision boxes, retained for optional debug drawing.
+    std::vector<std::array<float,6>> debugStatic;
     std::vector<std::array<float,5>> walkSurfaces;
     district::SpatialRects obstacleIndex,surfaceIndex;
     float groundHeight(float px,float pz)const{float r=std::hypot(px,pz+45);
@@ -399,6 +401,12 @@ struct Game {
             bool vehicle=std::abs(boxes[i]+9.4f)<.01f && std::abs(boxes[i+2]-6.f)<.01f;
             for(const auto &car:cars)if(std::abs(boxes[i]-car.x)<.01f && std::abs(boxes[i+2]-car.z)<.01f)vehicle=true;
             if(!vehicle && boxes[i+1]+boxes[i+4]*.5f>0 && boxes[i+1]+boxes[i+4]*.5f<=.65f && boxes[i+1]-boxes[i+4]*.5f<.45f)walkSurfaces.push_back({boxes[i],boxes[i+2],boxes[i+3]*.5f,boxes[i+5]*.5f,boxes[i+1]+boxes[i+4]*.5f});
+            bool movingPart=(boxes[i]==-61 && boxes[i+2]==54) ||
+                (boxes[i]==30 && boxes[i+2]==42);
+            for(const auto &c:yardCars)
+                if(std::abs(boxes[i]-c.x)<.01f && std::abs(boxes[i+2]-c.z)<.01f && boxes[i+5]>3)vehicle=true;
+            if(!vehicle && !movingPart && boxes[i+4]>.1f && boxes[i+1]+boxes[i+4]*.5f>.65f)
+                debugStatic.push_back({boxes[i],boxes[i+1],boxes[i+2],boxes[i+3]*.5f,boxes[i+4]*.5f,boxes[i+5]*.5f});
             if(!(boxes[i]==-61 && boxes[i+2]==54 && boxes[i+4]<.3f) && !vehicle && boxes[i+1]+boxes[i+4]*.5f>.65f && boxes[i+1]-boxes[i+4]*.5f<1.6f && district::worldInside(boxes[i],boxes[i+2],0))policeObstacles.push_back({boxes[i],boxes[i+2],boxes[i+3]*.5f,boxes[i+5]*.5f});
             if(boxes[i]==-61 && boxes[i+2]==54 && boxes[i+3]>4 && boxes[i+4]<.3f){yardGateBody=id;hasYardGate=true;}
             if(boxes[i]==30 && boxes[i+2]==42 && boxes[i+4]>3){gateBody=id;hasGate=true;}
@@ -3623,7 +3631,7 @@ struct Game {
     }
 };
 // Collected only when the player enables world diagnostics.
-extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeWorldDebug(JNIEnv* env,jclass,jlong ptr,jfloatArray output){
+extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeWorldDebug(JNIEnv* env,jclass,jlong ptr,jfloatArray output,jfloat focusX,jfloat focusZ){
     if(!ptr || env->GetArrayLength(output)<district::DebugFrame::length)return;
     auto &g=*reinterpret_cast<Game*>(ptr);
     std::array<float,district::DebugFrame::length> data{};
@@ -3675,22 +3683,54 @@ extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeWorld
                 for(int j=1;j<4;j++){auto q=g.taxi.trip.at(g.taxi.progress+
                     (g.taxi.trip.total()-g.taxi.progress)*j/3.f);route[2*n]=q.x;route[2*n+1]=q.z;n++;}
             }
-            f.actor(400+i,taxi?3:4,p.x,p.z,p.yaw,g.trafficVelocity[i],
+            f.vehicle(400+i,taxi?3:4,p.x,p.z,p.yaw,g.trafficVelocity[i],
                     taxi?int(g.taxi.stage):0,15+i,n>1?route[2]:p.x,n>1?route[3]:p.z,
-                    taxi?g.taxi.motion.stalled:0,taxi?g.taxi.recovery.failures:0,route,n);
+                    taxi?g.taxi.motion.stalled:0,taxi?g.taxi.recovery.failures:0,route,n,
+                    g.inCar&&g.activeCar==15+i?2:g.trafficHasDriver[i]?1:0);
         }
-        f.actor(410+i,4,c.pos.x,c.pos.z,c.yaw,c.speed,int(c.mode),24+i,c.pos.x,c.pos.z,c.blocked,0);
+        f.vehicle(410+i,4,c.pos.x,c.pos.z,c.yaw,c.speed,int(c.mode),24+i,c.pos.x,c.pos.z,c.blocked,0,nullptr,0,
+                  g.inCar&&g.activeCar==24+i?2:g.city.people[2*i].visible>=3?1:0);
+    }
+    for(int i=0;i<3;i++)if(g.trafficDetached[i]){
+        float x,z,a;g.vehiclePose(15+i,x,z,a);
+        bool player=g.inCar&&g.activeCar==15+i;
+        f.vehicle(400+i,g.taxi.managed&&g.taxi.slot==i?3:4,x,z,a,player?std::abs(g.carVelocity):0,
+                  0,15+i,x,z,0,0,nullptr,0,player?2:0);
+    }
+    for(int i=0;i<28;i++)if(g.vehicleExists(i) && !(i>=15&&i<18) && !(i>=24&&i<27)){
+        float x,z,a;g.vehiclePose(i,x,z,a);
+        bool player=g.inCar && g.activeCar==i;
+        bool police=i==6 || i==7 || i==8 || i==27;
+        float speed=player?std::abs(g.carVelocity):i==27?g.city.policeSpeed:0;
+        f.vehicle(600+i,police?5:4,x,z,a,speed,0,i,x,z,0,0,nullptr,0,
+                  player?2:(i==6&&!g.streetPatrolDetached&&!g.officerVisible())||
+                           (i==27&&!g.cityPatrolDetached&&!g.city.officerVisible)?1:0);
     }
     for(int i=0;i<28;i++)if(g.vehicleExists(i)){
         float x,z,a;g.vehiclePose(i,x,z,a);
-        if(std::hypot(x-g.x,z-g.z)<80)f.box(x,z,1.025f,2.275f,a,1);
+        if(std::hypot(x-focusX,z-focusZ)<80)f.box(x,z,1.025f,2.275f,a,1,g.groundHeight(x,z)+.68f,.68f);
     }
     for(int i=0;i<g.districtWalkers.count;i++){
         const auto &p=g.districtWalkers.people[i];
-        if(std::hypot(p.x-g.x,p.z-g.z)<80)f.box(p.x,p.z,.32f,.32f,0,2);
+        if(std::hypot(p.x-focusX,p.z-focusZ)<80)f.box(p.x,p.z,.32f,.32f,0,2,g.groundHeight(p.x,p.z)+.95f,.92f);
     }
-    for(const auto &b:g.policeObstacles)
-        if(std::hypot(b[0]-g.x,b[1]-g.z)<80)f.box(b[0],b[1],b[2],b[3]);
+    auto personBox=[&](float x,float z){
+        if(x>-900 && std::hypot(x-focusX,z-focusZ)<80)
+            f.box(x,z,.32f,.32f,0,2,g.groundHeight(x,z)+.95f,.92f);
+    };
+    if(g.npcReady)for(int i=0;i<4;i++)personBox(g.npcPositions[2*i],g.npcPositions[2*i+1]);
+    for(const auto &p:g.city.people)if(p.visible==1)personBox(p.pos.x,p.pos.z);
+    if(g.officerVisible())personBox(g.officerX,g.officerZ);
+    if(g.city.officerVisible)personBox(g.city.officer.x,g.city.officer.z);
+    personBox(g.stationX,g.stationZ);personBox(g.guardX,g.guardZ);
+    for(const auto &b:g.debugStatic)
+        if(std::hypot(b[0]-focusX,b[2]-focusZ)<80+std::hypot(b[3],b[5]))
+            f.box(b[0],b[2],b[3],b[5],0,(b[3]<.6f && b[5]<.6f)?3:0,b[1],b[4]);
+    for(size_t i=0;i<g.poles.size();i++){
+        const auto &p=g.poles[i];
+        if(std::hypot(p.x-focusX,p.z-focusZ)<80)
+            f.box(p.x,p.z,.09f,.09f,0,3,p.height*.5f,p.height*.5f);
+    }
     env->SetFloatArrayRegion(output,0,data.size(),data.data());
 }
 extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativePedestrians(JNIEnv* env,jclass,jlong ptr,jfloatArray xs,jfloatArray zs){
