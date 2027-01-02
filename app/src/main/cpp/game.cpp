@@ -1598,14 +1598,16 @@ struct Game {
         if(!driveAnchorValid){driveAnchorX=policeX;driveAnchorZ=policeZ;driveAnchorValid=true;patrolGoalWatch.reset();}
         auto goalProgress=patrolGoalWatch.tick(policeX,policeZ,tx,tz,dt);
         driveWatch+=dt;
+        bool retryRoute=goalProgress==district::GoalProgressWatch::Stalled;
         if(driveWatch>=3.f){
             float displacement=std::hypot(policeX-driveAnchorX,policeZ-driveAnchorZ);
-            if(displacement<2.5f || goalProgress==district::GoalProgressWatch::Stalled){
-                driveFailures=std::min(4,driveFailures+1);
-                reverseLeft=2.f;recoveryLeft=5.f;driveStuck=1.f;
-            }else if(displacement>6.f && goalProgress==district::GoalProgressWatch::Progress)driveFailures=0;
+            retryRoute|=displacement<2.5f;
             driveAnchorX=policeX;driveAnchorZ=policeZ;driveWatch=0;
         }
+        if(retryRoute){
+            driveFailures=std::min(4,driveFailures+1);
+            reverseLeft=2.f;recoveryLeft=5.f;driveStuck=1.f;
+        }else if(goalProgress==district::GoalProgressWatch::Progress)driveFailures=0;
         // Rejoin a road in its travel direction before resuming pursuit.
         if(recoveryLeft>0 && driveFailures>0){
             static const TrafficPath cross(true);
@@ -2742,6 +2744,11 @@ struct Game {
             if(inCar&&activeCar==6){parkedPost=-1;return;}
             if(driving){
                 parkedPost=-1;
+                if(officerVisible()){
+                    // Finish the on-foot post and walk back to the driver's
+                    // door before starting the patrol, instead of hiding him.
+                    streetReturning=true;officerPath=WalkRoute{};return;
+                }
                 const auto &path=trafficPath();
                 auto pathPoint=[&](float s){auto q=path.at(s);return district::CityPoint{q.x,q.z};};
                 if(!patrolJoined){
@@ -2794,13 +2801,11 @@ struct Game {
                     }
                     float a=post==2?0.f:3.14159265f;
                     float angle=std::abs(std::remainder(a-policeYaw,6.2831853f));
-                    if(best<1.f && angle<.35f && policeClear(xs[post],zs[post],a)){
-                        policeX=xs[post];policeZ=zs[post];policeYaw=a;
-                        if(hasPoliceBody)physics.GetBodyInterface().SetPositionAndRotation(policeBody,RVec3(policeX,.68f,policeZ),Quat::sRotation(Vec3::sAxisY(),-policeYaw),EActivation::DontActivate);
+                    auto door=district::driverDoorOffset(policeYaw);
+                    if(best<1.f && angle<.35f && policeClear(xs[post],zs[post],a) &&
+                       walkClear(policeX+door.x,policeZ+door.z)){
                         parkedPost=post;policeRouteDistance=-1;parkingApproach=false;parkingRejected=0;parkingCandidate=-1;parkingWatch=0;
-                        officerX=policeX+std::copysign(2.2f,policeX);officerZ=policeZ;
-                        officerYaw=std::remainder(policeYaw+3.14159265f,6.2831853f);
-                        officerPath=WalkRoute{};
+                        if(!officerVisible())startPatrolTransfer(0,false);
                     }else{
                         // Approach the space in the parking direction, without
                         // relocating the car across obstacles.

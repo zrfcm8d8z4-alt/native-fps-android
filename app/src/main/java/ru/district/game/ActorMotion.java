@@ -8,5 +8,8 @@ final class ActorMotion {
     static boolean running(float speed) {
         return moving(speed) && speed > 3.1f;
     }
+    static boolean refreshFrame(int previous,int current,int frame) {
+        return previous == -2 || frame == previous || frame == current;
+    }
     private ActorMotion() {}
 }
