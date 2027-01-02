@@ -2367,6 +2367,14 @@ struct Game {
             [&](float x,float z){return walkClear(x,z);});
     }
     void startPatrolTransfer(int k,bool entering){
+        if(patrolTransfer[k].active)return;
+        if(entering){
+            auto door=district::driverDoorOffset(k==0?policeYaw:city.policeYaw);
+            float dx=(k==0?policeX:city.policePos.x)+door.x;
+            float dz=(k==0?policeZ:city.policePos.z)+door.z;
+            if(k==0?!officerVisible():!city.officerVisible)return;
+            if(std::hypot(dx-(k==0?officerX:city.officer.x),dz-(k==0?officerZ:city.officer.z))>=.85f)return;
+        }
         patrolTransfer[k].start(entering);
         pursuitParking[k].reset();pursuitSpeed[k]=0;
         if(k==0)officerPath=WalkRoute{};else cityOfficerPath=WalkRoute{};
@@ -2413,7 +2421,14 @@ struct Game {
                                 city.policeS=city.road.nearest(city.policePos);}
                             else{patrolJoined=false;policeRouteDistance=-1;}
                         }
-                    }else if(npcCases[k].stage==6)npcCases[k].stage=3;
+                    }else{
+                        if(npcCases[k].stage==6)npcCases[k].stage=3;
+                        if(playerResponder==(k==0?Responder::Street:Responder::City) && policeState!=0){
+                            policeState=2;chaseFootTime=0;stopTimer=0;
+                            if(k==0)streetReturning=false;
+                            else {cityReturning=false;city.playerControl=true;}
+                        }
+                    }
                 }
                 continue;
             }
