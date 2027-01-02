@@ -56,4 +56,35 @@ int main(){
     assert(cityLength(pa-old)<.001f && steerA.attempts>0);
     city.externalPatrol=true;city.managedPatrolSlots[0]=1;
     assert(!city.freeSlot(1,-1));
+
+    // An entry blocked before the first movement must release the slot.
+    PatrolCruise entry;
+    entry.phase=PatrolCruise::Enter;entry.slot=2;entry.progress=0;
+    float start=city.road.wrap(city.slotRoad(2)-8.f);
+    CityPoint ep=city.road.at(start);float ea=cityYaw(city.road.tangent(start)),ev=0;
+    auto closed=[](CityPoint,float,float){return false;};
+    for(int i=0;i<60;i++)stepPatrolCruise(entry,city,.05f,ep,ea,ev,closed,noSignal,available,join);
+    assert(entry.phase==PatrolCruise::Cruise && entry.slot==-1);
+    assert(cityLength(ep-city.road.at(start))<.001f);
+
+    // A long obstruction permits a checked reverse on a straight road.
+    PatrolCruise stuck;stuck.phase=PatrolCruise::Cruise;
+    stuck.s=city.road.nearest({2.35f,30.f});
+    CityPoint bp=city.road.at(stuck.s),initial=bp;
+    float ba=cityYaw(city.road.tangent(stuck.s)),bv=0;
+    auto barrier=[&](CityPoint p,float,float){return p.z>=initial.z-.25f;};
+    bool backed=false;float farthest=0;
+    for(int i=0;i<400;i++){
+        stepPatrolCruise(stuck,city,.05f,bp,ba,bv,barrier,noSignal,available,join);
+        backed|=stuck.phase==PatrolCruise::Backtrack;
+        farthest=std::max(farthest,bp.z-initial.z);
+        assert(bp.z>=initial.z-.25f);
+    }
+    assert(backed && farthest>3.f);
+
+    // A blocked parking path is rejected even if the destination is empty.
+    int slotToCheck=0;
+    auto middle=city.spur(slotToCheck,city.road.wrap(city.slotRoad(slotToCheck)-8.f),.5f,false);
+    auto midBlock=[&](CityPoint p,int,bool,float){return cityLength(p-middle)>.35f;};
+    assert(!city.parkingClear(slotToCheck,-1,midBlock));
 }

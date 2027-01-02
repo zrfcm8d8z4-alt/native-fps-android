@@ -176,7 +176,7 @@ struct CityLife {
     enum Mode {ToCar,Board,Merge,Drive,Park,Unboard,ToShop,Shop,FromShop,StopWait,Escort,InPatrol,StationWalk,Processing,ReturnWalk,TowWait,Towed,Impound,NpcHeld};
     enum PoliceMode {Patrol,Chase,Approach,EscortBack,Transport,Station,ReturnPatrol};
     struct Car {CityPoint pos;float yaw=0,s=0,speed=0,progress=0,phase=0,timer=0,join=0,exit=0,blocked=0;
-        float driveStalled=0,footImmobile=0;int driveAttempts=0,driveStopReason=0,footSide=0,footAttempts=0;
+        float driveStalled=0,footImmobile=0,backRemaining=0,backCooldown=0;int driveAttempts=0,driveStopReason=0,footSide=0,footAttempts=0;
         float bend=2.f;int slot=0,dest=0;Mode mode=ToCar;bool offender=false,damaged=false,bag=false,passenger=false,taken=false,yielding=false,external=false,retreat=false;double fuel=35;
         std::vector<CityPoint> foot;int footNext=0;RoadAvoidance avoidance;
         std::vector<CityPoint> companionRoute;int companionNext=0;bool companionActive=false;};
@@ -263,9 +263,16 @@ struct CityLife {
         c.foot=r;c.footNext=0;
     }
     bool freeSlot(int slot,int except)const{
+        if(slot<0 || slot>=Slots)return false;
         if(patrolRestState>=1 && slot==patrolRestSlot)return false;
         if(externalPatrol && (managedPatrolSlots[0]==slot || managedPatrolSlots[1]==slot))return false;
-        for(int i=0;i<N;i++)if(i!=except&&(cars[i].slot==slot||cars[i].dest==slot))return false;
+        for(int i=0;i<N;i++)if(i!=except){
+            const auto &c=cars[i];
+            // Once a car has left its space, its old slot is available again.
+            bool onRoad=c.mode==Drive || c.mode==Park || c.mode==NpcHeld;
+            if((!onRoad && c.slot==slot) || (onRoad && c.dest==slot) ||
+               (c.mode==Merge && c.dest==slot))return false;
+        }
         return true;
     }
     int chooseSlot(int i,int excluded=-1){
@@ -274,6 +281,28 @@ struct CityLife {
             float d=road.ahead(cars[i].s,slotRoad(s)-8);
             float v=d+random()*30;if(v<score){score=v;best=s;}
         }return best;
+    }
+    // Test the complete manoeuvre, including its endpoint, before leaving the lane.
+    template<class Clear> bool parkingClear(int slot,int id,Clear clear)const{
+        if(slot<0 || slot>=6)return false;
+        float start=road.wrap(slotRoad(slot)-8.f);
+        CityPoint prev=spur(slot,start,0,false);
+        for(int j=0;j<=32;j++){
+            float t=float(j)/32.f;
+            CityPoint q=spur(slot,start,t,false);
+            float a=j==0?cityYaw(road.tangent(start)):j==32?slotYaw(slot):cityYaw(q-prev);
+            if(!clear(q,id,true,a))return false;
+            prev=q;
+        }
+        return true;
+    }
+    template<class Clear> int chooseParkingSlot(int i,int excluded,Clear clear){
+        int best=-1;float score=1e9f;
+        for(int s=0;s<6;s++)if(s!=cars[i].slot&&s!=excluded&&freeSlot(s,i)&&parkingClear(s,i,clear)){
+            float d=road.ahead(cars[i].s,road.wrap(slotRoad(s)-8.f));
+            float v=d+random()*30.f;if(v<score){score=v;best=s;}
+        }
+        return best;
     }
     static bool move(CityPoint &p,CityPoint target,float step,float &yaw){
         CityPoint d=target-p;float n=cityLength(d);if(n<.001f)return true;
@@ -396,12 +425,13 @@ struct CityLife {
                 p.blend=std::clamp((c.timer-.32f)/.53f,0.f,1.f);
                 if(p.blend>0)p.visible=4;
                 if(c.timer>1.39f){c.timer=1.39f;
-                    if(c.dest==c.slot || c.dest<0)c.dest=chooseSlot(i);
-                    if(c.dest<0){c.mode=Unboard;c.timer=0;}
-                    else {
-                        c.blocked+=dt;
-                        if(c.blocked>=.5f){
-                            c.blocked=0;
+                    c.blocked+=dt;
+                    if(c.blocked>=.5f){
+                        c.blocked=0;
+                        if(c.dest==c.slot || c.dest<0 || !freeSlot(c.dest,i) || !parkingClear(c.dest,i,clear))
+                            c.dest=chooseParkingSlot(i,-1,clear);
+                        if(c.dest<0){c.mode=Unboard;c.timer=0;}
+                        else {
                             if(startMerge(i,clear)){p.visible=3;p.blend=1;c.offender=random()<.22f;c.bag=false;
                                 c.companionActive=false;}
                         }
@@ -421,8 +451,10 @@ struct CityLife {
                     if(c.progress<=0){
                         if(leave){c.mode=Board;c.timer=.85f;c.retreat=false;}
                         else {
-                            int alt=chooseSlot(i,c.dest);
-                            if(alt>=0){c.dest=alt;c.s=rs;c.mode=Drive;c.retreat=false;c.avoidance=RoadAvoidance{};}
+                            int alt=chooseParkingSlot(i,c.dest,clear);
+                            if(alt>=0)c.dest=alt;
+                            // Even with no alternative, release the lane and try again next lap.
+                            c.s=rs;c.mode=Drive;c.retreat=false;c.blocked=0;c.avoidance=RoadAvoidance{};
                         }
                     }
                     break;
@@ -436,7 +468,8 @@ struct CityLife {
                     if(c.blocked>6.f && c.progress>0){c.retreat=true;break;}
                     if(c.blocked>4.f && leave && c.progress==0){c.mode=Board;c.timer=.85f;c.blocked=0;}
                     if(c.blocked>6.f && !leave && c.progress==0){
-                        int alt=chooseSlot(i,c.dest);if(alt>=0){c.dest=alt;c.mode=Drive;c.blocked=0;}
+                        int alt=chooseParkingSlot(i,c.dest,clear);if(alt>=0){c.dest=alt;c.mode=Drive;c.blocked=0;c.avoidance=RoadAvoidance{};}
+                        else {c.retreat=true;c.blocked=0;}
                     }
                 }
                 p.visible=3;
@@ -464,10 +497,35 @@ struct CityLife {
                     if constexpr(std::is_invocable_v<Clear,CityPoint,int,bool,float,float>)return clear(q,i,true,a,t);
                     else return clear(q,i,true,a);
                 };
+                c.backCooldown=std::max(0.f,c.backCooldown-dt);
+                if(c.backRemaining>0){
+                    float distance=std::min({1.5f*dt,c.backRemaining,.5f}),moved=0;
+                    while(moved+0.00001f<distance){
+                        float d=std::min(.10f,distance-moved),s=road.wrap(c.s-d);
+                        auto q=RoadAvoidance::point(path,s,c.avoidance.offset);
+                        float a=cityYaw(c.pos-q);
+                        if(!passingAllowed(q,road.tangent(s)) || !free(q,a,0))break;
+                        c.pos=q;c.yaw=a;c.s=s;moved+=d;
+                    }
+                    c.speed=dt>0?moved/dt:0;c.backRemaining-=moved;
+                    c.driveStopReason=moved>0?0:2;
+                    if(c.backRemaining<.01f || moved+0.00001f<distance){
+                        c.backRemaining=0;c.backCooldown=15.f;c.driveStalled=0;
+                        float off=c.avoidance.offset;c.avoidance=RoadAvoidance{};
+                        c.avoidance.offset=c.avoidance.side=off;
+                    }
+                    break;
+                }
                 speed=c.avoidance.safeSpeed(path,free,c.s,speed,dt);
                 c.speed+=std::clamp(speed-c.speed,-5*dt,2*dt);
                 if(c.yielding && c.speed<=.05f){c.speed=0;c.mode=NpcHeld;break;}
-                float d=std::min(std::max(0.f,c.speed)*dt,remain);
+                bool passTarget=false;
+                if(remain<.12f && (std::abs(c.avoidance.offset)>.10f || !freeSlot(c.dest,i) || !parkingClear(c.dest,i,clear))){
+                    int alt=chooseParkingSlot(i,c.dest,clear);
+                    if(alt>=0){c.dest=alt;target=road.wrap(slotRoad(alt)-8.f);remain=road.ahead(c.s,target);}
+                    else passTarget=true;
+                }
+                float d=passTarget?std::max(0.f,c.speed)*dt:std::min(std::max(0.f,c.speed)*dt,remain);
                 float moved=c.avoidance.advance(path,free,c.s,d,dt,c.pos,c.yaw);
                 c.s=road.wrap(c.s+moved);
                 if(moved+0.00001f<d)c.speed=0;
@@ -475,10 +533,14 @@ struct CityLife {
                 c.driveStopReason=moved>.00001f?0:c.yielding?10:intentional?8:2;
                 if(moved>.00001f || intentional)c.driveStalled=0;
                 else c.driveStalled+=dt;
-                if(remain<.03f){c.mode=Park;c.progress=0;c.speed=0;c.blocked=0;c.driveStalled=0;}
+                if(remain<.03f && !passTarget){c.mode=Park;c.progress=0;c.speed=0;c.blocked=0;c.driveStalled=0;}
                 else if(c.driveStalled>=8.f){
-                    int alt=chooseSlot(i,c.dest);
-                    if(alt>=0){c.dest=alt;c.avoidance=RoadAvoidance{};}
+                    int alt=chooseParkingSlot(i,c.dest,clear);
+                    if(alt>=0)c.dest=alt;
+                    if(c.backCooldown<=0 && !c.yielding && std::abs(c.avoidance.offset)<.2f &&
+                       passingAllowed(road.at(c.s),road.tangent(c.s))){
+                        c.backRemaining=4.f;c.speed=0;
+                    }
                     ++c.driveAttempts;c.driveStalled=0;
                 }
                 break;}

@@ -1704,11 +1704,20 @@ struct Game {
             return std::min(pace,std::max(0.f,stop.distance-.15f)/std::max(dt,.001f));
         return pace;
     }
-    void steerPatrol(int k,float tx,float tz,float pace,float dt){
+    float steerPatrol(int k,float tx,float tz,float pace,float dt,bool roadJoin=false){
         district::CityPoint pos=k==0?district::CityPoint{policeX,policeZ}:city.policePos;
         float &yaw=k==0?policeYaw:city.policeYaw;
         pace=emergencyPace(pos.x,pos.z,yaw,pace,k==0?streetBeacon:cityBeacon,dt);
-        auto clear=[&](district::CityPoint q,float a){return policeClear(q.x,q.z,a,k==0?6:27);};
+        float roadDistance=roadJoin?district::cityLength(pos-city.road.at(city.road.nearest(pos))):0.f;
+        auto clear=[&](district::CityPoint q,float a){
+            if(roadJoin){
+                float d=district::cityLength(q-city.road.at(city.road.nearest(q)));
+                // Joining traffic stays in its lane. An off-road vehicle may
+                // approach the lane gradually from its existing position.
+                if(d>std::max(1.15f,roadDistance+.35f))return false;
+            }
+            return policeClear(q.x,q.z,a,k==0?6:27);
+        };
         auto recover=[&](district::CityPoint q,float a,district::CityPoint goal,int attempts){
             auto next=district::patrolRecoveryWaypoint(taxi.road,q,a,goal,attempts);
             return district::CityPoint{next.x,next.z};
@@ -1719,6 +1728,7 @@ struct Game {
             if(hasPoliceBody)physics.GetBodyInterface().SetPositionAndRotation(policeBody,
                 RVec3(policeX,.68f,policeZ),Quat::sRotation(Vec3::sAxisY(),-policeYaw),EActivation::DontActivate);
         }else{city.policePos=pos;city.policeSpeed=speed;}
+        return speed;
     }
     void policeDriveTo(float tx,float tz,float pace,float dt){steerPatrol(0,tx,tz,pace,dt);}
     bool pedestrianClear(float px,float pz) const {
@@ -2122,6 +2132,8 @@ struct Game {
                 if(taxi.stage==S::Ride)taxi.rideMetres+=moved;
                 bool waitingForSignal=std::isfinite(stop.distance) && stop.distance<1.f &&
                     district::signalPhase(worldTime,stop.cross)==0;
+                trafficStopReason[taxi.slot]=taxi.speed>.1f?0:trafficYield[taxi.slot]?10:
+                    waitingForSignal?8:districtStop.tile>=0 && districtStop.distance<1.f?9:2;
                 bool replan=planned && remaining>1.f &&
                     taxi.motion.tick(dt,taxi.progress,trafficYield[taxi.slot]||waitingForSignal);
                 if(replan){
@@ -2155,7 +2167,7 @@ struct Game {
                     else if(taxi.stage==S::Pickup){taxi.stage=S::Waiting;taxi.wait=0;taxi.serviceRider.reset();if(!taxi.npcOrder)taxiNotice(4);}
                     else {taxi.stage=S::Drop;if(!taxi.npcOrder)taxiNotice(5);}
                 }
-            }else {taxi.speed=0;vehicleSignal[taxiCar()]=0;}
+            }else {taxi.speed=0;vehicleSignal[taxiCar()]=0;trafficStopReason[taxi.slot]=1;}
             trafficVelocity[taxi.slot]=taxi.speed;
             if(taxi.stage==S::Idle && !taxi.npcOrder && !taxi.rejoining){
                 taxi.idle+=dt;
@@ -2968,14 +2980,12 @@ struct Game {
                 return city.freeSlot(slot,-1) && city.managedPatrolSlots[1-k]!=slot;
             };
             auto join=[&](district::CityPoint q,district::CityPoint &where,float &a,float &v){
+                v=steerPatrol(k,q.x,q.z,P::cruiseSpeed,dt,true);
                 if(k==0){
-                    policeDriveTo(q.x,q.z,P::cruiseSpeed,dt);
                     where={policeX,policeZ};a=policeYaw;
                 }else{
-                    driveCityTo(q.x,q.z,dt,P::cruiseSpeed);
                     where=city.policePos;a=city.policeYaw;
                 }
-                (void)v;
             };
             float speed=0;
             district::stepPatrolCruise(p,city,dt,pos,yaw,speed,clear,signal,available,join);
@@ -3973,8 +3983,10 @@ extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeWorld
                     (i==27&&!g.cityPatrolDetached&&!g.city.officerVisible);
         D motion=player||driver?(speed>.1f?D::Drive:D::Wait):D::Parked;
         int reason=(i==6||i==27)&&driver&&speed<=.1f?g.patrolCruise[i==6?0:1].reason:0;
+        float stalled=(i==6||i==27)&&driver?g.patrolCruise[i==6?0:1].stalled:0.f;
+        int attempts=(i==6||i==27)&&driver?g.patrolCruise[i==6?0:1].attempts:0;
         f.vehicle(600+i,police?5:4,x,z,a,speed,state(taxiOccupantState(i,motion)),
-                  i,0,0,0,0,nullptr,0,player?2:driver?1:0,reason);
+                  i,0,0,stalled,attempts,nullptr,0,player?2:driver?1:0,reason);
     }
     if(collisions){
     radius=std::clamp(radius,1.f,80.f);

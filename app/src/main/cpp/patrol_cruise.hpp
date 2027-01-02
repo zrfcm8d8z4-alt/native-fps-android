@@ -60,10 +60,11 @@ struct PatrolSteering {
 
 // Both staffed patrols use the same road, parking manoeuvres and duty timing.
 struct PatrolCruise {
-    enum Phase { Align, Cruise, Enter, Rest, ReturnOfficer, AwaitSeat, Leave };
+    enum Phase { Align, Cruise, Enter, Rest, ReturnOfficer, AwaitSeat, Leave, Backtrack };
     Phase phase=Align, afterSeat=Align;
     float s=0, elapsed=0, rest=0, progress=0, blocked=0, speed=0, retry=0;
-    int slot=-1, reason=0;
+    float stalled=0, backRemaining=0, recoveryCooldown=0;
+    int slot=-1, reason=0, attempts=0;
     bool postStarted=false;
     RoadAvoidance avoidance;
     static constexpr float driveSeconds=25.f, restSeconds=30.f, cruiseSpeed=5.2f;
@@ -95,7 +96,15 @@ void stepPatrolCruise(PatrolCruise &p,const CityLife &city,float dt,CityPoint &p
             p.avoidance.offset=(pos.x-q.x)*(-f.z)+(pos.z-q.z)*f.x;
             p.avoidance.side=p.avoidance.offset;
             p.phase=P::Cruise;p.elapsed=0;p.speed=0;
-        }else join(road.at(near+9.f),pos,yaw,actualSpeed);
+        }else {
+            // A patrol already in a marked space leaves along its parking spur.
+            for(int i=0;i<CityLife::Slots;i++)if(cityLength(pos-city.slotPos(i))<.65f &&
+                std::abs(std::remainder(yaw-city.slotYaw(i),6.283185307f))<.3f){
+                p.slot=i;p.progress=1;p.phase=P::Leave;return;
+            }
+            join(road.at(near+9.f),pos,yaw,actualSpeed);
+            if(actualSpeed<.1f)p.reason=2;
+        }
         return;
     }
     if(p.phase==P::Rest){
@@ -105,6 +114,13 @@ void stepPatrolCruise(PatrolCruise &p,const CityLife &city,float dt,CityPoint &p
     }
     if(p.phase==P::Enter || p.phase==P::Leave){
         bool entering=p.phase==P::Enter;
+        if(!entering && p.progress<=0){
+            p.s=road.nearest(pos);p.avoidance=RoadAvoidance{};
+            auto q=road.at(p.s),f=road.tangent(p.s);
+            p.avoidance.offset=(pos.x-q.x)*(-f.z)+(pos.z-q.z)*f.x;
+            p.avoidance.side=p.avoidance.offset;
+            p.slot=-1;p.phase=P::Cruise;p.elapsed=p.speed=0;p.retry=3.f;return;
+        }
         float next=std::clamp(p.progress+(entering?dt:-dt)/3.f,0.f,1.f);
         auto q=city.spur(p.slot,road.wrap(city.slotRoad(p.slot)-8.f),next,false);
         auto ahead=city.spur(p.slot,road.wrap(city.slotRoad(p.slot)-8.f),
@@ -115,7 +131,7 @@ void stepPatrolCruise(PatrolCruise &p,const CityLife &city,float dt,CityPoint &p
             if(entering && next>=1.f){p.phase=P::Rest;p.rest=P::restSeconds;actualSpeed=0;}
             if(!entering && next<=0.f){
                 p.s=road.wrap(city.slotRoad(p.slot)-8.f);p.avoidance=RoadAvoidance{};
-                p.slot=-1;p.phase=P::Cruise;p.elapsed=p.speed=0;
+                p.slot=-1;p.phase=P::Cruise;p.elapsed=p.speed=0;p.retry=3.f;
             }
         }else{
             p.reason=2;p.blocked+=dt;
@@ -124,14 +140,40 @@ void stepPatrolCruise(PatrolCruise &p,const CityLife &city,float dt,CityPoint &p
         }
         return;
     }
+    if(p.phase==P::Backtrack){
+        // Reverse along the checked lane, without moving through an obstruction.
+        float distance=std::min({1.5f*dt,p.backRemaining,.5f});
+        float moved=0;
+        while(moved+0.00001f<distance){
+            float d=std::min(.10f,distance-moved),s=road.wrap(p.s-d);
+            auto q=RoadAvoidance::point(path,s,p.avoidance.offset);
+            float a=cityYaw(pos-q);
+            if(!passingAllowed(q,road.tangent(s)) || !clear(q,a,0.f))break;
+            pos=q;yaw=a;p.s=s;moved+=d;
+        }
+        actualSpeed=moved/dt;p.backRemaining-=moved;p.reason=actualSpeed<.1f?2:0;
+        if(p.backRemaining<.01f || moved+0.00001f<distance){
+            p.phase=P::Cruise;p.speed=0;p.stalled=0;p.recoveryCooldown=15.f;
+            p.avoidance=RoadAvoidance{};
+            auto q=road.at(p.s),f=road.tangent(p.s);
+            p.avoidance.offset=(pos.x-q.x)*(-f.z)+(pos.z-q.z)*f.x;
+            p.avoidance.side=p.avoidance.offset;
+        }
+        return;
+    }
     if(p.phase!=P::Cruise)return;
     p.elapsed+=dt;p.retry=std::max(0.f,p.retry-dt);
     // A selected slot is approached on the road before entering its spur.
     if(p.elapsed>=P::driveSeconds && p.slot<0 && p.retry<=0){
         float best=1e9f;
-        for(int i=0;i<6;i++)if(available(i)){
+        auto spurClear=[&](CityPoint q,int,bool,float a){return clear(q,a,0.f);};
+        std::array<int,6> slots{{0,1,2,3,4,5}};
+        std::sort(slots.begin(),slots.end(),[&](int a,int b){
+            return road.ahead(p.s,road.wrap(city.slotRoad(a)-8.f))<road.ahead(p.s,road.wrap(city.slotRoad(b)-8.f));
+        });
+        for(int i:slots)if(available(i)){
             float d=road.ahead(p.s,road.wrap(city.slotRoad(i)-8.f));
-            if(d>8.f && d<best){best=d;p.slot=i;}
+            if(d>8.f && d<best && city.parkingClear(i,-1,spurClear)){best=d;p.slot=i;break;}
         }
         if(p.slot<0)p.retry=1.f;
     }
@@ -161,7 +203,16 @@ void stepPatrolCruise(PatrolCruise &p,const CityLife &city,float dt,CityPoint &p
     float moved=p.avoidance.advance(path,clear,p.s,travel,dt,pos,yaw);
     p.s=road.wrap(p.s+moved);
     actualSpeed=moved/dt;
-    if(actualSpeed<.1f)p.reason=std::isfinite(stop)?8:2;
+    bool atSignal=std::isfinite(stop) && stop<1.f;
+    if(actualSpeed<.1f)p.reason=atSignal?8:2;
+    p.recoveryCooldown=std::max(0.f,p.recoveryCooldown-dt);
+    if(actualSpeed>=.1f || atSignal)p.stalled=0;
+    else p.stalled+=dt;
+    if(p.stalled>5.f && p.slot>=0){p.slot=-1;p.retry=3.f;}
+    if(p.stalled>8.f && p.recoveryCooldown<=0 && p.slot<0 && std::abs(p.avoidance.offset)<.2f &&
+       passingAllowed(road.at(p.s),road.tangent(p.s))){
+        p.phase=P::Backtrack;p.backRemaining=4.f;p.stalled=0;p.speed=0;++p.attempts;
+    }
     if(moved+0.00001f<travel)p.speed=actualSpeed;
 }
 }

@@ -12,18 +12,31 @@ int main(){
     int oldDest=parkingCar.dest;
     float roadStart=parking.road.wrap(parking.slotRoad(oldDest)-8.f);
     parkingCar.pos=parking.spur(oldDest,roadStart,parkingCar.progress,false);
-    auto roadPoint=parking.road.at(roadStart);
-    float initial=cityLength(parkingCar.pos-roadPoint);
+    auto obstruction=parking.spur(oldDest,roadStart,.5f,false);
     bool retreated=false,rerouted=false;
     for(int tick=0;tick<600;tick++){
         auto previous=parkingCar.pos;
-        parking.step(.05f,[&](CityPoint p,int,bool,float){return cityLength(p-roadPoint)<=initial+.001f;},
+        parking.step(.05f,[&](CityPoint p,int,bool,float){return cityLength(p-obstruction)>.35f;},
             [](CityPoint,float){return INFINITY;},[](CityPoint){return false;});
         retreated|=parkingCar.retreat;
         assert(cityLength(parkingCar.pos-previous)<.5f);
         if(parkingCar.mode==CityLife::Drive){rerouted=parkingCar.dest!=oldDest;break;}
     }
     assert(retreated && rerouted);
+    // A driver blocked on a straight lane backs up only through clear space.
+    CityLife lane;lane.externalPatrol=true;
+    for(auto &c:lane.cars)c.mode=CityLife::Processing;
+    auto &driver=lane.cars[0];driver.mode=CityLife::Drive;
+    driver.s=lane.road.nearest({2.35f,30.f});driver.pos=lane.road.at(driver.s);
+    driver.yaw=cityYaw(lane.road.tangent(driver.s));
+    auto start=driver.pos;float maxBack=0;
+    for(int tick=0;tick<260;tick++){
+        lane.step(.05f,[&](CityPoint p,int,bool,float){return p.z>=start.z-.25f;},
+            [](CityPoint,float){return INFINITY;},[](CityPoint){return false;});
+        maxBack=std::max(maxBack,driver.pos.z-start.z);
+        assert(driver.pos.z>=start.z-.25f);
+    }
+    assert(maxBack>3.f && driver.driveAttempts>0);
     // A long wall must not make a pedestrian alternate sides while moving.
     CityLife walkers;
     walkers.people[0].pos={-4,0};
