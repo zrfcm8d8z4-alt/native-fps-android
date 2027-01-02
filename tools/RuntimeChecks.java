@@ -47,6 +47,11 @@ public final class RuntimeChecks {
         check(empty.groundHeight(-64.85f,53.5f)==0,"Outside booth ramp");
         TerrainQueries car=new TerrainQueries(new float[]{0,.68f,0,2.05f,1.36f,4.55f});
         check(car.worldClear(0,0),"Moving cars use live collision checks");
+        // Very large bounds use the linear fallback without changing queries.
+        float[] wide={0,.1f,0,2,.2f,2, 20000000,1,0,2,2,2};
+        TerrainQueries fallback=new TerrainQueries(wide);
+        compare(fallback,wide,0,0);compare(fallback,wide,20000000,0);
+        compare(fallback,wide,100,100);
         TerrainQueries wall=new TerrainQueries(new float[]{0,1.2f,0,.15f,2.4f,2});
         check(!wall.worldClear(0,0),"Walls still block pedestrians");
     }

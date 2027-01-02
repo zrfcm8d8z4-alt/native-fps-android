@@ -70,4 +70,37 @@ int main(){
     auto stop=stopApproach(2.35f,-2.f,0);
     assert(std::abs(stop.distance-1.85f)<.001f);
     assert(signalPhase(13,stop.cross)==0 && signalPhase(1,stop.cross)==2);
+    // A streamed junction has a stop line before its crosswalk.
+    auto ext=districtStop(-120.f,-11.65f,-1.57079632679f);
+    assert(ext.tile==1 && std::abs(ext.distance-3.5f)<.01f);
+    assert(districtStop(-140.f,-14.f,0).tile<0);
+    StopHold hold;
+    assert(hold.limit(.02f,ext,5,false)>0 && !hold.passed);
+    DistrictStop atLine{1,0};
+    for(int i=0;i<49;i++)assert(hold.limit(.02f,atLine,0,false)==0);
+    assert(!hold.passed);
+    for(int i=0;i<3;i++)hold.limit(.02f,atLine,0,false);
+    assert(hold.passed && std::isinf(hold.limit(.02f,atLine,0,false)));
+    assert(hold.limit(.02f,atLine,0,true)==0);
+    assert(std::isinf(hold.limit(.02f,{},0,false)) && !hold.passed);
+
+    // Conflicting approaches cannot enter together, and stalled owners yield.
+    JunctionGates gates;
+    assert(gates.acquire(1,15,-120,-11.65f));
+    assert(gates.blocked(1,16) && !gates.acquire(1,16,-140,5));
+    float xx=-120,zz=-11.65f;
+    auto lookup=[&](int id,float &x,float &z){if(id!=15)return false;x=xx;z=zz;return true;};
+    gates.update(1,lookup);
+    xx=-140;zz=-14;gates.update(1,lookup);
+    xx=-154;gates.update(1,lookup);
+    assert(!gates.blocked(1,16) && gates.acquire(1,16,-140,5));
+    gates.update(1,lookup); // owner no longer exists
+    assert(!gates.blocked(1,15));
+    assert(gates.acquire(1,15,-120,-11.65f));
+    xx=-120;zz=-11.65f;
+    gates.update(16,lookup);
+    assert(gates.blocked(1,15) && gates.acquire(1,16,-140,5));
+    gates.update(5,lookup);
+    assert(!gates.blocked(1,15));
+
 }

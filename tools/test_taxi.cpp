@@ -4,6 +4,8 @@
 #include <cstdio>
 using namespace district;
 int main(){
+    assert(taxiEtaSeconds(0)==0 && taxiEtaSeconds(42)==15);
+    assert(taxiEtaSeconds(-1)<0 && taxiEtaSeconds(INFINITY)<0);
     CityRoad road;
     assert(taxiFare(0)==100 && taxiFare(100)==135 && taxiFare(1)==101);
     assert(taxiFare(-20)==100 && taxiFare(INFINITY)==100);

@@ -1290,7 +1290,8 @@ box(tow,stationGreen,0,2.31,-2.05,.60,.15,.25)
 node(tow,mesh(tow,groups[tow]),scene=True)
 models.instance('player','CitySeat0')
 for i in range(6):
-    models.instance('player-cycle','CityPerson'+str(i))
+    models.instance('player-cycle','CityPerson'+str(i),
+                    scale=[(1,1,1),(1.04,.96,1),(.97,1.04,1),(1.02,.98,1.03),(.96,1.02,.98),(1.04,1.01,1.02)][i])
     bag='CityBag'+str(i)
     box(bag,bark,0,.98,.20,.27,.25,.13)
     for xx in (-.08,.08):
@@ -1442,6 +1443,8 @@ for i in range(4):
                 p.extend((x*(1+blend*[-.10,.09,.16,-.05][i]),y,z*(1+blend*[.10,-.08,.04,.16][i])))
             mins=[min(p[k::3]) for k in range(3)];maxs=[max(p[k::3]) for k in range(3)]
             prim['attributes']['POSITION']=accessor(array.array('f',p).tobytes(),'VEC3',len(p)//3,5126,34962,(mins,maxs))
+# Reuse the clothing textures of the four civilian outfits for city residents.
+for i in range(6):dress('CityPerson'+str(i),i%4)
 models.instance('player-cycle','Mechanic',(32.1,0,37))
 outfits.append(((.075,.19,.29),(.075,.19,.29)))
 dress('Mechanic',len(outfits)-1)
@@ -1660,8 +1663,9 @@ for i in range(3):
 g['scenes'][0]['nodes'].append(clone_officer_pose(officer_seat,'SeatedOfficer','StreetPatrolDriver'))
 # Independent walking actors used when occupants leave a captured vehicle.
 for i in range(6):
-    root=next(j for j,n in enumerate(g['nodes']) if n.get('name')=='CityPerson0')
-    g['scenes'][0]['nodes'].append(clone_officer_pose(root,'CityPerson0','ExitPerson'+str(i)))
+    source='CityPerson'+str(i)
+    root=next(j for j,n in enumerate(g['nodes']) if n.get('name')==source)
+    g['scenes'][0]['nodes'].append(clone_officer_pose(root,source,'ExitPerson'+str(i)))
     g['scenes'][0]['nodes'].append(clone_officer_pose(seatroot,'CitySeat0','ExitSeat'+str(i)))
 for i in range(6,8):
     children=[]
@@ -1946,9 +1950,9 @@ for label in vehicle_prefixes:
     placed.setdefault('children',[]).append(node(label+'_Contact',contact_mesh))
 from vehicle_variants import reshape
 # Estate and crossover silhouettes share the existing articulated vehicle hierarchy.
-for label,shape in (('CityCar1',(.10,.16,.015)),('TrafficCar2',(.10,.16,.015)),
-                    ('SpawnCar0',(.10,.16,.015)),('CityCar2',(.23,.07,.045)),
-                    ('SpawnCar1',(.23,.07,.045))):
+for label,shape in (('CityCar1',(.10,.16,.015)),('SpawnCar0',(.10,.16,.015)),
+                    ('CityCar2',(.23,.07,.045)),('SpawnCar1',(.23,.07,.045)),
+                    ('TrafficCar2','van'),('SpawnCar3','van')):
     roof=reshape(g,label,shape,array_values,accessor)
     if roof:
         top,zc,span=roof;length=max(.55,min(1.35,span*.72))
@@ -1961,6 +1965,10 @@ for label,shape in (('CityCar1',(.10,.16,.015)),('TrafficCar2',(.10,.16,.015)),
         root.setdefault('children',[]).append(node(rail,mesh(rail,groups[rail])))
 from kinemiq_bake import bake as bake_kinemiq
 bake_kinemiq(g, blob, accessor, array_values, base/'tools/assets/kinemiq.zip')
+# Independent sidewalk actors reuse the baked meshes and materials.
+from district_pedestrians import add_district_pedestrians
+add_district_pedestrians(g, node, clone_officer_pose, contact_ped)
+
 from material_detail import apply_details
 apply_details(g,tex)
 credits.append('KinemIQ / Quaternius Universal Animation Library — CC0 1.0: https://kinemiq.app/free-game-animations/')

@@ -24,6 +24,24 @@ def deform(points, lift, stretch, width):
     jac[:,2,1]=stretch*z*ds;jac[:,2,2]=1+stretch*s
     return out,jac
 
+def van_deform(points):
+    """Raise the cabin and extend its rear roof without moving the running gear."""
+    p=np.asarray(points,dtype=float);x,y,z=p.T
+    def smooth(lo,hi,v):
+        t=np.clip((v-lo)/(hi-lo),0,1)
+        return t*t*(3-2*t),6*t*(1-t)/(hi-lo)
+    t,dt=smooth(.95,1.40,y)
+    r,dr=smooth(-.30,.70,z)
+    out=p.copy()
+    out[:,0]=x*(1+.025*t)
+    out[:,1]=y+t*(.55+.08*r)
+    out[:,2]=z+.95*t*r
+    jac=np.zeros((len(p),3,3))
+    jac[:,0,0]=1+.025*t;jac[:,0,1]=x*.025*dt
+    jac[:,1,1]=1+dt*(.55+.08*r);jac[:,1,2]=t*.08*dr
+    jac[:,2,1]=.95*dt*r;jac[:,2,2]=1+.95*t*dr
+    return out,jac
+
 def normalize(v):
     return v/np.maximum(1e-10,np.linalg.norm(v,axis=1,keepdims=True))
 
@@ -48,7 +66,7 @@ def reshape(doc, label, params, read_values, accessor):
             if key not in cache:
                 localp=np.asarray(read_values(pos,'<fff'),float)
                 world=localp@a.T+offset
-                shaped,jac=deform(world,*params)
+                shaped,jac=van_deform(world) if params=='van' else deform(world,*params)
                 roof.append(shaped[shaped[:,1]>1.15])
                 result=(shaped-offset)@inv.T
                 def write(values,typ):
