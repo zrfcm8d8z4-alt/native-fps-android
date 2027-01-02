@@ -3961,6 +3961,8 @@ public final class MainActivity extends Activity {
                 int k=selected;
                 String info="№"+(int)f[k]+"  "+debugState((int)f[k+1],(int)f[k+6]);
                 txt(c,info,w/2,h/2+dp(28),13,Color.WHITE,Paint.Align.CENTER);
+                txt(c,String.format(Locale.ROOT,"Цель %.1f, %.1f",f[k+8],f[k+9]),
+                    w/2,h/2+dp(62),12,Color.WHITE,Paint.Align.CENTER);
                 txt(c,String.format(Locale.ROOT,"%.1f км/ч · авто %d · задержка %.1f с · попытки %d",
                     f[k+5]*3.6f,(int)f[k+7],f[k+10],(int)f[k+11]),
                     w/2,h/2+dp(46),12,Color.WHITE,Paint.Align.CENTER);

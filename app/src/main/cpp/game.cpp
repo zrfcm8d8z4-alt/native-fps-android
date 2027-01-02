@@ -3634,6 +3634,10 @@ extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeWorld
                        p.cx+p.dx*60-p.dz*p.sideTarget,p.cz+p.dz*60+p.dx*p.sideTarget};
         f.actor(100+i,0,p.x,p.z,p.yaw,p.speed,p.mode,-1,route[p.direction>0?4:2],route[p.direction>0?5:3],p.blocked,0,route,3);
     }
+    if(g.npcReady)for(int i=0;i<4;i++){
+        float x=g.npcPositions[2*i],z=g.npcPositions[2*i+1];
+        f.actor(500+i,0,x,z,0,0,g.npcFall[i]>0?2:0,-1,x,z,0,0);
+    }
     for(int i=0;i<6;i++){
         const auto &p=g.city.people[i];const auto &c=g.city.cars[i/2];
         if(p.visible==0)continue;
@@ -3655,7 +3659,7 @@ extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeWorld
     officer(300,1,g.officerVisible()?g.officerX:g.policeX,g.officerVisible()?g.officerZ:g.policeZ,
             g.officerVisible()?g.officerYaw:g.policeYaw,g.policeState,6,g.officerPath,g.driveStuck);
     officer(301,1,g.city.officerVisible?g.city.officer.x:g.city.policePos.x,
-            g.city.officerVisible?g.city.officer.z:g.city.policePos.z,g.city.officerYaw,int(g.city.policeMode),27,g.cityOfficerPath,g.cityDriveRecovery.elapsed);
+            g.city.officerVisible?g.city.officer.z:g.city.policePos.z,g.city.officerYaw,int(g.city.policeMode),27,g.cityOfficerPath,g.cityDriveRecovery.attempts>0?g.cityDriveRecovery.elapsed:0);
     officer(302,2,g.stationX,g.stationZ,g.stationYaw,int(g.stationPhase),-1,g.stationPath,0);
     officer(303,2,g.guardX,g.guardZ,g.guardYaw,g.guardChasing?1:0,-1,g.guardPath,0);
     for(int i=0;i<3;i++){
@@ -3663,7 +3667,11 @@ extern "C" JNIEXPORT void JNICALL Java_ru_district_game_MainActivity_nativeWorld
         if(!g.trafficDetached[i]){
             bool taxi=g.taxi.managed && g.taxi.slot==i;
             float route[8]={p.x,p.z};int n=1;
-            if(taxi && g.taxi.stage!=district::TaxiStage::Idle){
+            if(!taxi){
+                const auto &path=g.trafficPathFor(i);
+                for(int j=1;j<4;j++){auto q=path.at(g.trafficDistance[i]+j*4.f);
+                    route[2*n]=q.x;route[2*n+1]=q.z;n++;}
+            }else if(g.taxi.stage!=district::TaxiStage::Idle){
                 for(int j=1;j<4;j++){auto q=g.taxi.trip.at(g.taxi.progress+
                     (g.taxi.trip.total()-g.taxi.progress)*j/3.f);route[2*n]=q.x;route[2*n+1]=q.z;n++;}
             }

@@ -32,7 +32,7 @@ final class WorldDebug {
                 Integer old=states.put(id,state);
                 if(old!=null && old!=state){
                     JSONObject e=new JSONObject();e.put("elapsed_ms",now-started);e.put("id",id);
-                    e.put("from",old);e.put("state",state);
+                    e.put("from",old);e.put("state",state);e.put("type",(int)frame[k+1]);
                     events.addLast(e.toString());while(events.size()>512)events.removeFirst();
                 }
                 float[] previous=positions.put(id,new float[]{frame[k+2],frame[k+3],now});
@@ -55,8 +55,10 @@ final class WorldDebug {
             }
             snapshot.put("pedestrians",walkers);snapshot.put("moving_pedestrians",moving);
             snapshot.put("vehicles",vehicles);snapshot.put("moving_vehicles",driving);
-            samples.addLast(snapshot.toString());
-            while(samples.size()>240)samples.removeFirst();
+            if(recording || options[11]){
+                samples.addLast(snapshot.toString());
+                while(samples.size()>240)samples.removeFirst();
+            }
         }catch(JSONException ignored){}
     }
     String eventText(){return String.join("\n",events);}
@@ -64,7 +66,7 @@ final class WorldDebug {
         StringBuilder b=new StringBuilder();
         for(String event:events)try{
             JSONObject e=new JSONObject(event);int n=e.getInt("id");
-            int category=n>=400?3:n>=300?2:1;
+            int t=e.optInt("type",-1);int category=t==1||t==2?2:t==3||t==4?3:1;
             if((type==0||type==category)&&(id.isEmpty()||id.equals(Integer.toString(n))))b.append(event).append('\n');
         }catch(JSONException ignored){}
         return b.toString();
