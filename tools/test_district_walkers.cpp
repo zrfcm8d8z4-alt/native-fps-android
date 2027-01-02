@@ -31,6 +31,19 @@ int main(){
         }
     }
     assert(moved);
+    // A narrow obstacle on the centre of a sidewalk can be passed laterally.
+    DistrictWalkers detour;auto start=detour.people[0];bool sidestepped=false;
+    for(int tick=0;tick<300;tick++){
+        detour.step(.02f,[&](float x,float z,int id){
+            if(id!=0)return false;
+            float dx=x-start.cx,dz=z-start.cz;
+            float along=dx*start.dx+dz*start.dz,side=-dx*start.dz+dz*start.dx;
+            return !(along>start.progress+.12f && along<start.progress+3.f &&
+                     std::abs(side-start.homeLateral)<.34f);
+        });
+        sidestepped|=std::abs(detour.people[0].lateral-start.homeLateral)>.3f;
+    }
+    assert(sidestepped && detour.people[0].progress>start.progress+1.5f);
     w.stagger(0,2);assert(w.people[0].mode==2);
     auto fallen=w.people[0];w.step(.05f,[](float,float,int){return true;});
     assert(w.people[0].x==fallen.x&&w.people[0].z==fallen.z);

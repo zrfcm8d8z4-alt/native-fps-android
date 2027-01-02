@@ -11,7 +11,7 @@ struct DistrictWalkers {
     static constexpr int count=18;
     struct Walker {
         float x=0,z=0,yaw=0,phase=0,speed=0,progress=0,wait=0,blocked=0,fall=0;
-        float cx=0,cz=0,dx=0,dz=0,lateral=0,pace=0;
+        float cx=0,cz=0,dx=0,dz=0,lateral=0,homeLateral=0,sideTarget=0,pace=0;
         int direction=1,mode=0;
     };
     std::array<Walker,count> people{};
@@ -37,7 +37,8 @@ struct DistrictWalkers {
                 int id=(tile-1)*2+slot;auto &p=people[id];auto u=worldTiles[links[(tile+slot)%n]];
                 p.cx=t.x*140.f;p.cz=t.z*140.f-14.f;
                 p.dx=float(u.x-t.x);p.dz=float(u.z-t.z);
-                p.lateral=slot?5.7f:-5.7f;p.progress=15.f+float((id*17)%40);
+                p.lateral=slot?5.7f:-5.7f;p.homeLateral=p.sideTarget=p.lateral;
+                p.progress=15.f+float((id*17)%40);
                 p.direction=slot?-1:1;p.pace=1.05f+float((id*5)%8)*.075f;
                 p.yaw=std::atan2(p.dx*p.direction,-p.dz*p.direction);
                 p.wait=float(id%5)*.24f;place(p);
@@ -60,19 +61,49 @@ struct DistrictWalkers {
             if(p.fall>0){p.fall=std::max(0.f,p.fall-dt);p.mode=p.fall>0?2:0;continue;}
             if(p.wait>0){p.wait=std::max(0.f,p.wait-dt);p.mode=0;continue;}
             float targetYaw=std::atan2(p.dx*p.direction,-p.dz*p.direction);
-            p.yaw=turn(p.yaw,targetYaw,4.f*dt);
             float next=std::clamp(p.progress+p.direction*p.pace*dt,10.f,60.f);
-            float x=p.cx+p.dx*next-p.dz*p.lateral,z=p.cz+p.dz*next+p.dx*p.lateral;
+            auto at=[&](float along,float side){
+                return std::array<float,2>{p.cx+p.dx*along-p.dz*side,p.cz+p.dz*along+p.dx*side};
+            };
+            auto freeAt=[&](float along,float side){
+                auto q=at(along,side);return clear(q[0],q[1],i)&&!blocks(q[0],q[1],i);
+            };
             if(next==p.progress){
                 p.direction=-p.direction;p.wait=1.5f+float(i%4)*.7f;p.mode=0;p.blocked=0;continue;
             }
-            if(!clear(x,z,i)||blocks(x,z,i)){
-                p.blocked+=dt;p.mode=0;
-                if(p.blocked>=1.2f){p.direction=-p.direction;p.wait=.35f+float(i%3)*.2f;p.blocked=0;}
-                continue;
+            float side=p.lateral+std::clamp(p.sideTarget-p.lateral,-.85f*dt,.85f*dt);
+            bool forwardFree=freeAt(next,side);
+            if(!forwardFree){
+                // Probe both sides within the sidewalk before reversing.
+                bool found=false;
+                for(float offset:{.52f,-.52f}){
+                    float candidate=p.homeLateral+offset;
+                    if(freeAt(next,candidate)){
+                        float small=p.lateral+std::clamp(candidate-p.lateral,-.85f*dt,.85f*dt);
+                        if(freeAt(p.progress,small)){
+                            p.sideTarget=candidate;side=small;next=p.progress;found=true;break;
+                        }
+                    }
+                }
+                if(!found){
+                    p.blocked+=dt;p.mode=0;p.yaw=turn(p.yaw,targetYaw,4.f*dt);
+                    if(p.blocked>=1.2f){
+                        p.direction=-p.direction;p.wait=.35f+float(i%3)*.2f;
+                        p.sideTarget=p.homeLateral;p.blocked=0;
+                    }
+                    continue;
+                }
+            }else if(std::abs(p.sideTarget-p.homeLateral)>.01f &&
+                      freeAt(next,p.homeLateral) && freeAt(next+p.direction*.8f,p.homeLateral)){
+                p.sideTarget=p.homeLateral;
             }
-            p.progress=next;p.blocked=0;p.x=x;p.z=z;p.mode=1;p.speed=p.pace;
-            p.phase=std::fmod(p.phase+dt*p.pace*.8f,1.f);
+            auto q=at(next,side);float mx=q[0]-p.x,mz=q[1]-p.z;
+            float moved=std::hypot(mx,mz);
+            if(moved>0){
+                targetYaw=std::atan2(mx,-mz);p.yaw=turn(p.yaw,targetYaw,4.f*dt);
+                p.progress=next;p.lateral=side;p.x=q[0];p.z=q[1];p.blocked=0;
+                p.mode=1;p.speed=moved/dt;p.phase=std::fmod(p.phase+moved*.8f,1.f);
+            }else{p.mode=0;p.yaw=turn(p.yaw,targetYaw,4.f*dt);}
         }
     }
     void stagger(int i,float seconds){
