@@ -1489,7 +1489,7 @@ struct Game {
             {stationFree,stationSeen,sd}}});
     }
     void beginCityPlayerCase(){
-        if(cityPlayerCase)return;
+        cityReturning=false;
         cityPlayerCase=true;city.playerControl=true;
         city.patrolRestState=0;city.patrolRestSlot=-1;city.patrolDriveTime=0;
         cityOfficerPath=WalkRoute{};
@@ -2373,6 +2373,8 @@ struct Game {
         if(playerResponder==(k==0?Responder::Street:Responder::City))playerApproach.reset();
     }
     void updatePatrolTransfers(float dt){
+        if(playerResponder==Responder::Street && policeState!=0)streetReturning=false;
+        if(cityPlayerCase && playerResponder==Responder::City && policeState!=0)cityReturning=false;
         if(streetReturning && !patrolTransfer[0].active && !streetPatrolDetached){
             if(!officerVisible())streetReturning=false;
             else{
@@ -3450,6 +3452,9 @@ struct Game {
         for(int i=0;i<6;i++)npcBefore[i]=npcCarPos(i);
         // Grabbing one officer must not freeze the other patrols or traffic.
         policeStep(dt);
+        // The ambient patrol AI must never take ownership during a response or door transfer.
+        if(cityPlayerCase || cityReturning || patrolTransfer[1].active || npcCases[1].subject>=0)
+            city.playerControl=true;
         bool cityWasControlled=city.playerControl;
         // Rejoin the road with the same checked, steering-limited manoeuvre
         // used during a response. Avoid turning in place or snapping to a lane.
