@@ -510,6 +510,19 @@ struct Game {
         auto &e=exitActors[slot];e=ExitActor{};e.phase=5;e.car=car;e.seat=3;
         e.x=p.x;e.z=p.z;e.yaw=0;exitPaths[slot]=WalkRoute{};return true;
     }
+    // Replan only actors actively attempting to walk, never intentional waits.
+    void exitWalk(int slot,float tx,float tz,float speed,float dt){
+        auto &e=exitActors[slot];
+        e.goalX=tx;e.goalZ=tz;e.goalSet=true;
+        float ox=e.x,oz=e.z;
+        walkToward(exitPaths[slot],e.x,e.z,e.yaw,tx,tz,speed*dt,dt);
+        if(std::hypot(e.x-tx,e.z-tz)>.22f && std::hypot(e.x-ox,e.z-oz)<.01f*dt)
+            e.stuckTime+=dt;
+        else e.stuckTime=0;
+        if(e.stuckTime>=5.f){
+            exitPaths[slot]=WalkRoute{};e.stuckTime=0;++e.goalAttempts;
+        }
+    }
     // Taxi riders use the same visible actors and door transfers as other occupants.
     bool taxiRiderStep(int slot,float cx,float cz,float a,bool board,bool leave,float dt){
         auto &e=exitActors[slot];if(!e.phase)return false;e.time+=dt;
@@ -518,7 +531,7 @@ struct Game {
         float sx=cx+std::cos(a)*sp.side-std::sin(a)*sp.back;
         float sz=cz+std::sin(a)*sp.side+std::cos(a)*sp.back;
         if(e.phase==5 && board){
-            walkToward(exitPaths[slot],e.x,e.z,e.yaw,door.x,door.z,1.55f*dt,dt);
+            exitWalk(slot,door.x,door.z,1.55f,dt);
             if(std::hypot(e.x-door.x,e.z-door.z)<.22f){e.phase=6;e.transfer.start(true);}
         }else if(e.phase==6 || e.phase==8){
             bool done=e.transfer.tick(dt);float q=e.transfer.outside();
@@ -536,7 +549,7 @@ struct Game {
                 goal=district::taxiCurb(taxi.road,taxi.road.nearest(goal));
                 e.goalX=goal.x;e.goalZ=goal.z;exitPaths[slot]=WalkRoute{};
             }
-            walkToward(exitPaths[slot],e.x,e.z,e.yaw,e.goalX,e.goalZ,1.55f*dt,dt);
+            exitWalk(slot,e.goalX,e.goalZ,1.55f,dt);
         }
         return false;
     }
@@ -878,7 +891,7 @@ struct Game {
                         }
                         e=ExitActor{};continue;
                     }
-                    walkToward(exitPaths[i],e.x,e.z,e.yaw,tx,tz,1.55f*dt,dt);
+                    exitWalk(i,tx,tz,1.55f,dt);
                 }else if(grabbed==e.car || (inCar&&activeCar==e.car)){
                     float a=e.originYaw,tx=e.originX+std::cos(a)*district::seatDoorSide(e.seat)*3.f;
                     float tz=e.originZ+std::sin(a)*district::seatDoorSide(e.seat)*3.f;
@@ -890,7 +903,7 @@ struct Game {
                     auto sp=district::seatPosition(e.seat);
                     float side=district::seatDoorSide(e.seat)*1.8f,back=district::seatDoorBack(e.seat);
                     float tx=x+std::cos(a)*side-std::sin(a)*back,tz=z+std::sin(a)*side+std::cos(a)*back;
-                    walkToward(exitPaths[i],e.x,e.z,e.yaw,tx,tz,1.7f*dt,dt);
+                    exitWalk(i,tx,tz,1.7f,dt);
                     if(std::hypot(e.x-tx,e.z-tz)<.85f){
                         e.originX=x;e.originZ=z;e.originYaw=a;e.phase=4;e.transfer.start(true);
                     }
